@@ -1,0 +1,53 @@
+// Kestrel Surgical — the local-first surgical AI agent (Northlatch Labs)
+// Copyright (C) 2026 Northlatch Labs <opensource@northlatchlabs.com>
+// SPDX-License-Identifier: LicenseRef-Commercial
+
+// Entry point: runs every registered suite, prints one ok/FAIL line per
+// check, and exits non-zero on any failure — the same contract CI expects.
+
+import Foundation
+
+func runSuite<Case: CheckCase>(_ set: CheckSet<Case>) -> (executed: Int, failed: Int) {
+    let instance = set.instance()
+    var executed = 0
+    var failed = 0
+    for check in set.checks {
+        executed += 1
+        checkFailureLock.lock()
+        checkFailures.removeAll()
+        checkFailureLock.unlock()
+        do {
+            try check.run(instance)
+            checkFailureLock.lock()
+            let failures = checkFailures
+            checkFailures.removeAll()
+            checkFailureLock.unlock()
+            if failures.isEmpty {
+                print("ok   \(set.suite).\(check.name)")
+            } else {
+                failed += 1
+                print("FAIL \(set.suite).\(check.name)")
+                for failure in failures {
+                    print("     [\(set.suite).\(check.name)] \(failure)")
+                }
+            }
+        } catch {
+            failed += 1
+            print("FAIL \(set.suite).\(check.name)")
+            print("     [\(set.suite).\(check.name)] threw: \(error)")
+        }
+    }
+    return (executed, failed)
+}
+
+let registry: [CheckSet<SurgeonChecks>] = [SurgeonChecks.__checkSet]
+
+var totalExecuted = 0
+var totalFailed = 0
+for set in registry {
+    let result = runSuite(set)
+    totalExecuted += result.executed
+    totalFailed += result.failed
+}
+print("Executed \(totalExecuted) checks, \(totalFailed) failures")
+exit(totalFailed == 0 ? 0 : 1)

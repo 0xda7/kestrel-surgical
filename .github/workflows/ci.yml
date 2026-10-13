@@ -1,0 +1,15 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    name: surgeon-checks
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the product's zero-dependency check gate
+        run: swift run surgeon-checks
