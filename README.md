@@ -17,13 +17,20 @@ See `adr/ADR-003-new-repo-product-separation.md`.
     structured fragments; **refuses rather than guesses** (ambiguous laterality,
     unrecognized procedures, number-words)
   - `OpNoteBuilder` — gated assembly + rendered operative note
-  - `DeIdentifier` v0.2 — 16 Safe Harbor classes, 5 redaction modes
+  - `DeIdentifier` v0.3 — 18 identifier classes, 5 redaction modes
     (mask / redact / hash / date-shift / **deterministic surrogates**),
-    context-boosted labeled identifiers, redaction report for release gates.
+    context-boosted labeled identifiers, a **deciding DNI check-letter
+    validator** (scrub vs human-review vs ignore), license and national-ID
+    classes, Spanish long-form dates that shift **in shape**, deterministic
+    risk grades A–D, a teaching-file verdict, and batch processing.
     OpenMed-inspired, Apache-2.0-compatible, MedKit-bound.
+  - `CPTAssist` — deterministic coding assist: library CPT codes with
+    modifiers 50 / RT / LT / 59 derived only from documented facts, and
+    **refusals with reasons** for component-coded procedures and missing
+    laterality. Advisory; no code is ever invented.
 - **surgeon-checks** — this repo's own zero-dependency check runner
-  (clean-room; no GPL code crosses the product boundary). 62 checks, green,
-  mutation-proven.
+  (clean-room; no GPL code crosses the product boundary). 75 checks, green,
+  mutation-proven (wrong-site hazard and DNI validator drills caught, exit 1).
 
 ## Verify
 

@@ -686,6 +686,132 @@ extension SurgeonChecks {
         XCTAssertTrue(report.contains("review candidates: 1"))
     }
 
+
+    // MARK: - v0.3: deciding check digits, national IDs, licenses, Spanish
+    // dates, risk grades, teaching verdicts, batch, and the CPT engine
+
+    func testLabeledValidDNIIsScrubbed() {
+        // 12345678 mod 23 = 14 → letters[14] = 'Z' — a classically valid DNI.
+        let result = mask("DNI: 12345678Z on the wristband")
+        XCTAssertTrue(result.scrubbed.contains("[NATIONAL-ID]"))
+        XCTAssertFalse(result.scrubbed.contains("12345678Z"))
+        XCTAssertTrue(result.scrubbed.contains("DNI:"))
+    }
+
+    func testLabeledInvalidDNIGoesToHumanReview() {
+        // Wrong control letter under a label: probable typo of a real ID.
+        // Scrubbing hides the error; keeping silently leaks it. Review does both right.
+        let result = mask("DNI: 12345678A on the wristband")
+        XCTAssertTrue(result.scrubbed.contains("12345678A"), "kept for correction")
+        XCTAssertEqual(findings(result, .nationalID).count, 0)
+        XCTAssertEqual(findings(result, .reviewCandidate).count, 1)
+    }
+
+    func testBareDNIRequiresValidCheckLetter() {
+        let valid = mask("contact 12345678Z for records")
+        XCTAssertEqual(findings(valid, .nationalID).count, 1)
+        let invalid = mask("contact 12345678A for records")
+        XCTAssertEqual(findings(invalid, .nationalID).count, 0,
+                       "an invalid control letter is not a national ID — the check digit decides")
+    }
+
+    func testLicenseNumberLabeledIsMasked() {
+        let result = mask("license: B-8734-9921 verified")
+        XCTAssertTrue(result.scrubbed.contains("[LICENSE]"))
+        XCTAssertFalse(result.scrubbed.contains("B-8734-9921"))
+    }
+
+    func testSpanishLongFormDateIsDetectedAndShiftsInShape() {
+        let masked = mask("visto el 21 de octubre de 2026 en consulta")
+        XCTAssertTrue(masked.scrubbed.contains("[DATE]"), "Spanish date detected")
+        let shifted = DeIdentifier.process(
+            "visto el 21 de octubre de 2026 en consulta", mode: .dateShift)
+        XCTAssertFalse(shifted.scrubbed.contains("21 de octubre de 2026"), "date moved")
+        XCTAssertTrue(shifted.scrubbed.range(of: "de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) de \\d{4}", options: .regularExpression) != nil,
+                      "a shifted Spanish date renders back in Spanish shape")
+    }
+
+    func testRiskGradesScaleDeterministically() {
+        XCTAssertEqual(DeIdentifier.process("no identifiers here", mode: .mask).riskGrade, .green)
+        XCTAssertEqual(mask("SSN 555-01-2345.").riskGrade, .yellow)
+        XCTAssertEqual(mask("Dr. Synth called from Lexington about the account.").riskGrade, .orange)
+        XCTAssertEqual(mask("Dr. Synth saw Ms. Arden from Riveview near Calton beside Dorney around Maplewood and Brantwood.").riskGrade, .red)
+    }
+
+    func testTeachingProfileAddsReadinessVerdict() {
+        let text = "SSN 555-01-2345."
+        let teaching = DeIdentifier.process(text, mode: .mask, profile: .teaching)
+        XCTAssertTrue(teaching.redactionReport().contains("Teaching-file ready."))
+        let strict = DeIdentifier.process(text, mode: .mask, profile: .strict)
+        XCTAssertFalse(strict.redactionReport().contains("Teaching-file ready."))
+    }
+
+    func testProcessBatchMatchesPerDocumentProcessing() {
+        let texts = ["SSN 555-01-2345.", "DNI: 12345678Z", "clean page"]
+        let batch = DeIdentifier.processBatch(texts, mode: .mask)
+        XCTAssertEqual(batch.count, 3)
+        XCTAssertEqual(batch[0].scrubbed, DeIdentifier.process(texts[0], mode: .mask).scrubbed)
+        XCTAssertEqual(batch[1].scrubbed, DeIdentifier.process(texts[1], mode: .mask).scrubbed)
+        XCTAssertEqual(batch[2].riskGrade, .green)
+    }
+
+    // MARK: - CPT assist (deterministic, refusal-first)
+
+    private func procedureByID(_ id: String) -> SurgicalProcedure? {
+        ProcedureLibrary.all.first { $0.id == id }
+    }
+
+    func testBilateralAugmentationSuggestsModifier50() throws {
+        let augmentation = try XCTUnwrap(procedureByID("augmentation-mammoplasty"))
+        let (suggestions, refusals) = CPTAssist.suggest(
+            [CPTInput(procedure: augmentation, laterality: "bilateral")])
+        XCTAssertEqual(refusals, [])
+        let suggestion = try XCTUnwrap(suggestions.first)
+        XCTAssertEqual(suggestion.code, "19325")
+        XCTAssertEqual(suggestion.modifiers, ["50"])
+        XCTAssertEqual(suggestion.rendered, "19325-50")
+        XCTAssertTrue(suggestion.rationale.contains("modifier 50"))
+    }
+
+    func testLeftCarpalTunnelSuggestsModifierLT() throws {
+        let ctr = try XCTUnwrap(procedureByID("carpal-tunnel-release"))
+        let (suggestions, _) = CPTAssist.suggest([CPTInput(procedure: ctr, laterality: "left")])
+        XCTAssertEqual(try XCTUnwrap(suggestions.first).rendered, "64721-LT")
+        let (right, _) = CPTAssist.suggest([CPTInput(procedure: ctr, laterality: "Right")])
+        XCTAssertEqual(try XCTUnwrap(right.first).rendered, "64721-RT")
+    }
+
+    func testComponentCodedProcedureRefusesWithReason() throws {
+        let srp = try XCTUnwrap(procedureByID("septorhinoplasty"))
+        let (suggestions, refusals) = CPTAssist.suggest([CPTInput(procedure: srp, laterality: nil)])
+        XCTAssertEqual(suggestions, [], "no code invented")
+        XCTAssertEqual(refusals.count, 1)
+        XCTAssertTrue(refusals[0].contains("human coder"), "refusal states who decides")
+    }
+
+    func testRequiredLateralityMissingRefuses() throws {
+        // Carpal tunnel: a real code AND a required side — the pure case for
+        // the laterality refusal (skin-lesion-excision would refuse earlier
+        // on its nil code, masking this rule).
+        let ctr = try XCTUnwrap(procedureByID("carpal-tunnel-release"))
+        let (suggestions, refusals) = CPTAssist.suggest([CPTInput(procedure: ctr, laterality: nil)])
+        XCTAssertEqual(suggestions, [])
+        XCTAssertEqual(refusals.count, 1)
+        XCTAssertTrue(refusals[0].contains("refusing rather than guessing"))
+    }
+
+    func testSecondDistinctProcedureGainsModifier59() throws {
+        let augmentation = try XCTUnwrap(procedureByID("augmentation-mammoplasty"))
+        let mastopexy = try XCTUnwrap(procedureByID("mastopexy"))
+        let (suggestions, _) = CPTAssist.suggest([
+            CPTInput(procedure: augmentation, laterality: "bilateral"),
+            CPTInput(procedure: mastopexy, laterality: "bilateral"),
+        ])
+        XCTAssertEqual(suggestions.count, 2)
+        XCTAssertEqual(suggestions[0].modifiers, ["50"])
+        XCTAssertEqual(suggestions[1].modifiers, ["50", "59"], "second distinct procedure gains 59")
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -731,6 +857,19 @@ extension SurgeonChecks {
             .init(name: "testSurrogateModeIsFullyDeterministic") { $0.testSurrogateModeIsFullyDeterministic() },
             .init(name: "testSurrogateValuesLiveInFictionalRanges") { $0.testSurrogateValuesLiveInFictionalRanges() },
             .init(name: "testRedactionReportCountsClassesAndFlagsReview") { $0.testRedactionReportCountsClassesAndFlagsReview() },
+            .init(name: "testLabeledValidDNIIsScrubbed") { $0.testLabeledValidDNIIsScrubbed() },
+            .init(name: "testLabeledInvalidDNIGoesToHumanReview") { $0.testLabeledInvalidDNIGoesToHumanReview() },
+            .init(name: "testBareDNIRequiresValidCheckLetter") { $0.testBareDNIRequiresValidCheckLetter() },
+            .init(name: "testLicenseNumberLabeledIsMasked") { $0.testLicenseNumberLabeledIsMasked() },
+            .init(name: "testSpanishLongFormDateIsDetectedAndShiftsInShape") { $0.testSpanishLongFormDateIsDetectedAndShiftsInShape() },
+            .init(name: "testRiskGradesScaleDeterministically") { $0.testRiskGradesScaleDeterministically() },
+            .init(name: "testTeachingProfileAddsReadinessVerdict") { $0.testTeachingProfileAddsReadinessVerdict() },
+            .init(name: "testProcessBatchMatchesPerDocumentProcessing") { $0.testProcessBatchMatchesPerDocumentProcessing() },
+            .init(name: "testBilateralAugmentationSuggestsModifier50") { try $0.testBilateralAugmentationSuggestsModifier50() },
+            .init(name: "testLeftCarpalTunnelSuggestsModifierLT") { try $0.testLeftCarpalTunnelSuggestsModifierLT() },
+            .init(name: "testComponentCodedProcedureRefusesWithReason") { try $0.testComponentCodedProcedureRefusesWithReason() },
+            .init(name: "testRequiredLateralityMissingRefuses") { try $0.testRequiredLateralityMissingRefuses() },
+            .init(name: "testSecondDistinctProcedureGainsModifier59") { try $0.testSecondDistinctProcedureGainsModifier59() },
             .init(name: "testParseToBuildEndToEndNote") { try $0.testParseToBuildEndToEndNote() },
             .init(name: "testSSNIsMaskedAndReported") { $0.testSSNIsMaskedAndReported() },
             .init(name: "testPhoneFormatsAreMasked") { $0.testPhoneFormatsAreMasked() },

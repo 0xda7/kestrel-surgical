@@ -117,3 +117,28 @@ is what keeps the product administrative software, not a medical device.
 | "Surrogates cannot collide with real identifiers" | Fictional-range checks (555-01xx / 900-90 / example.com / RFC1918) |
 | "Nothing leaves the machine" | Architecture: no network path exists in the surgical pipeline; exports are the only egress and each carries an audit entry |
 | "≥ 97% de-ID recall at 1.0" | G2 harness in CI (Sprint 5); today 16 classes fenced by 37 checks |
+
+---
+
+## Addendum v1.1 (2026-10-13, later session) — the beat-OpenMed pass
+
+Shipped in the standalone repo this pass, all gated (75 checks green,
+two mutation drills):
+
+| Dimension | OpenMed | Kestrel Surgical v0.3 |
+|---|---|---|
+| De-ID methods | 5 (Faker surrogates are **random**) | 5 (**deterministic** surrogates in reserved fictional ranges; diffable, re-runnable) |
+| Check digits | Luhn/NIR/etc. as utility validators | DNI mod-23 letter **decides**: scrub vs human review vs ignore |
+| Identifier classes | 50-type catalog (model-backed) | 18 deterministic classes; NER v1 closes the recall gap via their own ONNX artifacts |
+| Dates | date-shift | date-shift + **shape-preserving** rendering incl. Spanish long-form |
+| Auditability | signed reports, risk scoring | redaction report + deterministic A–D risk grade + teaching-file verdict |
+| Batch | BatchProcessor (3.3× CPU) | processBatch — sequential, deterministic by design |
+| Multilingual | 35 languages | EN + ES down-payment (honest gap; v1 NER path planned) |
+| **Document production** | none | dictation → structured op note with wrong-site refusal (they de-identify documents; we **produce** them) |
+| **Coding assist** | none | CPT + modifiers 50/RT/LT/59 with refusal-first doctrine |
+| Domain depth | generic clinical NLP | plastic & reconstructive procedure library, laterality gating, implant traceability |
+
+Where OpenMed remains ahead (on record): multilingual breadth, NER-model
+recall, REST/gRPC serving, model zoo. The v1 ONNX-adapter work
+(docs/inference-plan.md) adopts their artifacts to close recall while keeping
+every product differentiator above.

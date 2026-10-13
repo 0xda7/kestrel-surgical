@@ -58,9 +58,36 @@ enum DeIdKind: String, Sendable {
     case streetAddress
     /// Patient/account/insurance/member identifier after an explicit label.
     case patientID
+    /// National identifier (DNI/NIE/NSS or bare DNI-shaped with a valid
+    /// check letter). The DNI mod-23 letter is VALIDATED: a labeled but
+    /// letter-invalid value is not auto-scrubbed — it becomes a review
+    /// candidate, because it is likely a typo of a real ID and the human
+    /// should correct it, not lose it.
+    case nationalID
+    /// Professional/driver license number after an explicit label.
+    case licenseNumber
     /// Flagged for human review but deliberately NOT scrubbed: v0 trades
     /// recall for precision on ambiguous capitalized tokens.
     case reviewCandidate
+}
+
+/// Which profile a scrub runs under. Detections are identical — Safe Harbor
+/// is Safe Harbor — the profile changes the report verdict: `teaching`
+/// states explicitly when the output is safe to use as a teaching vignette.
+enum DeIdProfile: Sendable {
+    case strict
+    case teaching
+}
+
+/// Deterministic release-risk grade for one document. Green: nothing to
+/// leak. Yellow: every finding replaced, no open review candidates. Orange:
+/// a handful of candidates need human sign-off. Red: candidate overload or
+/// unusually dense identifiers — supervised export only.
+enum DeIdRiskGrade: String, Sendable {
+    case green = "A"
+    case yellow = "B"
+    case orange = "C"
+    case red = "D"
 }
 
 /// One detected span. `range` indexes into the ORIGINAL text passed to
@@ -74,10 +101,12 @@ struct DeIdFinding: Sendable {
 struct DeIdResult: Sendable {
     let scrubbed: String
     let findings: [DeIdFinding]
+    var profile: DeIdProfile = .strict
 }
 
 struct DeIdentifier {
-    static func process(_ text: String, mode: DeIdMode, knownNames: Set<String> = []) -> DeIdResult {
+    static func process(_ text: String, mode: DeIdMode, profile: DeIdProfile = .strict,
+                        knownNames: Set<String> = []) -> DeIdResult {
         // One draw per run so every date in the document moves by the same
         // offset and relative ordering survives. Zero is excluded: a 0-day
         // shift would silently make the mode a no-op.
@@ -112,7 +141,8 @@ struct DeIdentifier {
 
         return DeIdResult(
             scrubbed: scrubbed,
-            findings: accepted.sorted { $0.range.lowerBound < $1.range.lowerBound })
+            findings: accepted.sorted { $0.range.lowerBound < $1.range.lowerBound },
+            profile: profile)
     }
 
     // MARK: - Replacement rules
@@ -161,6 +191,8 @@ struct DeIdentifier {
         case .npi: "[NPI]"
         case .streetAddress: "[ADDRESS]"
         case .patientID: "[ID]"
+        case .nationalID: "[NATIONAL-ID]"
+        case .licenseNumber: "[LICENSE]"
         case .reviewCandidate: ""
         }
     }
@@ -207,7 +239,7 @@ struct DeIdentifier {
             return "900-90-" + String(format: "%04d", slot(3, 10_000))
         case .email:
             return "patient\(digest)@example.com"
-        case .mrn, .patientID:
+        case .mrn, .patientID, .nationalID, .licenseNumber:
             return "SYN-" + digest
         case .deviceSerial:
             return "DEV-" + digest
@@ -240,14 +272,47 @@ struct DeIdentifier {
                 return parser.string(from: shiftedDate)
             }
         }
+        // Spanish long-form dates shift by the same offset and render back
+        // in the same Spanish format — a shifted date must never change shape.
+        let fullNS = NSRange(original.startIndex..., in: original)
+        if spanishDatePattern.firstMatch(in: original, options: [.anchored], range: fullNS) != nil {
+            for format in spanishDateFormats {
+                let parser = makeParser(format: format, locale: "es_ES")
+                if let parsed = parser.date(from: original) {
+                    let shiftedDate = parsed.addingTimeInterval(TimeInterval(offsetDays) * 86_400)
+                    return parser.string(from: shiftedDate)
+                }
+            }
+        }
         // An unparseable candidate renders as a date label rather than
         // leaking the original; the parse step is what proved it a date.
         return "[DATE]"
     }
 
-    private static func makeParser(format: String) -> DateFormatter {
+    // MARK: - DNI control letter (the check digit that decides)
+
+    private static let dniLetters: [Character] = Array("TRWAGMYFPDXBNJZSQVHLCKE")
+
+    private static func isDNIShaped(_ s: String) -> Bool {
+        s.count == 9 && s.prefix(8).allSatisfy(\.isNumber) && s.suffix(1).first?.isLetter == true
+    }
+
+    /// The Spanish DNI control letter: the 8-digit number mod 23 indexes the
+    /// official letter table. OpenMed ships validators like this as library
+    /// utilities; here the validator is the decision — it separates scrub
+    /// (valid letter) from human review (probable typo) from ignore (bare,
+    /// invalid). This is the check-digit gating that Luhn could not provide
+    /// where the phone pattern pre-claims every bare digit run.
+    static func isValidDNICheckLetter(_ s: String) -> Bool {
+        guard isDNIShaped(s),
+              let number = Int(s.prefix(8)),
+              let letter = s.suffix(1).first?.uppercased().first else { return false }
+        return dniLetters[number % 23] == letter
+    }
+
+    private static func makeParser(format: String, locale: String = "en_US_POSIX") -> DateFormatter {
         let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.locale = Locale(identifier: locale)
         parser.timeZone = TimeZone(identifier: "UTC")
         parser.calendar = Calendar(identifier: .gregorian)
         parser.isLenient = false
@@ -287,6 +352,29 @@ struct DeIdentifier {
             guard let identifier = Range(match.range(at: 1), in: text) else { continue }
             append(.patientID, identifier)
         }
+        // National identifiers. The DNI check letter is the one place where
+        // a check digit genuinely DECIDES: labeled and letter-valid → scrub;
+        // labeled but letter-invalid → probable typo of a real ID → human
+        // review, not silent scrubbing and not silent retention.
+        for match in nationalIDPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let identifier = Range(match.range(at: 1), in: text) else { continue }
+            let value = String(text[identifier])
+            if isDNIShaped(value) && !isValidDNICheckLetter(value) {
+                append(.reviewCandidate, identifier)
+            } else {
+                append(.nationalID, identifier)
+            }
+        }
+        // Bare DNI-shaped tokens count only with a valid check letter — no
+        // label required, the control letter IS the context.
+        for range in allMatches(bareDNIPattern, in: text)
+        where isValidDNICheckLetter(String(text[range])) {
+            append(.nationalID, range)
+        }
+        for match in licensePattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let identifier = Range(match.range(at: 1), in: text) else { continue }
+            append(.licenseNumber, identifier)
+        }
         for range in allMatches(phonePattern, in: text) {
             let start = text.index(range.lowerBound, offsetBy: -14, limitedBy: text.startIndex) ?? text.startIndex
             append(text[start..<range.lowerBound].lowercased().contains("fax") ? .fax : .phone, range)
@@ -318,17 +406,24 @@ struct DeIdentifier {
                 append(.date, range)
             }
         }
+        // Spanish long-form dates ("21 de octubre de 2026") — the first
+        // multilingual down-payment; more locales arrive with the v1 NER pass.
+        for range in allMatches(spanishDatePattern, in: text)
+        where parseDate(String(text[range]), formats: spanishDateFormats, yearless: false, locale: "es_ES") != nil {
+            append(.date, range)
+        }
         findings.append(contentsOf: reviewCandidates(text: text, excluding: findings))
         return findings
     }
 
-    private static func parseDate(_ s: String, formats: [String], yearless: Bool) -> Date? {
+    private static func parseDate(_ s: String, formats: [String], yearless: Bool,
+                                  locale: String = "en_US_POSIX") -> Date? {
         // Ordinal suffixes ("1st October 2026") parse on the stripped form;
         // the rendered output comes from the parsed Date, never the ordinal.
         let stripped = s.replacingOccurrences(
             of: "(?<=\\d)(?:st|nd|rd|th)\\b", with: "", options: .regularExpression)
         for format in formats {
-            let parser = makeParser(format: yearless ? format + " yyyy" : format)
+            let parser = makeParser(format: yearless ? format + " yyyy" : format, locale: locale)
             if let date = parser.date(from: yearless ? stripped + " 2000" : stripped) { return date }
         }
         return nil
@@ -405,6 +500,15 @@ struct DeIdentifier {
 
     // MARK: - Patterns (compile-time literals; syntax verified when written)
 
+    /// Batch parity with OpenMed's BatchProcessor — sequential by design:
+    /// deterministic, auditable order, no concurrency semantics to reason
+    /// about. Same engine, same modes, same profiles.
+    static func processBatch(_ texts: [String], mode: DeIdMode,
+                             profile: DeIdProfile = .strict,
+                             knownNames: Set<String> = []) -> [DeIdResult] {
+        texts.map { process($0, mode: mode, profile: profile, knownNames: knownNames) }
+    }
+
     private static let ssnPattern = NSRegularExpression.literal(
         pattern: "(?<!\\d)\\d{3}-\\d{2}-\\d{4}(?!\\d)")
     private static let phonePattern = NSRegularExpression.literal(
@@ -442,11 +546,20 @@ struct DeIdentifier {
         pattern: "(?i)\\bNPI\\b\\s*[:#]?\\s*(\\d{10})(?!\\d)")
     private static let patientIDPattern = NSRegularExpression.literal(
         pattern: "(?i)\\b(?:patient|account|insurance|member)\\s+(?:id|number|#)\\s*[:#]?\\s*([A-Za-z0-9][A-Za-z0-9-]{2,})(?!\\w)")
+    private static let nationalIDPattern = NSRegularExpression.literal(
+        pattern: "(?i)\\b(?:DNI|NIE|NSS|national\\s+id)\\b\\s*[:#]?\\s*([A-Z0-9][A-Z0-9\\-]{3,})(?!\\w)")
+    private static let bareDNIPattern = NSRegularExpression.literal(
+        pattern: "(?<![A-Za-z0-9])\\d{8}[A-Za-z](?![A-Za-z0-9])")
+    private static let licensePattern = NSRegularExpression.literal(
+        pattern: "(?i)\\b(?:driver'?s?\\s+license|license|lic)\\b\\s*(?:number|no\\.?|#)?\\s*[:#]?\\s*([A-Z0-9][A-Z0-9\\-]{3,})(?!\\w)")
     private static let streetPattern = NSRegularExpression.literal(
         pattern: "(?<!\\d)\\d{1,5}\\s+(?:[A-Z][a-z]+\\.?\\s+)?(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Court|Ct|Way|Terrace|Ter|Place|Pl|Circle|Cir)\\b\\.?")
     private static let capitalizedTokenPattern = NSRegularExpression.literal(
         pattern: "[A-Z][a-z]{2,}")
 
+    private static let spanishDatePattern = NSRegularExpression.literal(
+        pattern: "(?i)(?<!\\d)\\d{1,2}\\s+de\\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\\s+de\\s+\\d{4}(?!\\d)")
+    private static let spanishDateFormats = ["d 'de' MMMM 'de' yyyy"]
     private static let dateDetectors: [(regex: NSRegularExpression, formats: [String], yearless: Bool)] = [
         (NSRegularExpression.literal(pattern: "(?<!\\d)(\\d{4}-\\d{2}-\\d{2})(?!\\d)"), ["yyyy-MM-dd"], false),
         (NSRegularExpression.literal(pattern: "(?<!\\d)(\\d{4}/\\d{2}/\\d{2})(?!\\d)"), ["yyyy/MM/dd"], false),
@@ -479,9 +592,24 @@ extension DeIdResult {
         findings.filter { $0.kind == .reviewCandidate }
     }
 
-    /// One audit line for the export log: what was replaced per class, and
-    /// what still needs human sign-off. Deterministic; safe to persist
-    /// alongside the export (contains no original text).
+    /// Deterministic release-risk grade. Green: nothing to leak. Yellow:
+    /// everything found was replaced and no candidate is open. Orange: a
+    /// few candidates need sign-off. Red: candidate overload or unusually
+    /// dense identifiers — supervised export only.
+    var riskGrade: DeIdRiskGrade {
+        let replacedCount = findings.filter { $0.kind != .reviewCandidate }.count
+        let candidates = reviewCandidates.count
+        let densest = findingsByKind.values.max() ?? 0
+        if replacedCount == 0 && candidates == 0 { return .green }
+        if candidates == 0 && densest <= 5 { return .yellow }
+        if candidates <= 3 && densest <= 5 { return .orange }
+        return .red
+    }
+
+    /// One audit line for the export log: what was replaced per class, what
+    /// still needs human sign-off, the release-risk grade, and — under the
+    /// teaching profile — the explicit teaching-readiness verdict.
+    /// Deterministic; safe to persist alongside the export (no original text).
     func redactionReport() -> String {
         let replaced = findingsByKind
             .filter { $0.key != .reviewCandidate }
@@ -489,8 +617,13 @@ extension DeIdResult {
             .map { "\($0.value)x[\(reportLabel($0.key))]" }
         let replacedLine = replaced.isEmpty
             ? "replaced: none" : "replaced: " + replaced.joined(separator: " ")
-        return "De-ID report — \(replacedLine); "
-            + "review candidates: \(reviewCandidates.count) (human sign-off required)."
+        var line = "De-ID report — \(replacedLine); "
+            + "review candidates: \(reviewCandidates.count) (human sign-off required); "
+            + "risk grade: \(riskGrade.rawValue)."
+        if profile == .teaching && (riskGrade == .green || riskGrade == .yellow) {
+            line += " Teaching-file ready."
+        }
+        return line
     }
 
     private func reportLabel(_ kind: DeIdKind) -> String {
@@ -510,6 +643,8 @@ extension DeIdResult {
         case .npi: "NPI"
         case .streetAddress: "ADDRESS"
         case .patientID: "ID"
+        case .nationalID: "NATIONAL-ID"
+        case .licenseNumber: "LICENSE"
         case .reviewCandidate: "REVIEW"
         }
     }
