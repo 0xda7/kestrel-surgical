@@ -1568,6 +1568,142 @@ extension SurgeonChecks {
                        "the audit overload returns byte-identical document bytes")
     }
 
+
+    // MARK: - Patient comms (E5)
+
+    func testCommsCoverageIsExplicit() {
+        // Coverage is data, not a default: exactly the twelve authored
+        // procedures (original ten + DIEP flap + tissue expander), and
+        // everything else refuses in both languages, naming what is
+        // missing — never a generic sheet.
+        XCTAssertEqual(PatientComms.coveredProcedureIDs.count, 12,
+                      "comms coverage is exactly the twelve authored procedures")
+        let expected: Set<String> = [
+            "augmentation-mammoplasty", "reduction-mammoplasty", "mastopexy",
+            "septorhinoplasty", "blepharoplasty", "rhytidectomy", "liposuction",
+            "abdominoplasty", "skin-lesion-excision", "carpal-tunnel-release",
+            "free-flap-breast", "tissue-expander-breast",
+        ]
+        XCTAssertEqual(Set(PatientComms.coveredProcedureIDs), expected,
+                      "the covered set is pinned id by id")
+        for id in PatientComms.coveredProcedureIDs {
+            XCTAssertTrue(ProcedureLibrary.all.contains { $0.id == id },
+                          "an authored sheet must name a real library procedure: \(id)")
+        }
+        // brow-lift and latissimus-flap-breast are IN the library but carry
+        // no comms data — library membership alone must not print a sheet.
+        for uncovered in ["brow-lift", "latissimus-flap-breast", "not-a-procedure"] {
+            for language in CommsLanguage.allCases {
+                guard case .failure(let refusal) = PatientComms.instructionSheet(
+                    procedureID: uncovered, language: language) else {
+                    XCTFail("instruction sheet for uncovered '\(uncovered)' (\(language)) must refuse")
+                    continue
+                }
+                XCTAssertTrue(refusal.contains(uncovered),
+                              "refusal must name the procedure: \(refusal)")
+                XCTAssertTrue(refusal.lowercased().contains("data"),
+                              "refusal must name the missing data: \(refusal)")
+                guard case .failure(let consentRefusal) = PatientComms.consentExplainer(
+                    procedureID: uncovered, language: language) else {
+                    XCTFail("consent explainer for uncovered '\(uncovered)' (\(language)) must refuse")
+                    continue
+                }
+                XCTAssertTrue(consentRefusal.contains(uncovered),
+                              "refusal must name the procedure: \(consentRefusal)")
+            }
+        }
+    }
+
+    func testEnglishSpanishParity() {
+        // EN and ES are first-class pairs: same section counts, same field
+        // coverage, override notice present in both — for every covered
+        // procedure, or not at all.
+        for id in PatientComms.coveredProcedureIDs {
+            guard case .success(let enSheet) = PatientComms.instructionSheet(procedureID: id, language: .en),
+                  case .success(let esSheet) = PatientComms.instructionSheet(procedureID: id, language: .es),
+                  case .success(let enConsent) = PatientComms.consentExplainer(procedureID: id, language: .en),
+                  case .success(let esConsent) = PatientComms.consentExplainer(procedureID: id, language: .es) else {
+                XCTFail("covered procedure '\(id)' must produce all four artifacts (sheet + explainer, EN + ES)")
+                continue
+            }
+            XCTAssertEqual(enSheet.language, .en)
+            XCTAssertEqual(esSheet.language, .es)
+            XCTAssertEqual(enSheet.preOp.count, esSheet.preOp.count, "\(id): preOp line parity")
+            XCTAssertEqual(enSheet.postOp.count, esSheet.postOp.count, "\(id): postOp line parity")
+            XCTAssertEqual(enSheet.warningSigns.count, esSheet.warningSigns.count, "\(id): warning sign parity")
+            XCTAssertFalse(enSheet.overrideNotice.isEmpty, "\(id): EN override notice present")
+            XCTAssertFalse(esSheet.overrideNotice.isEmpty, "\(id): ES override notice present")
+            XCTAssertEqual(enConsent.language, .en)
+            XCTAssertEqual(esConsent.language, .es)
+            XCTAssertFalse(enConsent.goal.isEmpty, "\(id): EN goal present")
+            XCTAssertFalse(esConsent.goal.isEmpty, "\(id): ES goal present")
+            XCTAssertEqual(enConsent.whatHappens.count, esConsent.whatHappens.count, "\(id): step parity")
+            XCTAssertEqual(enConsent.risks.count, esConsent.risks.count, "\(id): risk parity")
+            XCTAssertEqual(enConsent.alternatives.count, esConsent.alternatives.count, "\(id): alternative parity")
+        }
+    }
+
+    func testReadingLevelShortSentences() {
+        // Sixth-grade reading level by construction: average sentence
+        // length at most 15 words across every sheet's preOp + postOp, in
+        // BOTH languages.
+        for id in PatientComms.coveredProcedureIDs {
+            for language in CommsLanguage.allCases {
+                guard case .success(let sheet) = PatientComms.instructionSheet(
+                    procedureID: id, language: language) else {
+                    XCTFail("covered '\(id)' must produce a sheet in \(language)")
+                    continue
+                }
+                let sentences = (sheet.preOp + sheet.postOp)
+                    .flatMap { $0.split(whereSeparator: { ".!?".contains($0) }) }
+                    .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                XCTAssertFalse(sentences.isEmpty, "\(id) (\(language)): instructions must exist")
+                let wordCounts = sentences.map { $0.split { $0.isWhitespace }.count }
+                let average = Double(wordCounts.reduce(0, +)) / Double(wordCounts.count)
+                XCTAssertLessThanOrEqual(average, 15.0,
+                                         "\(id) (\(language)): average sentence length \(average) exceeds 15 words")
+            }
+        }
+    }
+
+    func testConsentExplainerAlwaysListsAlternatives() {
+        // A patient who cannot name an alternative has not consented:
+        // every explainer, both languages, lists at least one — and none
+        // of them is an empty line.
+        for id in PatientComms.coveredProcedureIDs {
+            for language in CommsLanguage.allCases {
+                guard case .success(let explainer) = PatientComms.consentExplainer(
+                    procedureID: id, language: language) else {
+                    XCTFail("covered '\(id)' must produce an explainer in \(language)")
+                    continue
+                }
+                XCTAssertFalse(explainer.alternatives.isEmpty,
+                               "\(id) (\(language)): alternatives must be listed")
+                for alternative in explainer.alternatives {
+                    XCTAssertFalse(alternative.trimmingCharacters(in: .whitespaces).isEmpty,
+                                   "\(id) (\(language)): alternatives may not be blank lines")
+                }
+            }
+        }
+    }
+
+    func testSheetsAreDeterministic() {
+        // Same procedure + language → byte-identical artifacts on every
+        // call, and a stable coverage list. No LLM, no clock, no network.
+        XCTAssertEqual(PatientComms.coveredProcedureIDs, PatientComms.coveredProcedureIDs,
+                       "coverage list order must be stable")
+        for id in PatientComms.coveredProcedureIDs {
+            for language in CommsLanguage.allCases {
+                XCTAssertEqual(PatientComms.instructionSheet(procedureID: id, language: language),
+                               PatientComms.instructionSheet(procedureID: id, language: language),
+                               "\(id) (\(language)): sheet must be identical on every call")
+                XCTAssertEqual(PatientComms.consentExplainer(procedureID: id, language: language),
+                               PatientComms.consentExplainer(procedureID: id, language: language),
+                               "\(id) (\(language)): explainer must be identical on every call")
+            }
+        }
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -1686,5 +1822,10 @@ extension SurgeonChecks {
             .init(name: "testValidLicenseIsAccepted") { try $0.testValidLicenseIsAccepted() },
             .init(name: "testExpiredMalformedAbsentAllFallOpenToTrial") { try $0.testExpiredMalformedAbsentAllFallOpenToTrial() },
             .init(name: "testExportAppendsAuditEntry") { try $0.testExportAppendsAuditEntry() },
+            .init(name: "testCommsCoverageIsExplicit") { $0.testCommsCoverageIsExplicit() },
+            .init(name: "testEnglishSpanishParity") { $0.testEnglishSpanishParity() },
+            .init(name: "testReadingLevelShortSentences") { $0.testReadingLevelShortSentences() },
+            .init(name: "testConsentExplainerAlwaysListsAlternatives") { $0.testConsentExplainerAlwaysListsAlternatives() },
+            .init(name: "testSheetsAreDeterministic") { $0.testSheetsAreDeterministic() },
         ])
 }
