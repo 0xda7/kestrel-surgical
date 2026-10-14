@@ -55,3 +55,18 @@ backlog/, evals/          epics and evaluation strategy (release gates)
 © Northlatch Labs. Product code: commercial EULA (LicenseRef-Commercial
 headers). The de-identifier is Apache-2.0 and staged for extraction as the
 open-source `kestrel-medkit` package.
+
+
+## Installing without a Developer ID account
+
+The app is ad-hoc signed (no Apple Developer account needed). After moving
+`Kestrel Surgical.app` to `/Applications` (or running from `dist/`), clear
+the quarantine flag once:
+
+```bash
+xattr -cr "/Applications/Kestrel Surgical.app"
+```
+
+`make-app.sh` writes the same instruction into `dist/INSTALL.txt` beside
+the app. Notarization is intentionally out of scope until a Developer ID
+exists; nothing in the product depends on it.

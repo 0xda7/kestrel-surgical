@@ -57,3 +57,19 @@ codesign --force --deep -s - "$APP"
 
 BUNDLE="$PWD/$APP"
 echo "Bundle: $BUNDLE"
+
+
+# Distribution posture (no Developer ID account): ad-hoc signing only.
+# The quarantine flag is cleared by the user with one xattr command,
+# written beside the app so it is never a mystery.
+cat > "dist/INSTALL.txt" <<'INSTALL'
+Kestrel Surgical — install (no Developer ID, ad-hoc signed)
+
+1. Move "Kestrel Surgical.app" to /Applications (or keep it here).
+2. Run once in Terminal:
+   xattr -cr "/path/to/Kestrel Surgical.app"
+3. Open the app. First launch shows a 3-step setup.
+
+Nothing phones home. All processing is local.
+INSTALL
+echo "Install step: xattr -cr \"$(pwd)/dist/Kestrel Surgical.app\"  (see dist/INSTALL.txt)"
