@@ -15,6 +15,7 @@ import UniformTypeIdentifiers
 struct OutputView: View {
     @ObservedObject var model: ScribeModel
     @State private var exportError: String?
+    @State private var showPatientSheet = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +49,11 @@ struct OutputView: View {
         } message: {
             Text(exportError ?? "")
         }
+        .sheet(isPresented: $showPatientSheet) {
+            if let procedureID = model.parse?.procedure?.id {
+                CommsView(procedureID: procedureID)
+            }
+        }
     }
 
     // MARK: - Actions
@@ -60,6 +66,9 @@ struct OutputView: View {
                 let teaching = model.teachingCopy
                 copyToPasteboard(teaching.scrubbed + "\n\n" + teaching.report)
             }
+            Button("Patient Sheet") { showPatientSheet = true }
+                .disabled(model.parse?.procedure == nil)
+                .help("Show the patient instruction sheet and consent explainer for this procedure")
             Spacer()
             Button("Export .txt") { exportDocument() }
                 .buttonStyle(.borderedProminent)
