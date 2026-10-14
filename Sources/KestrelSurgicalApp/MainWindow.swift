@@ -11,6 +11,7 @@ import SwiftUI
 /// quietly outrun the core's willingness to build the note.
 struct MainWindow: View {
     @StateObject private var model = ScribeModel()
+    @StateObject private var firstLaunch = FirstLaunchController()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +22,12 @@ struct MainWindow: View {
             navigationBar
         }
         .frame(minWidth: 780, minHeight: 520)
+        // First launch only: the sheet's controller reads the onboarded
+        // key, so a completed onboarding never resurfaces on later runs.
+        .sheet(isPresented: $firstLaunch.showOnboarding) {
+            OnboardingView(model: model, controller: firstLaunch)
+                .interactiveDismissDisabled()
+        }
     }
 
     @ViewBuilder

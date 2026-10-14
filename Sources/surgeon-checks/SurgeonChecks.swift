@@ -4,6 +4,7 @@
 
 import CryptoKit
 import Foundation
+import PDFKit
 @testable import SurgeonKit
 
 /// Surgical sprint 1: the procedure library, the op-note builder's gating
@@ -842,6 +843,89 @@ final class SurgeonChecks: CheckCase {
         XCTAssertTrue(first.note.contains("EBL: 80 mL"), "the edit rode into the note")
         XCTAssertEqual(first.teaching, second.teaching)
         XCTAssertEqual(first.document, second.document)
+    }
+
+    // MARK: - PDF export + first-launch onboarding
+
+    func testPDFDataIsProducedAndStable() throws {
+        // The filing artifact: a fixed export-style document with a CPT
+        // entry line, rendered with a pinned date. The pin must reach
+        // every byte — including the Quartz metadata and file ID, not
+        // just the visible layout.
+        let document = """
+            PROCEDURE NOTE
+            Procedure performed: bilateral breast augmentation
+
+            Approved CPT codes:
+            19324-50 — bilateral augmentation; modifier 50 documents the bilateral procedure.
+
+            De-ID report — replaced: 2x[NAME] 1x[SSN]; review candidates: 0 (human sign-off required); risk grade: B.
+            """
+        let pinned = try XCTUnwrap(isoDate("2026-10-13"))
+        let first = NotePDFComposer.pdfData(
+            for: document, title: "Dr. Synth — sample export", pinnedDate: pinned)
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(String(data: first.prefix(4), encoding: .ascii), "%PDF",
+                       "PDF magic header")
+        let second = NotePDFComposer.pdfData(
+            for: document, title: "Dr. Synth — sample export", pinnedDate: pinned)
+        XCTAssertEqual(first, second,
+                       "a pinned date must make the bytes identical call to call")
+    }
+
+    func testPDFContainsTheAuditFooter() throws {
+        // The whole pipeline: a real parse → real export document → PDF.
+        // PDFKit is a system framework, allowed for the CHECK even though
+        // the composer draws through Core Graphics/Core Text.
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: [])
+        let pdf = NotePDFComposer.pdfData(
+            for: document, title: "Dr. Synth — bilateral breast augmentation",
+            pinnedDate: try XCTUnwrap(isoDate("2026-10-13")))
+        let text = try XCTUnwrap(PDFDocument(data: pdf)?.string,
+                                 "the PDF must carry extractable text")
+        XCTAssertTrue(text.contains("De-ID report"),
+                      "the De-ID report line rides in the PDF footer")
+        XCTAssertTrue(text.contains("risk grade:"),
+                      "the full verdict, not just the label, is extractable")
+        XCTAssertTrue(text.contains("Page 1 of 1"),
+                      "the footer page number renders")
+        XCTAssertTrue(text.contains("Kestrel Surgical"),
+                      "the masthead names the product")
+        XCTAssertTrue(text.contains("Operative Note"),
+                      "the masthead names the document kind")
+    }
+
+    func testOnboardingKeysRoundTrip() throws {
+        // A test-only suite exercises the production read/write path the
+        // app's FirstLaunchController forwards to.
+        let suiteName = "test.com.northlatch.kestrel-surgical.onboarding"
+        UserDefaults().removePersistentDomain(forName: suiteName)
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+
+        let before = FirstLaunchStore.state(defaults: defaults)
+        XCTAssertFalse(before.onboarded, "a fresh install has not onboarded")
+        XCTAssertNil(before.language, "a fresh install has no stored language")
+
+        FirstLaunchStore.setLanguage(.es, defaults: defaults)
+        FirstLaunchStore.completeOnboarding(defaults: defaults)
+        let after = FirstLaunchStore.state(defaults: defaults)
+        XCTAssertTrue(after.onboarded)
+        XCTAssertEqual(after.language, .es)
+        XCTAssertEqual(defaults.string(forKey: OnboardingKeys.language), "es",
+                       "the language persists at the exact pinned key")
+        XCTAssertEqual(defaults.bool(forKey: OnboardingKeys.onboarded), true,
+                       "completion persists at the exact pinned key")
+
+        XCTAssertEqual(FirstLaunchStore.language(forRawValue: "en"), .en)
+        XCTAssertEqual(FirstLaunchStore.language(forRawValue: "es"), .es)
+        XCTAssertNil(FirstLaunchStore.language(forRawValue: "fr"),
+                     "a stored value outside en/es reads back as nil")
+        XCTAssertNil(FirstLaunchStore.language(forRawValue: "EN"),
+                     "casing is not normalized — the vocabulary is exact")
+        XCTAssertNil(FirstLaunchStore.language(forRawValue: ""))
+        XCTAssertNil(FirstLaunchStore.language(forRawValue: nil))
     }
 }
 
@@ -1963,5 +2047,8 @@ extension SurgeonChecks {
             .init(name: "testCitationsAreVerbatim") { try $0.testCitationsAreVerbatim() },
             .init(name: "testRetrievalIsDeterministic") { $0.testRetrievalIsDeterministic() },
             .init(name: "testDosageQuestionsAbstain") { $0.testDosageQuestionsAbstain() },
+            .init(name: "testPDFDataIsProducedAndStable") { try $0.testPDFDataIsProducedAndStable() },
+            .init(name: "testPDFContainsTheAuditFooter") { try $0.testPDFContainsTheAuditFooter() },
+            .init(name: "testOnboardingKeysRoundTrip") { try $0.testOnboardingKeysRoundTrip() },
         ])
 }
