@@ -1091,6 +1091,100 @@ extension SurgeonChecks {
                        "surrogate replacement must leave no planted identifier verbatim")
     }
 
+    // MARK: - G1 note eval (the note-generation measurement machine)
+
+    private func libraryProcedure(_ id: String) -> SurgicalProcedure? {
+        ProcedureLibrary.all.first { $0.id == id }
+    }
+
+    func testNoteFixturesAreDeterministic() {
+        let first = OpNoteEvalHarness.fixtures
+        let second = OpNoteEvalHarness.fixtures
+        XCTAssertEqual(first, second,
+                       "the fixture set is fixed tables: two builds must be identical, forever")
+        XCTAssertEqual(first.count, 45, "15 procedures × 3 styles")
+        var stylesByProcedure: [String: Set<FixtureStyle>] = [:]
+        for fixture in first {
+            XCTAssertFalse(
+                fixture.dictation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                "\(fixture.procedureID)/\(fixture.style.rawValue): a fixture dictates nothing")
+            stylesByProcedure[fixture.procedureID, default: []].insert(fixture.style)
+        }
+        XCTAssertEqual(stylesByProcedure.count, 15, "fifteen distinct procedures")
+        for (id, styles) in stylesByProcedure.sorted(by: { $0.key < $1.key }) {
+            XCTAssertEqual(styles, Set(FixtureStyle.allCases),
+                           "\(id) must be dictated in all three G1 styles")
+        }
+    }
+
+    func testFieldRecallIsPerfectOnCoveredFields() {
+        let report = OpNoteEvalHarness.evaluate()
+        XCTAssertEqual(report.exactFixtures, report.fixtures,
+                       "every fixture must parse to its expected fragments exactly under the current parser")
+        let gapFields = Set(OpNoteEvalHarness.fixtures.flatMap(\.expectedGaps))
+        for score in report.fieldScores where score.planted > 0 && !gapFields.contains(score.field) {
+            XCTAssertEqual(
+                score.recall, 1.0,
+                "\(score.field): \(score.planted - score.correct) of \(score.planted) planted values"
+                    + " missed — the parser changed under us; never weaken the parser to pass this")
+        }
+        for score in report.fieldScores where score.extracted > 0 {
+            XCTAssertEqual(
+                score.precision, 1.0,
+                "\(score.field): \(score.extracted - score.correct) of \(score.extracted) extracted"
+                    + " values were nothing planted — a hallucinated extraction")
+        }
+    }
+
+    func testStructureCompletenessMeetsTarget() {
+        let report = OpNoteEvalHarness.evaluate()
+        XCTAssertGreaterThanOrEqual(
+            report.structureCompleteness, 0.95,
+            "eval-strategy §4 gate: note-structure completeness ≥ 95%"
+                + " (actual \(report.structureCompleteness))")
+        XCTAssertEqual(
+            report.structureCompleteness, 1.0,
+            "by construction every covered section must render exactly"
+                + " (actual \(report.structureCompleteness))")
+    }
+
+    func testRefusalFixturesRefuse() {
+        let refusalFixtures = OpNoteEvalHarness.fixtures.filter { fixture in
+            guard let procedure = libraryProcedure(fixture.procedureID) else { return false }
+            return procedure.laterality == .required && fixture.expectedFragments.laterality == nil
+        }
+        XCTAssertGreaterThanOrEqual(
+            refusalFixtures.count, 2,
+            "the set must include deliberately ambiguous-laterality dictations")
+        for fixture in refusalFixtures {
+            let parse = DictationParser.parse(fixture.dictation)
+            XCTAssertNil(
+                parse.fragments.laterality,
+                "\(fixture.procedureID)/\(fixture.style.rawValue):"
+                    + " ambiguous laterality must parse to nil, never a guess")
+        }
+        let report = OpNoteEvalHarness.evaluate()
+        XCTAssertEqual(report.refusalFixtures, refusalFixtures.count)
+        XCTAssertEqual(
+            report.refusedCorrectly, refusalFixtures.count,
+            "every ambiguous dictation must make the builder refuse (missingLaterality)")
+    }
+
+    func testReportRendersWorstFieldAndGaps() {
+        let first = OpNoteEvalHarness.evaluate().renderedReport()
+        let second = OpNoteEvalHarness.evaluate().renderedReport()
+        XCTAssertEqual(first, second, "the rendered report is identical every run")
+        XCTAssertTrue(first.contains("worst field"), "the report names its worst field")
+        XCTAssertTrue(first.contains("structure completeness"),
+                      "the report prints the completeness number the strategy gates on")
+        let gapFields = Set(OpNoteEvalHarness.fixtures.flatMap(\.expectedGaps))
+        XCTAssertFalse(gapFields.isEmpty, "the set must exercise known v0 gaps")
+        for gap in gapFields.sorted() {
+            XCTAssertTrue(first.contains(gap),
+                          "expected gap '\(gap)' must be listed verbatim, never hidden")
+        }
+    }
+
     // MARK: - Dictation availability (the on-device-only decision core)
 
     func testDictationReadinessGrantsOnlyWhenAllConditionsHold() {
@@ -1523,6 +1617,11 @@ extension SurgeonChecks {
             .init(name: "testResidualLeaksAreZeroInMaskMode") { $0.testResidualLeaksAreZeroInMaskMode() },
             .init(name: "testReportIsDeterministicAndNamesWorstClass") { $0.testReportIsDeterministicAndNamesWorstClass() },
             .init(name: "testSurrogateModeLeaksAreZero") { $0.testSurrogateModeLeaksAreZero() },
+            .init(name: "testNoteFixturesAreDeterministic") { $0.testNoteFixturesAreDeterministic() },
+            .init(name: "testFieldRecallIsPerfectOnCoveredFields") { $0.testFieldRecallIsPerfectOnCoveredFields() },
+            .init(name: "testStructureCompletenessMeetsTarget") { $0.testStructureCompletenessMeetsTarget() },
+            .init(name: "testRefusalFixturesRefuse") { $0.testRefusalFixturesRefuse() },
+            .init(name: "testReportRendersWorstFieldAndGaps") { $0.testReportRendersWorstFieldAndGaps() },
             .init(name: "testLabelNeverCrossesIntoTheNextLine") { try $0.testLabelNeverCrossesIntoTheNextLine() },
             .init(name: "testLabeledSpaceSeparatedSSNIsMerged") { $0.testLabeledSpaceSeparatedSSNIsMerged() },
             .init(name: "testLabeledNPIIsMaskedAndPlainDigitsAreNot") { $0.testLabeledNPIIsMaskedAndPlainDigitsAreNot() },
