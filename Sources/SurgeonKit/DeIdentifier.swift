@@ -349,7 +349,7 @@ struct DeIdentifier {
             .compactMap { Range($0.range, in: text) }
     }
 
-    private static func detect(text: String) -> [DeIdFinding] {
+    static func detect(text: String) -> [DeIdFinding] {
         var findings: [DeIdFinding] = []
         func append(_ kind: DeIdKind, _ range: Range<String.Index>) {
             findings.append(DeIdFinding(kind: kind, range: range, original: String(text[range])))
@@ -510,7 +510,7 @@ struct DeIdentifier {
     /// Exact-span ties break by detection order (enumeration index), so the
     /// priority encoded in detect() — context-labeled before bare — is the
     /// deterministic winner; Swift's sort carries no stability guarantee.
-    private static func resolveOverlaps(_ candidates: [DeIdFinding]) -> [DeIdFinding] {
+    static func resolveOverlaps(_ candidates: [DeIdFinding]) -> [DeIdFinding] {
         let ordered = candidates.enumerated().sorted { a, b in
             let (lhs, rhs) = (a.element, b.element)
             let x = lhs.range.lowerBound, y = rhs.range.lowerBound

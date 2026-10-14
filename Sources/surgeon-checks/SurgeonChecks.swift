@@ -1165,6 +1165,170 @@ extension SurgeonChecks {
         }
     }
 
+    // MARK: - NER provider seam (rules-backed today, ONNX-ready tomorrow)
+
+    /// Scripted provider for the seam checks: returns its fixed spans
+    /// regardless of the input — deterministic, no model, no network, and
+    /// hostile-friendly (it will happily carry impossible offsets).
+    private struct ScriptedNERProvider: NERProvider {
+        let name = "scripted"
+        let spans: [NERSpan]
+        func findPII(_ text: String) -> [NERSpan] { spans }
+    }
+
+    /// Fixed 10-passage synthetic set for the parity check — shapes the G2
+    /// corpus plants sparsely: dense multibyte Spanish, labeled check-digit
+    /// IDs (valid and invalid), all-lowercase runs, repeated tokens, and
+    /// identifier-saturated lines. All fictional, same doctrine as the
+    /// corpus value tables.
+    private static let nerParityPassages: [String] = [
+        "El paciente Íñigo Ojeda, DNI 12345678Z, nació el 3 de enero de 2024.",
+        "Cita: 12/30/2024 a las 8:00 con Bree Calloway en 221B Baker Street.",
+        "NPI: 1234567893 y NPI: 1234567894 — uno válido, uno que no lo es.",
+        "Teléfonos: (555) 010-2288 · fax 555-021-0091 · correo a.b@example.com.",
+        "Nº de historia: MRN 88-22114; lote nº LOT-77321; serie S/N 9F2-114.",
+        "Visit on 3rd October 2026: blood pressure 120/80, no acute distress.",
+        "José Luis Rodríguez-Suárez acudió por dolor lumbar de 2 semanas.",
+        "segunda opinión — sin mayúsculas iniciales, con 900-90-1023 en texto.",
+        "Repeated tokens repeated tokens repeated tokens 10001 10001 10001.",
+        "Mixed François Müller email francois@example.org IP 10.1.2.3 zip 12345.",
+    ]
+
+    /// Byte-for-byte finding equality: count, order, kind, span, original.
+    private func assertFindingsMatch(_ seam: [DeIdFinding], _ baseline: [DeIdFinding], _ label: String) {
+        XCTAssertEqual(seam.count, baseline.count, "\(label): finding count diverged from the rules pipeline")
+        for (index, pair) in zip(seam, baseline).enumerated() {
+            XCTAssertEqual(pair.0.kind, pair.1.kind, "\(label) finding \(index): kind diverged")
+            XCTAssertEqual(pair.0.range.lowerBound, pair.1.range.lowerBound, "\(label) finding \(index): lower bound diverged")
+            XCTAssertEqual(pair.0.range.upperBound, pair.1.range.upperBound, "\(label) finding \(index): upper bound diverged")
+            XCTAssertEqual(pair.0.original, pair.1.original, "\(label) finding \(index): original diverged")
+        }
+    }
+
+    func testNilProviderIsBitForBitParity() {
+        // The entire in-tree G2 corpus (120 passages, every class planted) is
+        // the parity base the mission prefers; the fixed 10-passage set adds
+        // multibyte-heavy and hostile shapes. nil must reproduce the rules
+        // pipeline verbatim — and augmenting with the rules provider itself
+        // must be the identity (every proposed span overlaps its own rule
+        // finding and loses), proving the floor invariant through the merge
+        // path, not just the nil shortcut.
+        var totalFindings = 0
+        let passages = DeIdEvalCorpus.passages.map(\.text) + Self.nerParityPassages
+        for (passageIndex, text) in passages.enumerated() {
+            let baseline = DeIdentifier.detect(text: text)
+            totalFindings += baseline.count
+            assertFindingsMatch(
+                DeIdentifier.detect(text: text, augmenting: nil), baseline,
+                "passage \(passageIndex) nil-provider")
+            assertFindingsMatch(
+                DeIdentifier.detect(text: text, augmenting: RulesNERProvider()), baseline,
+                "passage \(passageIndex) rules-self-augmented")
+        }
+        XCTAssertGreaterThanOrEqual(totalFindings, 700,
+                                    "parity must run over a corpus that actually finds things")
+    }
+
+    func testRulesWinOverlapsAgainstModelSpans() {
+        let label = "Chart note: SSN "
+        let digits = "123-45-6789"
+        let text = label + digits + " verified by registrar."
+        let lower = label.utf8.count
+        let upper = lower + digits.utf8.count
+        // The model claims the SSN digits as a DATE, plus a second span that
+        // only touches their edge — every overlap, full or partial, must
+        // lose to the rules, whatever the confidence.
+        let provider = ScriptedNERProvider(spans: [
+            NERSpan(text: digits, kind: .date, lowerBound: lower, upperBound: upper, confidence: 0.99),
+            NERSpan(text: "9 verified", kind: .personName, lowerBound: upper - 1, upperBound: upper + 9, confidence: 0.99),
+        ])
+        let baseline = DeIdentifier.detect(text: text)
+        let merged = DeIdentifier.detect(text: text, augmenting: provider)
+        XCTAssertTrue(baseline.contains { $0.kind == .ssn && $0.original == digits },
+                      "the fixture must actually plant a rule-found SSN")
+        assertFindingsMatch(merged, baseline,
+                            "model spans overlapping rules findings must change nothing")
+        XCTAssertFalse(merged.contains { $0.kind == .date },
+                       "the overlapping model span must be discarded, not converted")
+        XCTAssertFalse(merged.contains { $0.kind == .personName },
+                       "the edge-touching model span must be discarded, not converted")
+    }
+
+    func testLowConfidenceModelSpanBecomesReviewCandidate() throws {
+        // "ambulated" is a token no rule claims; the model proposes it as a
+        // person name at confidence 0.3. The doctrine: probably-real but
+        // uncertain routes to the human — a review candidate, reported, with
+        // the original kept, never a replacement.
+        let lead = "The patient "
+        let word = "ambulated"
+        let text = lead + word + " without assistance before discharge."
+        let lower = lead.utf8.count
+        let upper = lower + word.utf8.count
+        XCTAssertTrue(DeIdentifier.detect(text: text).isEmpty,
+                      "the fixture must plant no rule findings of its own")
+        let provider = ScriptedNERProvider(spans: [
+            NERSpan(text: word, kind: .personName, lowerBound: lower, upperBound: upper, confidence: 0.3),
+        ])
+        let merged = DeIdentifier.detect(text: text, augmenting: provider)
+        XCTAssertEqual(merged.count, 1, "exactly the routed model span may appear")
+        let candidate = try XCTUnwrap(merged.first, "the low-confidence span must be reported")
+        XCTAssertEqual(candidate.kind, .reviewCandidate,
+                       "confidence below 0.5 routes to human review, not a replacement")
+        XCTAssertEqual(candidate.original, word, "the original is kept, never replaced")
+        let utf8 = text.utf8
+        XCTAssertEqual(candidate.range,
+                       utf8.index(utf8.startIndex, offsetBy: lower)..<utf8.index(utf8.startIndex, offsetBy: upper),
+                       "the review candidate must carry the proposed span verbatim")
+    }
+
+    func testOutOfBoundsModelSpanIsDropped() {
+        // "ó" occupies bytes 16-17; every span below is impossible output:
+        // far out of bounds, negative, inverted, mid-scalar, empty, and
+        // extreme. Hostile or broken model output must never crash and
+        // never add or corrupt a finding — completing this check is itself
+        // the no-crash proof.
+        let text = "El paciente naci" + "ó" + " el 21 de octubre de 2026 en Gijón."
+        let hostile: [(Int, Int)] = [
+            (10_000, 10_050),
+            (-20, 4),
+            (40, 20),
+            (17, 20),
+            (0, 0),
+            (Int.max / 2, Int.max / 2 + 5),
+        ]
+        let spans = hostile.map {
+            NERSpan(text: "hostile", kind: .ssn, lowerBound: $0.0, upperBound: $0.1, confidence: 1.0)
+        }
+        let baseline = DeIdentifier.detect(text: text)
+        XCTAssertFalse(baseline.isEmpty, "the fixture must actually plant rule findings")
+        let merged = DeIdentifier.detect(text: text, augmenting: ScriptedNERProvider(spans: spans))
+        assertFindingsMatch(merged, baseline, "hostile spans must leave the rules findings untouched")
+    }
+
+    func testHighConfidenceNovelSpanIsAccepted() {
+        // Sentence-initial "Vargas" is a shape the v0 rules do not own (no
+        // honorific, no roster entry, not a review candidate) — exactly the
+        // recall gap the NER mission exists to close. A confident novel
+        // span becomes a finding of the proposed kind.
+        let word = "Vargas"
+        let text = word + " tolerated the procedure well without complication."
+        let upper = word.utf8.count
+        XCTAssertTrue(DeIdentifier.detect(text: text).isEmpty,
+                      "the fixture must plant no rule findings of its own")
+        let provider = ScriptedNERProvider(spans: [
+            NERSpan(text: word, kind: .personName, lowerBound: 0, upperBound: upper, confidence: 0.9),
+        ])
+        let merged = DeIdentifier.detect(text: text, augmenting: provider)
+        XCTAssertEqual(merged.count, 1, "exactly the accepted model span may appear")
+        let finding = merged[0]
+        XCTAssertEqual(finding.kind, .personName,
+                       "a confident novel span is accepted as the proposed kind, not routed to review")
+        XCTAssertEqual(finding.original, word, "the finding carries the text at the span")
+        XCTAssertEqual(finding.range.lowerBound, text.startIndex, "span starts at zero")
+        XCTAssertEqual(finding.range.upperBound, text.utf8.index(text.utf8.startIndex, offsetBy: upper),
+                       "span ends at the proposed offset")
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -1267,5 +1431,10 @@ extension SurgeonChecks {
             .init(name: "testDictationReadinessGrantsOnlyWhenAllConditionsHold") { $0.testDictationReadinessGrantsOnlyWhenAllConditionsHold() },
             .init(name: "testDictationRefusalMessagesNeverMentionCloudUsage") { $0.testDictationRefusalMessagesNeverMentionCloudUsage() },
             .init(name: "testReadinessIsPureAndStable") { $0.testReadinessIsPureAndStable() },
+            .init(name: "testNilProviderIsBitForBitParity") { $0.testNilProviderIsBitForBitParity() },
+            .init(name: "testRulesWinOverlapsAgainstModelSpans") { $0.testRulesWinOverlapsAgainstModelSpans() },
+            .init(name: "testLowConfidenceModelSpanBecomesReviewCandidate") { try $0.testLowConfidenceModelSpanBecomesReviewCandidate() },
+            .init(name: "testOutOfBoundsModelSpanIsDropped") { $0.testOutOfBoundsModelSpanIsDropped() },
+            .init(name: "testHighConfidenceNovelSpanIsAccepted") { $0.testHighConfidenceNovelSpanIsAccepted() },
         ])
 }
