@@ -1704,6 +1704,136 @@ extension SurgeonChecks {
         }
     }
 
+    // MARK: - Knowledge base (E6 v0: cited answers, honest abstention)
+
+    /// Resolve a citation to its cited section body, or fail naming the
+    /// dangling document/heading.
+    private func citedSectionBody(_ citation: Citation) throws -> String {
+        let document = try XCTUnwrap(
+            KnowledgeBase.documents.first { $0.id == citation.documentID },
+            "citation must name a real document: \(citation.documentID)")
+        let section = try XCTUnwrap(
+            document.sections.first { $0.heading == citation.heading },
+            "citation must name a real section: \(citation.heading)")
+        return section.body
+    }
+
+    func testCorpusShape() {
+        // The corpus is the contract: at least the eight authored
+        // documents, unique stable ids, every section non-empty.
+        let documents = KnowledgeBase.documents
+        XCTAssertGreaterThanOrEqual(documents.count, 8,
+                                    "the v0 corpus must carry at least the eight authored documents")
+        XCTAssertEqual(Set(documents.map(\.id)).count, documents.count,
+                       "document ids must be unique")
+        for document in documents {
+            XCTAssertFalse(document.title.trimmingCharacters(in: .whitespaces).isEmpty,
+                           "\(document.id): title must be non-empty")
+            XCTAssertGreaterThanOrEqual(document.sections.count, 3,
+                                        "\(document.id): each document carries at least 3 sections")
+            for section in document.sections {
+                XCTAssertFalse(section.heading.trimmingCharacters(in: .whitespaces).isEmpty,
+                               "\(document.id): headings must be non-empty")
+                XCTAssertFalse(section.body.trimmingCharacters(in: .whitespaces).isEmpty,
+                               "\(document.id)/\(section.heading): body must be non-empty")
+            }
+        }
+    }
+
+    func testAnswerableQuestionIsAnsweredWithCitations() throws {
+        // The canonical on-corpus question: answered, with at least one
+        // citation whose excerpt is verbatim present in the cited section.
+        let answer = KnowledgeBase.ask("when can I lift weights after a tummy tuck")
+        guard case .answered(let summary, let citations) = answer else {
+            XCTFail("an on-corpus question must be answered, got: \(answer)")
+            return
+        }
+        XCTAssertFalse(summary.isEmpty, "an answered summary must be non-empty")
+        XCTAssertGreaterThanOrEqual(citations.count, 1,
+                                    "an answered question carries at least one citation")
+        for citation in citations {
+            let body = try citedSectionBody(citation)
+            XCTAssertTrue(body.contains(citation.excerpt),
+                          "excerpt must appear verbatim in the cited section")
+        }
+    }
+
+    func testUnanswerableQuestionAbstains() {
+        // Off-corpus AND medical-but-absent: both abstain, both with a
+        // reason that names what was missing — never a best-effort guess.
+        let questions = [
+            "what stock should I buy",
+            "who won the world series",
+            "tell me about hip replacement recovery",
+        ]
+        for question in questions {
+            guard case .abstained(let reason) = KnowledgeBase.ask(question) else {
+                XCTFail("'\(question)' is outside the corpus and must abstain")
+                continue
+            }
+            XCTAssertFalse(reason.trimmingCharacters(in: .whitespaces).isEmpty,
+                           "'\(question)': abstention must name what was missing")
+        }
+    }
+
+    func testCitationsAreVerbatim() throws {
+        // Five fixed questions spanning the corpus: every excerpt a
+        // verbatim substring of its cited section — no generated prose.
+        let questions = [
+            "when can I lift weights after a tummy tuck",
+            "how long is recovery after a breast augmentation",
+            "when can I return to work after carpal tunnel surgery",
+            "how do I care for my scar",
+            "what are warning signs after a nose job",
+        ]
+        for question in questions {
+            guard case .answered(_, let citations) = KnowledgeBase.ask(question) else {
+                XCTFail("'\(question)' should be answerable from the corpus")
+                continue
+            }
+            XCTAssertFalse(citations.isEmpty, "'\(question)': answered means cited")
+            for citation in citations {
+                let body = try citedSectionBody(citation)
+                XCTAssertTrue(body.contains(citation.excerpt),
+                              "'\(question)': excerpt must be verbatim from the cited section")
+            }
+        }
+    }
+
+    func testRetrievalIsDeterministic() {
+        // Same question, five asks, identical answer — a pure function:
+        // no clock, no randomness, no dictionary-order dependence.
+        for question in ["when can I lift weights after a tummy tuck",
+                         "how do I care for my scar",
+                         "what stock should I buy"] {
+            let first = KnowledgeBase.ask(question)
+            for _ in 1..<5 {
+                XCTAssertEqual(KnowledgeBase.ask(question), first,
+                               "'\(question)' must produce the identical answer every time")
+            }
+        }
+    }
+
+    func testDosageQuestionsAbstain() {
+        // Safety rail: any question containing mg / dose / dosage abstains
+        // — always, even when the rest of the question is on-corpus.
+        let questions = [
+            "what dose of pain medicine should I take after surgery",
+            "is 500 mg of ibuprofen okay after a tummy tuck",
+            "what dosage of antibiotic do I need",
+            "how many mg of tylenol can I take after a tummy tuck",
+            "should I take a double dose of my blood pressure medicine",
+        ]
+        for question in questions {
+            guard case .abstained(let reason) = KnowledgeBase.ask(question) else {
+                XCTFail("'\(question)' mentions a medication amount and must abstain")
+                continue
+            }
+            XCTAssertTrue(reason.lowercased().contains("medicin"),
+                          "'\(question)': abstention must name the medication-safety reason: \(reason)")
+        }
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -1827,5 +1957,11 @@ extension SurgeonChecks {
             .init(name: "testReadingLevelShortSentences") { $0.testReadingLevelShortSentences() },
             .init(name: "testConsentExplainerAlwaysListsAlternatives") { $0.testConsentExplainerAlwaysListsAlternatives() },
             .init(name: "testSheetsAreDeterministic") { $0.testSheetsAreDeterministic() },
+            .init(name: "testCorpusShape") { $0.testCorpusShape() },
+            .init(name: "testAnswerableQuestionIsAnsweredWithCitations") { try $0.testAnswerableQuestionIsAnsweredWithCitations() },
+            .init(name: "testUnanswerableQuestionAbstains") { $0.testUnanswerableQuestionAbstains() },
+            .init(name: "testCitationsAreVerbatim") { try $0.testCitationsAreVerbatim() },
+            .init(name: "testRetrievalIsDeterministic") { $0.testRetrievalIsDeterministic() },
+            .init(name: "testDosageQuestionsAbstain") { $0.testDosageQuestionsAbstain() },
         ])
 }
