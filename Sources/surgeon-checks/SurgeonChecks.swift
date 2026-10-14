@@ -1042,6 +1042,55 @@ extension SurgeonChecks {
         XCTAssertEqual(suggestions[1].modifiers, ["50", "59"], "second distinct procedure gains 59")
     }
 
+    // MARK: - G2 eval harness (the de-ID measurement machine)
+
+    func testEvalCorpusIsDeterministic() {
+        XCTAssertEqual(DeIdEvalCorpus.passages, DeIdEvalCorpus.passages,
+                       "the corpus is fixed tables: two builds must be identical, forever")
+    }
+
+    func testEvalCorpusSizeMeetsV0Target() {
+        let passages = DeIdEvalCorpus.passages
+        XCTAssertGreaterThanOrEqual(passages.count, 120)
+        for (index, passage) in passages.enumerated() {
+            XCTAssertFalse(passage.planted.isEmpty, "passage \(index) plants nothing")
+        }
+        let planted = passages.reduce(0) { $0 + $1.planted.count }
+        XCTAssertGreaterThanOrEqual(planted, 400)
+    }
+
+    func testCoveredClassRecallIsPerfectByConstruction() {
+        let report = DeIdEvalHarness.evaluate(mode: .mask)
+        let plantedKinds = Set(DeIdEvalCorpus.passages.flatMap { $0.planted.map(\.kind) })
+        XCTAssertEqual(
+            Set(DeIdEvalCorpus.coveredClasses), plantedKinds,
+            "every covered class must have planted entries — a class with nothing planted proves nothing")
+        for score in report.scores where DeIdEvalCorpus.coveredClasses.contains(score.kind) {
+            XCTAssertEqual(
+                score.recall, 1.0,
+                "\(score.kind.rawValue): \(score.planted - score.detected) of \(score.planted)"
+                    + " planted identifiers missed — a detector changed under us")
+        }
+    }
+
+    func testResidualLeaksAreZeroInMaskMode() {
+        XCTAssertEqual(DeIdEvalHarness.residualLeaks(mode: .mask), [],
+                       "residual PII must be zero for release (eval-strategy.md §5)")
+    }
+
+    func testReportIsDeterministicAndNamesWorstClass() {
+        let first = DeIdEvalHarness.evaluate(mode: .mask).renderedReport()
+        let second = DeIdEvalHarness.evaluate(mode: .mask).renderedReport()
+        XCTAssertEqual(first, second, "the rendered report is identical every run")
+        XCTAssertTrue(first.contains("recall"))
+        XCTAssertTrue(first.contains("worst"))
+    }
+
+    func testSurrogateModeLeaksAreZero() {
+        XCTAssertEqual(DeIdEvalHarness.residualLeaks(mode: .surrogate), [],
+                       "surrogate replacement must leave no planted identifier verbatim")
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -1085,6 +1134,12 @@ extension SurgeonChecks {
             .init(name: "testImplantWithoutKindStaysVisibleAsUnspecified") { try $0.testImplantWithoutKindStaysVisibleAsUnspecified() },
             .init(name: "testTwoImplantSentencesYieldTwoRecords") { $0.testTwoImplantSentencesYieldTwoRecords() },
             .init(name: "testBloodLossSentenceIsNotAPhantomImplant") { try $0.testBloodLossSentenceIsNotAPhantomImplant() },
+            .init(name: "testEvalCorpusIsDeterministic") { $0.testEvalCorpusIsDeterministic() },
+            .init(name: "testEvalCorpusSizeMeetsV0Target") { $0.testEvalCorpusSizeMeetsV0Target() },
+            .init(name: "testCoveredClassRecallIsPerfectByConstruction") { $0.testCoveredClassRecallIsPerfectByConstruction() },
+            .init(name: "testResidualLeaksAreZeroInMaskMode") { $0.testResidualLeaksAreZeroInMaskMode() },
+            .init(name: "testReportIsDeterministicAndNamesWorstClass") { $0.testReportIsDeterministicAndNamesWorstClass() },
+            .init(name: "testSurrogateModeLeaksAreZero") { $0.testSurrogateModeLeaksAreZero() },
             .init(name: "testLabelNeverCrossesIntoTheNextLine") { try $0.testLabelNeverCrossesIntoTheNextLine() },
             .init(name: "testLabeledSpaceSeparatedSSNIsMerged") { $0.testLabeledSpaceSeparatedSSNIsMerged() },
             .init(name: "testLabeledNPIIsMaskedAndPlainDigitsAreNot") { $0.testLabeledNPIIsMaskedAndPlainDigitsAreNot() },

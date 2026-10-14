@@ -13,10 +13,12 @@
 // context-boosted labeled identifiers (NPI, patient/account/insurance IDs),
 // smart entity merging (space-split SSNs after a label), a fifth redaction
 // mode — deterministic surrogates in reserved fictional ranges — and a
-// per-document redaction report for release gating. Deliberately NOT ported
-// yet: check-digit (Luhn) validation — every bare 10-digit run here is
-// already claimed by the phone detector, so it would gate nothing; it
-// arrives with the v1 NER pass.
+// per-document redaction report for release gating. The deciding check digit
+// arrived in two steps: the DNI mod-23 letter (v0.3) and the NPI Luhn digit
+// over the 80840 prefix (v0.4, with the G2 eval harness). Luhn gates only
+// the LABELED NPI: a bare 10-digit run stays claimed by the phone detector,
+// so a bare-run Luhn gate would still gate nothing (that arrives with the
+// v1 NER pass).
 
 import CryptoKit
 import Foundation
@@ -310,6 +312,26 @@ struct DeIdentifier {
         return dniLetters[number % 23] == letter
     }
 
+    // MARK: - NPI check digit (Luhn over the 80840 prefix)
+
+    /// The NPI check digit: standard Luhn over the 10 digits prefixed with
+    /// the CMS "80840" category identifier (the official NPI validation).
+    /// Same doctrine as the DNI letter — the validator is the decision.
+    /// Labeled and Luhn-valid → scrub as NPI; labeled but Luhn-invalid →
+    /// probable typo of a real provider number → human review, not silent
+    /// scrubbing and not silent retention. Bare 10-digit runs stay with the
+    /// phone detector.
+    static func isValidNPICheckDigit(_ s: String) -> Bool {
+        guard s.count == 10, s.allSatisfy(\.isNumber) else { return false }
+        var sum = 0
+        for (offset, digit) in ("80840" + s).reversed().enumerated() {
+            guard let value = digit.wholeNumberValue else { return false }
+            let doubled = offset.isMultiple(of: 2) ? value : value * 2
+            sum += doubled > 9 ? doubled - 9 : doubled
+        }
+        return sum.isMultiple(of: 10)
+    }
+
     private static func makeParser(format: String, locale: String = "en_US_POSIX") -> DateFormatter {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: locale)
@@ -342,11 +364,18 @@ struct DeIdentifier {
             guard let digits = Range(match.range(at: 1), in: text) else { continue }
             append(.ssn, digits)
         }
+        // National Provider Identifier, Luhn-gated like the DNI: labeled and
+        // check-digit-valid → scrub; labeled but invalid → human review.
         for match in npiPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             // Only the 10 digits are the finding; the "NPI" label stays in
             // the text, same contract as labeled ZIP.
             guard let digits = Range(match.range(at: 1), in: text) else { continue }
-            append(.npi, digits)
+            let value = String(text[digits])
+            if isValidNPICheckDigit(value) {
+                append(.npi, digits)
+            } else {
+                append(.reviewCandidate, digits)
+            }
         }
         for match in patientIDPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let identifier = Range(match.range(at: 1), in: text) else { continue }
