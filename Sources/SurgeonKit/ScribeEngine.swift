@@ -207,6 +207,19 @@ public enum ScribeEngine {
     /// A refused note is exported as an explicit refusal line, never as a
     /// silently truncated document.
     public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion]) -> String {
+        // Swift allows no default for `inout`, so the optional-audit contract
+        // is this delegate: call sites stay unchanged, and the throwaway log
+        // changes nothing about the document bytes.
+        var unusedAudit = AuditLog()
+        return exportDocument(from: parse, approvedCodes: approvedCodes, audit: &unusedAudit)
+    }
+
+    /// The export document plus one `exportPerformed` entry on the caller's
+    /// audit log. The entry carries counts only — procedures, codes, de-ID
+    /// classes — so the audit trail stays PHI-free even though the dictation
+    /// is full of identifiers. The appended entry does not feed the document:
+    /// the returned string is byte-identical to the no-audit overload.
+    public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion], audit: inout AuditLog) -> String {
         var sections: [String] = []
         switch note(from: parse) {
         case .success(let built):
@@ -220,6 +233,15 @@ public enum ScribeEngine {
         sections.append("Approved CPT codes:\n" + codeLines.joined(separator: "\n"))
         let teaching = teachingCopy(from: parse)
         sections.append("Teaching copy (de-identified dictation):\n" + teaching.scrubbed)
+        // The audit timestamp is operational (the moment of export), unlike
+        // every other engine input which is caller-supplied for determinism;
+        // it lives only in the side-channel log, never in the document.
+        let deid = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
+        let deidClasses = Set(deid.findings.map(\.kind.rawValue)).sorted().joined(separator: "+")
+        audit.append(
+            kind: .exportPerformed,
+            timestamp: Date(),
+            detail: "procedures=\(parse.procedure == nil ? 0 : 1);codes=\(approvedCodes.count);deidClasses=\(deidClasses.isEmpty ? "none" : deidClasses)")
         return sections.joined(separator: "\n\n") + "\n\n" + teaching.report
     }
 

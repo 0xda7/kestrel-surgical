@@ -1329,6 +1329,151 @@ extension SurgeonChecks {
                        "span ends at the proposed offset")
     }
 
+    // MARK: - Audit log & entitlements (E7/S7.2 + E8/S8.2)
+
+    /// ISO-8601 UTC instant helper for caller-supplied test clocks.
+    private func isoInstant(_ s: String) -> Date? {
+        ISO8601DateFormatter().date(from: s)
+    }
+
+    /// A valid sample license signed by the mission keypair (short expiry):
+    /// canonical sorted-key JSON claims, then the base64 Ed25519 signature
+    /// over exactly those claims bytes. The signing private key lives only
+    /// in the mission journal; this file carries the public sample.
+    static let sampleLicense = """
+        {"expiresAt":"2026-12-31T23:59:59Z","licensee":"Northlatch Labs Evaluation","product":"kestrel-surgical"}
+        dUGwjONyagc9L5t8ghPLd8ToafYPKA0nux6fyrDuVBYiU5eXh1b/6DFAQvx7hSkH3KYUsxLadtt9j9IsTbccBg==
+        """
+
+    func testEmptyAuditLogVerifies() {
+        guard case .success = AuditLog().verify() else {
+            XCTFail("an empty log is a valid (vacuous) chain")
+            return
+        }
+        guard case .success = AuditLog(entries: []).verify() else {
+            XCTFail("a rehydrated empty chain verifies too")
+            return
+        }
+    }
+
+    func testChainTamperDetection() throws {
+        var log = AuditLog()
+        let base = try XCTUnwrap(isoInstant("2026-10-13T08:00:00Z"))
+        for i in 0..<5 {
+            log.append(kind: i % 2 == 0 ? .noteBuilt : .exportPerformed,
+                       timestamp: base.addingTimeInterval(TimeInterval(60 * i)),
+                       detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        guard case .success = log.verify() else {
+            XCTFail("the pristine five-entry chain must verify before tampering")
+            return
+        }
+        // Flip one character in a middle entry's detail — codes=2 → codes=9 —
+        // keeping every stored hash as-is, exactly what an editor would do.
+        var entries = log.entries
+        let middle = entries[2]
+        entries[2] = AuditEntry(
+            kind: middle.kind,
+            timestamp: middle.timestamp,
+            detail: middle.detail.replacingOccurrences(of: "codes=2", with: "codes=9"),
+            previousHash: middle.previousHash,
+            entryHash: middle.entryHash)
+        guard case .failure(2) = AuditLog(entries: entries).verify() else {
+            XCTFail("the first mismatch must name exactly the edited index (2)")
+            return
+        }
+        guard case .success = log.verify() else {
+            XCTFail("the pristine twin still verifies — detection is not blanket failure")
+            return
+        }
+    }
+
+    func testAuditRenderingIsDeterministic() throws {
+        var log = AuditLog()
+        let start = try XCTUnwrap(isoInstant("2026-10-13T08:00:00Z"))
+        log.append(kind: .noteBuilt, timestamp: start,
+                   detail: "procedures=1;codes=0;deidClasses=none")
+        log.append(kind: .exportPerformed, timestamp: start.addingTimeInterval(5400),
+                   detail: "procedures=1;codes=2;deidClasses=date+personName")
+        let first = log.rendered()
+        XCTAssertEqual(first, log.rendered(),
+                       "the same log renders to identical bytes")
+        XCTAssertEqual(first, AuditLog(entries: log.entries).rendered(),
+                       "rendering depends only on entries, so a rehydrated copy matches")
+        XCTAssertTrue(first.contains("noteBuilt") && first.contains("exportPerformed"),
+                      "rendering carries the event kinds")
+        XCTAssertTrue(first.contains("2026-10-13T08:00:00Z") && first.contains("2026-10-13T09:30:00Z"),
+                      "rendering carries the ISO-8601 UTC timestamps")
+        XCTAssertFalse(first.contains("@"), "no PHI shape can appear in the rendering")
+        XCTAssertFalse(first.contains("MRN"), "no identifier labels can appear in the rendering")
+        XCTAssertEqual(
+            try NSRegularExpression(pattern: "\\d{3}-\\d{2}-\\d{4}")
+                .numberOfMatches(in: first, range: NSRange(first.startIndex..., in: first)), 0,
+            "no SSN-shaped digit runs can appear in the rendering")
+    }
+
+    func testValidLicenseIsAccepted() throws {
+        let now = try XCTUnwrap(isoInstant("2026-10-13T12:00:00Z"))
+        let entitlement = LicenseValidator.validate(Self.sampleLicense, now: now)
+        guard case .licensed(let claims) = entitlement else {
+            XCTFail("a valid license with now inside its window must be licensed, got \(entitlement)")
+            return
+        }
+        XCTAssertEqual(claims.product, "kestrel-surgical")
+        XCTAssertEqual(claims.licensee, "Northlatch Labs Evaluation")
+        XCTAssertEqual(claims.expiresAt, isoInstant("2026-12-31T23:59:59Z"))
+    }
+
+    func testExpiredMalformedAbsentAllFallOpenToTrial() throws {
+        let now = try XCTUnwrap(isoInstant("2026-10-13T12:00:00Z"))
+        // Expired: the same valid signature, now past its window.
+        XCTAssertEqual(LicenseValidator.validate(Self.sampleLicense, now: isoInstant("2027-01-01T00:00:00Z")!),
+                       .trial, "expired → trial, never a block")
+        // Malformed: truncated JSON, and a file that never was a license.
+        XCTAssertEqual(LicenseValidator.validate("{\"expiresAt\":\nAAAA", now: now),
+                       .trial, "malformed JSON → trial")
+        XCTAssertEqual(LicenseValidator.validate("not a license at all\nAAAA", now: now),
+                       .trial, "garbage contents → trial")
+        // Absent: empty file contents.
+        XCTAssertEqual(LicenseValidator.validate("", now: now),
+                       .trial, "absent license → trial")
+        // Edited-after-signing: claims tampered, stale signature.
+        let tampered = """
+        {"expiresAt":"2026-12-31T23:59:59Z","licensee":"Someone Else","product":"kestrel-surgical"}
+        dUGwjONyagc9L5t8ghPLd8ToafYPKA0nux6fyrDuVBYiU5eXh1b/6DFAQvx7hSkH3KYUsxLadtt9j9IsTbccBg==
+        """
+        XCTAssertEqual(LicenseValidator.validate(tampered, now: now),
+                       .trial, "a signature over other bytes proves nothing")
+    }
+
+    func testExportAppendsAuditEntry() throws {
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        let (suggestions, codingRefusals) = ScribeEngine.coding(from: parse)
+        XCTAssertEqual(codingRefusals, [], "fixture must actually approve codes")
+        var audit = AuditLog()
+        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions, audit: &audit)
+        guard case .success = audit.verify() else {
+            XCTFail("the appended chain must still verify")
+            return
+        }
+        XCTAssertEqual(audit.entries.count, 1, "exactly one entry per export")
+        let entry = try XCTUnwrap(audit.entries.first)
+        XCTAssertEqual(entry.kind, .exportPerformed)
+        let expectedClasses = Set(
+            DeIdentifier.process(Self.verboseDictation, mode: .surrogate, profile: .teaching)
+                .findings.map(\.kind.rawValue)).sorted().joined(separator: "+")
+        XCTAssertEqual(entry.detail,
+                       "procedures=1;codes=\(suggestions.count);deidClasses=\(expectedClasses.isEmpty ? "none" : expectedClasses)",
+                       "the detail carries counts and class labels only")
+        XCTAssertFalse(expectedClasses.isEmpty, "fixture must plant de-ID findings to count")
+        for forbidden in ["SY7N421", "Mentor", "Synth", "mammary"] {
+            XCTAssertFalse(entry.detail.contains(forbidden),
+                           "the note's text (\(forbidden)) must never appear in the entry detail")
+        }
+        XCTAssertEqual(ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions), document,
+                       "the audit overload returns byte-identical document bytes")
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -1436,5 +1581,11 @@ extension SurgeonChecks {
             .init(name: "testLowConfidenceModelSpanBecomesReviewCandidate") { try $0.testLowConfidenceModelSpanBecomesReviewCandidate() },
             .init(name: "testOutOfBoundsModelSpanIsDropped") { $0.testOutOfBoundsModelSpanIsDropped() },
             .init(name: "testHighConfidenceNovelSpanIsAccepted") { $0.testHighConfidenceNovelSpanIsAccepted() },
+            .init(name: "testEmptyAuditLogVerifies") { $0.testEmptyAuditLogVerifies() },
+            .init(name: "testChainTamperDetection") { try $0.testChainTamperDetection() },
+            .init(name: "testAuditRenderingIsDeterministic") { try $0.testAuditRenderingIsDeterministic() },
+            .init(name: "testValidLicenseIsAccepted") { try $0.testValidLicenseIsAccepted() },
+            .init(name: "testExpiredMalformedAbsentAllFallOpenToTrial") { try $0.testExpiredMalformedAbsentAllFallOpenToTrial() },
+            .init(name: "testExportAppendsAuditEntry") { try $0.testExportAppendsAuditEntry() },
         ])
 }
