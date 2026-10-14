@@ -10,9 +10,9 @@ import Foundation
 /// randomness — so the same dictation always parses the same way, which is
 /// what makes golden-fixture evaluation possible and what keeps the signing
 /// surgeon's review meaningful: the parser's contribution is auditable.
-struct DictationParse: Sendable {
-    let procedure: SurgicalProcedure?
-    var fragments: OpNoteFragments
+public struct DictationParse: Sendable {
+    public let procedure: SurgicalProcedure?
+    public var fragments: OpNoteFragments
 }
 
 /// Turns free-flowing surgeon dictation (typed or ASR-transcribed) into
@@ -34,7 +34,7 @@ struct DictationParse: Sendable {
 ///
 /// The surface is Foundation-only and pure, mirroring the rest of the
 /// surgical module: testable without the app, extractable with the product.
-enum DictationParser {
+public enum DictationParser {
 
     // MARK: - Procedure recognition
 
@@ -44,7 +44,7 @@ enum DictationParser {
     /// abbreviations: CTR, SAL, lipo…) match whole-words only so "sal" can
     /// never hit "saline"; longer keys may match a longer dictated word
     /// ("breast aug…" still finds the "breast aug" synonym).
-    static func matchProcedure(_ text: String) -> SurgicalProcedure? {
+    public static func matchProcedure(_ text: String) -> SurgicalProcedure? {
         let lowered = text.lowercased()
         var best: (key: String, procedure: SurgicalProcedure)?
         for procedure in ProcedureLibrary.all {
@@ -75,7 +75,7 @@ enum DictationParser {
 
     // MARK: - Entry point
 
-    static func parse(_ text: String) -> DictationParse {
+    public static func parse(_ text: String) -> DictationParse {
         DictationParse(
             procedure: matchProcedure(text),
             fragments: OpNoteFragments(

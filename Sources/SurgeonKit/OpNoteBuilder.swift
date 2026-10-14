@@ -6,7 +6,7 @@ import Foundation
 
 /// One implanted device line. `kind`/`size` are mandatory because an implant
 /// line without them is untraceable; the rest is dictated when available.
-struct ImplantRecord: Sendable, Codable {
+public struct ImplantRecord: Sendable, Codable {
     let kind: String
     let size: String
     let profile: String?
@@ -25,16 +25,16 @@ struct ImplantRecord: Sendable, Codable {
 
 /// Free-text values a dictation pass yields, before procedure rules apply.
 /// Every field is optional: the builder decides what survives into the note.
-struct OpNoteFragments: Sendable {
-    var preopDiagnosis: String?
-    var postopDiagnosis: String?
-    var laterality: String?
-    var implants: [ImplantRecord]?
-    var ebmL: Int?
-    var tourniquetMinutes: Int?
-    var complications: String?
-    var dressing: String?
-    var disposition: String?
+public struct OpNoteFragments: Sendable {
+    public var preopDiagnosis: String?
+    public var postopDiagnosis: String?
+    public var laterality: String?
+    public var implants: [ImplantRecord]?
+    public var ebmL: Int?
+    public var tourniquetMinutes: Int?
+    public var complications: String?
+    public var dressing: String?
+    public var disposition: String?
 
     init(preopDiagnosis: String? = nil,
          postopDiagnosis: String? = nil,
@@ -60,7 +60,7 @@ struct OpNoteFragments: Sendable {
 /// Structured operative note. Text sections are always present — an absent
 /// dictation renders "Not dictated" so the signing surgeon sees the gap
 /// instead of an empty line that prints like a completed section.
-struct OpNote: Sendable, Codable {
+public struct OpNote: Sendable, Codable {
     let preopDiagnosis: String
     let postopDiagnosis: String
     let procedureName: String
@@ -74,7 +74,7 @@ struct OpNote: Sendable, Codable {
 
     /// Conventional operative-note layout: one labeled line per present
     /// section, ready to paste into an EHR or export as-is.
-    func renderedPlainText() -> String {
+    public func renderedPlainText() -> String {
         var lines = ["PROCEDURE NOTE"]
         lines.append("Preoperative diagnosis: \(preopDiagnosis)")
         lines.append("Postoperative diagnosis: \(postopDiagnosis)")

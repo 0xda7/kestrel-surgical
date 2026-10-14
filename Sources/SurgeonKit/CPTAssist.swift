@@ -15,13 +15,13 @@ struct CPTInput: Sendable {
 /// deterministic rationale the reviewing coder reads before approving.
 /// Advisory by design — the surgeon or coder approves every code; the
 /// product never bills and never transmits.
-struct CPTSuggestion: Sendable, Equatable {
-    let code: String
-    let modifiers: [String]
-    let rationale: String
+public struct CPTSuggestion: Sendable, Equatable {
+    public let code: String
+    public let modifiers: [String]
+    public let rationale: String
 
     /// Rendered form for the review UI and the audit log: `19325-50`.
-    var rendered: String { code + modifiers.map { "-" + $0 }.joined() }
+    public var rendered: String { code + modifiers.map { "-" + $0 }.joined() }
 }
 
 /// Deterministic CPT suggestion engine over the procedure library.

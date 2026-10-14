@@ -16,5 +16,9 @@ let package = Package(
             name: "surgeon-checks",
             dependencies: ["SurgeonKit"],
             path: "Sources/surgeon-checks"),
+        .executableTarget(
+            name: "KestrelSurgicalApp",
+            dependencies: ["SurgeonKit"],
+            path: "Sources/KestrelSurgicalApp"),
     ]
 )

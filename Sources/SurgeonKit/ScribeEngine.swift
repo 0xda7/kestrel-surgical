@@ -1,0 +1,269 @@
+// Kestrel Surgical — the local-first surgical AI agent (Northlatch Labs)
+// Copyright (C) 2026 Northlatch Labs <opensource@northlatchlabs.com>
+// SPDX-License-Identifier: LicenseRef-Commercial
+
+import Foundation
+
+/// One step of the scribe flow. The order is the product: dictation first,
+/// review always in the middle (a note nobody reviewed is not a note), and
+/// output last — reachable only when the core agrees to build the note.
+public enum ScribeStep: Equatable, Sendable {
+    case dictate
+    case review
+    case output
+}
+
+/// One field edit from the review screen. Free-text cases carry the raw
+/// string; numeric cases carry the parsed value. The engine validates every
+/// edit and answers a refusal for anything it will not accept — an edit can
+/// clear a refusal, but no edit can create an invalid state silently.
+public enum ScribeEdit: Equatable, Sendable {
+    /// Choose the library procedure by stable id (the unmatched-procedure
+    /// picker). An id outside the library is refused, never mapped to the
+    /// closest-looking procedure — the same doctrine parsing follows.
+    case selectProcedure(id: String)
+    /// left / right / bilateral only. Anything else is refused: an improvised
+    /// or abbreviated side is a wrong-site hazard, and the engine never
+    /// expands abbreviations on the surgeon's behalf.
+    case setLaterality(String)
+    case setPreopDiagnosis(String)
+    case setPostopDiagnosis(String)
+    case setComplications(String)
+    case setDressing(String)
+    case setDisposition(String)
+    /// Estimated blood loss in mL; a negative value is refused.
+    case setEBL(Int)
+    /// Tourniquet time in minutes; a negative value is refused.
+    case setTourniquetMinutes(Int)
+}
+
+/// Everything the review screen shows for one parse: the source dictation,
+/// the matched procedure or nil, the editable fragments, and the core's
+/// refusals. The dictation rides along because teaching copy scrubs the
+/// narrative — identifiers live in the prose, not in the structured fields.
+/// `refusals` is derived state, recomputed from procedure + fragments on
+/// every transition, so the banners can never drift from what the note
+/// builder would actually do.
+public struct ScribeParse: Equatable, Sendable {
+    public let dictation: String
+    public let procedure: SurgicalProcedure?
+    public var fragments: OpNoteFragments
+    public var refusals: [String]
+}
+
+// Manual conformances (synthesis cannot happen outside the declaring file).
+// Procedures compare by id: values always come from the one immutable
+// library table, where the id is the unique key, so id equality is value
+// equality here. Fragments and implants compare field by field so parse
+// equality — the property the flow-determinism check leans on — is exact.
+extension SurgicalProcedure: Equatable {
+    public static func == (lhs: SurgicalProcedure, rhs: SurgicalProcedure) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+extension ImplantRecord: Equatable {
+    public static func == (lhs: ImplantRecord, rhs: ImplantRecord) -> Bool {
+        lhs.kind == rhs.kind && lhs.size == rhs.size && lhs.profile == rhs.profile
+            && lhs.manufacturer == rhs.manufacturer && lhs.lot == rhs.lot
+    }
+}
+
+extension OpNoteFragments: Equatable {
+    public static func == (lhs: OpNoteFragments, rhs: OpNoteFragments) -> Bool {
+        lhs.preopDiagnosis == rhs.preopDiagnosis
+            && lhs.postopDiagnosis == rhs.postopDiagnosis
+            && lhs.laterality == rhs.laterality
+            && lhs.implants == rhs.implants
+            && lhs.ebmL == rhs.ebmL
+            && lhs.tourniquetMinutes == rhs.tourniquetMinutes
+            && lhs.complications == rhs.complications
+            && lhs.dressing == rhs.dressing
+            && lhs.disposition == rhs.disposition
+    }
+}
+
+// The engine's mandated `Result<OpNote, String>` shape makes the refusal a
+// plain user-readable sentence, so String must be usable as the failure
+// type. This conformance exists for exactly that signature and nothing else.
+extension String: @retroactive Error {}
+
+
+/// Deterministic scribe flow: dictation text → parse → edits → export.
+/// The engine is the single source of truth; views render, never decide.
+///
+/// Pure and Sendable end to end: no clock, no randomness (teaching copy
+/// uses the surrogate de-ID mode, which derives its fakes from the text's
+/// own digest), so identical inputs always produce identical bytes — the
+/// property both the determinism check and the signing surgeon depend on.
+public enum ScribeEngine {
+    /// Parse dictation into the initial review state. An unmatched procedure
+    /// is a refusal naming the library, never a closest-match guess: the
+    /// review screen offers the ten procedures by name and the surgeon
+    /// chooses — a wrong procedure silently templates the wrong note.
+    public static func begin(dictation: String) -> ScribeParse {
+        let parsed = DictationParser.parse(dictation)
+        return ScribeParse(
+            dictation: dictation,
+            procedure: parsed.procedure,
+            fragments: parsed.fragments,
+            refusals: derivedRefusals(procedure: parsed.procedure, fragments: parsed.fragments))
+    }
+
+    /// Apply one review-screen edit. An invalid edit returns the parse
+    /// unchanged plus a refusal naming what was wrong and where to fix it;
+    /// a valid edit recomputes the refusal list from the new state, which
+    /// is exactly how a correct edit clears an earlier refusal.
+    public static func apply(_ edit: ScribeEdit, to parse: ScribeParse) -> ScribeParse {
+        var fragments = parse.fragments
+        var procedure = parse.procedure
+        switch edit {
+        case .selectProcedure(let id):
+            guard let chosen = ProcedureLibrary.all.first(where: { $0.id == id }) else {
+                return rejected(parse, because:
+                    "\"\(id)\" is not in the procedure library. Choose one of the \(ProcedureLibrary.all.count) library procedures in the procedure picker.")
+            }
+            procedure = chosen
+        case .setLaterality(let side):
+            guard let normalized = normalizedSide(side) else {
+                return rejected(parse, because:
+                    "\"\(side)\" is not a valid laterality. Set Left, Right, or Bilateral in the laterality picker — the note never guesses a side.")
+            }
+            fragments.laterality = normalized
+        case .setEBL(let mL):
+            guard mL >= 0 else {
+                return rejected(parse, because:
+                    "EBL cannot be negative. Enter the estimated blood loss in mL as a non-negative number.")
+            }
+            fragments.ebmL = mL
+        case .setTourniquetMinutes(let minutes):
+            guard minutes >= 0 else {
+                return rejected(parse, because:
+                    "Tourniquet time cannot be negative. Enter the minutes as a non-negative number.")
+            }
+            fragments.tourniquetMinutes = minutes
+        case .setPreopDiagnosis(let text):
+            fragments.preopDiagnosis = editableField(text)
+        case .setPostopDiagnosis(let text):
+            fragments.postopDiagnosis = editableField(text)
+        case .setComplications(let text):
+            fragments.complications = editableField(text)
+        case .setDressing(let text):
+            fragments.dressing = editableField(text)
+        case .setDisposition(let text):
+            fragments.disposition = editableField(text)
+        }
+        return ScribeParse(
+            dictation: parse.dictation,
+            procedure: procedure,
+            fragments: fragments,
+            refusals: derivedRefusals(procedure: procedure, fragments: fragments))
+    }
+
+    /// Build the note, or refuse with a sentence stating what is missing and
+    /// where on the review screen to fix it — never an error code, because
+    /// this string is what the surgeon reads.
+    public static func note(from parse: ScribeParse) -> Result<OpNote, String> {
+        guard let procedure = parse.procedure else {
+            return .failure("No procedure is selected. Choose the intended procedure from the \(ProcedureLibrary.all.count) library procedures in the procedure picker on the review screen.")
+        }
+        do {
+            return .success(try OpNoteBuilder.build(procedure: procedure, dictated: parse.fragments))
+        } catch OpNoteError.missingLaterality {
+            return .failure("\(procedure.name) requires a side. Set Left, Right, or Bilateral in the laterality picker on the review screen — a note without a confirmed side is a wrong-site hazard.")
+        } catch {
+            return .failure("\(procedure.name): the note could not be built (\(error)).")
+        }
+    }
+
+    /// CPT suggestions and refusals for the parse's procedure + laterality.
+    /// Advisory by design: the reviewing surgeon approves every code.
+    public static func coding(from parse: ScribeParse) -> (suggestions: [CPTSuggestion], refusals: [String]) {
+        guard let procedure = parse.procedure else {
+            return ([], ["Coding waits on a procedure. Choose one from the \(ProcedureLibrary.all.count) library procedures in the procedure picker on the review screen."])
+        }
+        return CPTAssist.suggest([CPTInput(procedure: procedure, laterality: parse.fragments.laterality)])
+    }
+
+    /// Teaching copy: the dictation scrubbed under the surrogate mode
+    /// (deterministic fakes in reserved fictional ranges) plus the audit
+    /// report. The scrub runs on the original narrative because identifiers
+    /// live in the prose — the structured fields the review screen edits
+    /// carry clinical facts, not identities.
+    public static func teachingCopy(from parse: ScribeParse) -> (scrubbed: String, report: String) {
+        let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
+        return (result.scrubbed, result.redactionReport())
+    }
+
+    /// Release-risk grade of the teaching copy, so the output screen can
+    /// badge the artifact without re-parsing the report string.
+    public static func teachingRiskGrade(from parse: ScribeParse) -> DeIdRiskGrade {
+        DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching).riskGrade
+    }
+
+    /// The full export document: the rendered note, the approved codes with
+    /// their rationale, the teaching copy, and the De-ID report as the audit
+    /// footer — one artifact that can be filed and re-audited as a whole.
+    /// A refused note is exported as an explicit refusal line, never as a
+    /// silently truncated document.
+    public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion]) -> String {
+        var sections: [String] = []
+        switch note(from: parse) {
+        case .success(let built):
+            sections.append(built.renderedPlainText())
+        case .failure(let refusal):
+            sections.append("NOTE NOT BUILT — " + refusal)
+        }
+        let codeLines = approvedCodes.isEmpty
+            ? ["none — no codes approved at export"]
+            : approvedCodes.map { "\($0.rendered) — \($0.rationale)" }
+        sections.append("Approved CPT codes:\n" + codeLines.joined(separator: "\n"))
+        let teaching = teachingCopy(from: parse)
+        sections.append("Teaching copy (de-identified dictation):\n" + teaching.scrubbed)
+        return sections.joined(separator: "\n\n") + "\n\n" + teaching.report
+    }
+
+    // MARK: - Refusal derivation
+
+    /// The refusals implied by the state itself (an edit rejection rides on
+    /// top of these inside `apply`). Derived fresh on every transition so
+    /// the review screen's banners always match what note(from:) would do.
+    private static func derivedRefusals(procedure: SurgicalProcedure?, fragments: OpNoteFragments) -> [String] {
+        var refusals: [String] = []
+        if procedure == nil {
+            refusals.append("No procedure in the library was recognized in this dictation. Choose the intended procedure from the \(ProcedureLibrary.all.count) library procedures in the procedure picker.")
+        }
+        if let procedure, procedure.laterality == .required, normalizedSide(fragments.laterality) == nil {
+            refusals.append("\(procedure.name) requires a side. Set Left, Right, or Bilateral in the laterality picker before the note can build.")
+        }
+        return refusals
+    }
+
+    /// The parse with one rejection refusal appended and nothing else
+    /// touched — the "returns parse unchanged + refusal" contract.
+    private static func rejected(_ parse: ScribeParse, because reason: String) -> ScribeParse {
+        var copy = parse
+        copy.refusals.append(reason)
+        return copy
+    }
+
+    private static let validSides = ["left", "right", "bilateral"]
+
+    /// Normalize a side to its canonical lower-case form, or nil when the
+    /// value is absent or not exactly one of the three accepted sides —
+    /// mirroring the builder's validation so engine and core can never
+    /// disagree about what counts as a side.
+    private static func normalizedSide(_ side: String?) -> String? {
+        guard let trimmed = side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              validSides.contains(trimmed) else { return nil }
+        return trimmed
+    }
+
+    /// A free-text field value: trimmed, and nil when empty — clearing a row
+    /// restores the honest "Not dictated" gap the note renders, instead of
+    /// persisting a blank that reads like dictated content.
+    private static func editableField(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}

@@ -83,7 +83,7 @@ enum DeIdProfile: Sendable {
 /// leak. Yellow: every finding replaced, no open review candidates. Orange:
 /// a handful of candidates need human sign-off. Red: candidate overload or
 /// unusually dense identifiers — supervised export only.
-enum DeIdRiskGrade: String, Sendable {
+public enum DeIdRiskGrade: String, Sendable {
     case green = "A"
     case yellow = "B"
     case orange = "C"

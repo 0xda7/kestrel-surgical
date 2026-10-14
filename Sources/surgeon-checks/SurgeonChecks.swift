@@ -613,6 +613,115 @@ final class SurgeonChecks: CheckCase {
         XCTAssertEqual(String(text[finding.range]), finding.original,
                        "the finding range indexes into the original text")
     }
+
+    // MARK: - Scribe engine (the app-shell state machine)
+
+    func testScribeBeginParsesVerboseDictation() {
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        XCTAssertEqual(parse.procedure?.id, "augmentation-mammoplasty")
+        XCTAssertEqual(parse.fragments.preopDiagnosis, "bilateral mammary hypoplasia")
+        XCTAssertEqual(parse.fragments.laterality, "bilateral")
+        XCTAssertEqual(parse.fragments.ebmL, 75)
+        XCTAssertEqual(parse.fragments.implants?.count, 1)
+        XCTAssertTrue(parse.refusals.isEmpty,
+                       "the verbose fixture is complete; any refusal here is a regression")
+    }
+
+    func testScribeRefusesUnknownProcedureWithGuidance() {
+        let parse = ScribeEngine.begin(
+            dictation: "This is an appendectomy with incidental appendage removal, EBL 5 mL.")
+        XCTAssertNil(parse.procedure)
+        XCTAssertEqual(parse.refusals.count, 1)
+        XCTAssertTrue(parse.refusals[0].contains("library"),
+                      "the refusal must point at the library, not a closest-match guess")
+        XCTAssertTrue(parse.refusals[0].contains("10"),
+                      "the refusal says how many procedures there are to choose from")
+        XCTAssertEqual(parse.fragments.ebmL, 5,
+                       "field extraction is independent of procedure recognition")
+    }
+
+    func testScribeEditLateralityClearsRefusal() {
+        let refused = ScribeEngine.begin(dictation: "breast reduction performed, EBL 10 mL")
+        XCTAssertEqual(refused.procedure?.id, "reduction-mammoplasty")
+        XCTAssertTrue(refused.refusals.contains { $0.contains("requires a side") })
+        guard case .failure = ScribeEngine.note(from: refused) else {
+            return XCTFail("a required-laterality procedure without a side must refuse to build")
+        }
+        let repaired = ScribeEngine.apply(.setLaterality("left"), to: refused)
+        XCTAssertFalse(repaired.refusals.contains { $0.contains("requires a side") },
+                       "a correct edit clears the refusal it addresses")
+        guard case .success(let note) = ScribeEngine.note(from: repaired) else {
+            return XCTFail("setting the side must let the note build")
+        }
+        XCTAssertEqual(note.laterality, "Left")
+    }
+
+    func testScribeEditRejectsInvalidLaterality() {
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        let rejected = ScribeEngine.apply(.setLaterality("both"), to: parse)
+        XCTAssertEqual(rejected.fragments, parse.fragments,
+                       "an invalid edit changes nothing")
+        XCTAssertEqual(rejected.procedure, parse.procedure)
+        XCTAssertTrue(rejected.refusals.contains { $0.contains("not a valid laterality") },
+                      "the rejection is a refusal, never a silent acceptance")
+    }
+
+    func testScribeCodingSurfacesCPTRefusals() {
+        let parse = ScribeEngine.begin(dictation: "septorhinoplasty performed, EBL 10 mL")
+        let (suggestions, refusals) = ScribeEngine.coding(from: parse)
+        XCTAssertEqual(suggestions, [], "no code invented for a component-coded procedure")
+        XCTAssertEqual(refusals.count, 1)
+        XCTAssertTrue(refusals[0].contains("human coder"),
+                      "the core's refusal surfaces through the engine verbatim")
+    }
+
+    func testScribeTeachingCopyIsScrubbedAndReported() {
+        let dictation = """
+            Dr. Synth performed left carpal tunnel release. \
+            Contact SSN 555-01-2345, phone (555) 010-2345.
+            """
+        let parse = ScribeEngine.begin(dictation: dictation)
+        let copy = ScribeEngine.teachingCopy(from: parse)
+        XCTAssertFalse(copy.scrubbed.contains("555-01-2345"))
+        XCTAssertFalse(copy.scrubbed.contains("010-2345"))
+        XCTAssertFalse(copy.scrubbed.contains("Dr. Synth"))
+        XCTAssertTrue(copy.report.contains("risk grade:"),
+                      "the report carries a graded release-risk line")
+    }
+
+    func testScribeExportDocumentContainsNoteCodesAndAudit() {
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        let (suggestions, codingRefusals) = ScribeEngine.coding(from: parse)
+        XCTAssertEqual(codingRefusals, [])
+        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions)
+        XCTAssertTrue(document.contains("Procedure performed: Augmentation mammoplasty"),
+                      "the rendered note rides in the export")
+        XCTAssertTrue(document.contains("19325-50"),
+                      "each approved code renders in code-modifier form")
+        XCTAssertTrue(document.contains("De-ID report"),
+                      "the redaction report rides as the audit footer")
+    }
+
+    func testScribeFlowIsDeterministic() throws {
+        func runFlow() -> (parse: ScribeParse, note: String, teaching: String, document: String)? {
+            var parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+            parse = ScribeEngine.apply(.setEBL(80), to: parse)
+            parse = ScribeEngine.apply(.setComplications("None"), to: parse)
+            guard case .success(let note) = ScribeEngine.note(from: parse) else { return nil }
+            let (suggestions, _) = ScribeEngine.coding(from: parse)
+            let teaching = ScribeEngine.teachingCopy(from: parse)
+            let document = ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions)
+            return (parse, note.renderedPlainText(),
+                    teaching.scrubbed + "\n" + teaching.report, document)
+        }
+        let first = try XCTUnwrap(runFlow())
+        let second = try XCTUnwrap(runFlow())
+        XCTAssertEqual(first.parse, second.parse)
+        XCTAssertEqual(first.note, second.note)
+        XCTAssertTrue(first.note.contains("EBL: 80 mL"), "the edit rode into the note")
+        XCTAssertEqual(first.teaching, second.teaching)
+        XCTAssertEqual(first.document, second.document)
+    }
 }
 
 // MARK: - Generated registration (port from XCTest)
@@ -891,5 +1000,13 @@ extension SurgeonChecks {
             .init(name: "testHashModeIsStablePerEntityWithinARun") { $0.testHashModeIsStablePerEntityWithinARun() },
             .init(name: "testDateShiftMovesAllDatesByOneOffsetWithinThirtyDays") { $0.testDateShiftMovesAllDatesByOneOffsetWithinThirtyDays() },
             .init(name: "testFindingsCarryOriginalTextAndResolvableRange") { $0.testFindingsCarryOriginalTextAndResolvableRange() },
+            .init(name: "testScribeBeginParsesVerboseDictation") { $0.testScribeBeginParsesVerboseDictation() },
+            .init(name: "testScribeRefusesUnknownProcedureWithGuidance") { $0.testScribeRefusesUnknownProcedureWithGuidance() },
+            .init(name: "testScribeEditLateralityClearsRefusal") { $0.testScribeEditLateralityClearsRefusal() },
+            .init(name: "testScribeEditRejectsInvalidLaterality") { $0.testScribeEditRejectsInvalidLaterality() },
+            .init(name: "testScribeCodingSurfacesCPTRefusals") { $0.testScribeCodingSurfacesCPTRefusals() },
+            .init(name: "testScribeTeachingCopyIsScrubbedAndReported") { $0.testScribeTeachingCopyIsScrubbedAndReported() },
+            .init(name: "testScribeExportDocumentContainsNoteCodesAndAudit") { $0.testScribeExportDocumentContainsNoteCodesAndAudit() },
+            .init(name: "testScribeFlowIsDeterministic") { try $0.testScribeFlowIsDeterministic() },
         ])
 }

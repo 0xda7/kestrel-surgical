@@ -6,7 +6,7 @@ import Foundation
 
 /// Whether an operative note for the procedure must state a side. `required`
 /// procedures refuse to build a note without one — the builder never guesses.
-enum LateralityKind: String, Codable, Sendable {
+public enum LateralityKind: String, Codable, Sendable {
     case none
     case optional
     case required
@@ -15,15 +15,15 @@ enum LateralityKind: String, Codable, Sendable {
 /// One library procedure with exactly the documentation flags the op-note
 /// builder gates on. Stable `id` so notes and CPT suggestions can reference
 /// procedures across app versions.
-struct SurgicalProcedure: Sendable, Codable, Identifiable {
-    let id: String
-    let name: String
-    let synonyms: [String]
-    let bodyRegion: String
-    let laterality: LateralityKind
-    let requiresImplantFields: Bool
-    let requiresTourniquetField: Bool
-    let cptCode: String?
+public struct SurgicalProcedure: Sendable, Codable, Identifiable {
+    public let id: String
+    public let name: String
+    public let synonyms: [String]
+    public let bodyRegion: String
+    public let laterality: LateralityKind
+    public let requiresImplantFields: Bool
+    public let requiresTourniquetField: Bool
+    public let cptCode: String?
 }
 
 /// The v0 procedure library: the ten procedures Kestrel Surgical documents
@@ -31,8 +31,8 @@ struct SurgicalProcedure: Sendable, Codable, Identifiable {
 /// that are inherently component- or variant-coded (septorhinoplasty,
 /// rhytidectomy, liposuction by site, lesion excision by site and behavior)
 /// carry `nil` rather than a plausible-looking wrong suggestion.
-enum ProcedureLibrary {
-    static let all: [SurgicalProcedure] = [
+public enum ProcedureLibrary {
+    public static let all: [SurgicalProcedure] = [
         SurgicalProcedure(
             id: "augmentation-mammoplasty",
             name: "Augmentation mammoplasty",
@@ -149,7 +149,7 @@ enum ProcedureLibrary {
     /// Exact-after-normalization lookup by procedure name or synonym.
     /// Fuzzy prefix or fragment matching is deliberately not attempted:
     /// a wrong procedure silently templates the wrong note.
-    static func find(_ query: String) -> SurgicalProcedure? {
+    public static func find(_ query: String) -> SurgicalProcedure? {
         byKey[key(query)]
     }
 }
