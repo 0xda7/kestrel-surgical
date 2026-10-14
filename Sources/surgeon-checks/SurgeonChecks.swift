@@ -50,14 +50,18 @@ final class SurgeonChecks: CheckCase {
 
     // MARK: - Procedure library
 
-    func testLibraryCarriesExactlyTheTenSpecProcedures() {
-        let expected: Set<String> = [
+    func testLibraryStillCarriesTheOriginalTen() {
+        // Library-50 evolution of the v0 exact-ten pin: the count pin now
+        // lives in testLibraryCarriesExactlyFiftyProcedures; this check
+        // fences the original ten ids, which existing notes and CPT
+        // suggestions reference — stable forever means they survive growth.
+        let originalTen: Set<String> = [
             "augmentation-mammoplasty", "reduction-mammoplasty", "mastopexy",
             "septorhinoplasty", "blepharoplasty", "rhytidectomy", "liposuction",
             "abdominoplasty", "skin-lesion-excision", "carpal-tunnel-release",
         ]
-        XCTAssertEqual(ProcedureLibrary.all.count, 10)
-        XCTAssertEqual(Set(ProcedureLibrary.all.map(\.id)), expected)
+        XCTAssertTrue(originalTen.isSubset(of: Set(ProcedureLibrary.all.map(\.id))),
+                      "the original ten ids must survive every library growth")
     }
 
     func testProcedureIdentifiersAreUnique() {
@@ -105,6 +109,46 @@ final class SurgeonChecks: CheckCase {
             "abdominoplasty": .none,
             "skin-lesion-excision": .required,
             "carpal-tunnel-release": .required,
+            "brow-lift": .none,
+            "gynecomastia-excision": .none,
+            "breast-implant-removal": .required,
+            "tissue-expander-breast": .required,
+            "free-flap-breast": .required,
+            "pedicled-tram-flap": .required,
+            "latissimus-flap-breast": .required,
+            "split-thickness-skin-graft": .optional,
+            "full-thickness-skin-graft": .optional,
+            "local-adjacency-flap": .required,
+            "regional-flap": .required,
+            "mohs-reconstruction": .required,
+            "scar-revision": .required,
+            "burn-debridement": .optional,
+            "trigger-finger-release": .required,
+            "dupuytren-fasciectomy": .required,
+            "ganglion-cyst-wrist": .required,
+            "flexor-tendon-repair-hand": .required,
+            "extensor-tendon-repair-hand": .required,
+            "hand-fracture-orif": .required,
+            "syndactyly-release": .required,
+            "fingertip-reconstruction": .required,
+            "nail-bed-repair": .required,
+            "otoplasty": .optional,
+            "ear-reconstruction": .optional,
+            "excision-lipoma": .required,
+            "excision-epidermal-cyst": .required,
+            "cleft-lip-revision": .optional,
+            "cleft-palate-revision": .none,
+            "forehead-reconstruction": .none,
+            "cheek-reconstruction": .optional,
+            "nose-reconstruction": .none,
+            "lip-reconstruction": .optional,
+            "eyelid-reconstruction": .optional,
+            "thigh-lift": .required,
+            "arm-lift": .required,
+            "buttock-lift": .none,
+            "fat-grafting-face": .optional,
+            "fat-grafting-breast": .optional,
+            "port-placement-chemo": .optional,
         ]
         for found in ProcedureLibrary.all {
             XCTAssertEqual(found.laterality, expected[found.id], found.id)
@@ -115,6 +159,83 @@ final class SurgeonChecks: CheckCase {
         XCTAssertNil(ProcedureLibrary.find("Not a real procedure"))
         XCTAssertNil(ProcedureLibrary.find(""))
         XCTAssertNil(ProcedureLibrary.find("  "))
+    }
+
+    // MARK: - Library 50 (the surgical data spine: rows 11-50)
+
+    func testLibraryCarriesExactlyFiftyProcedures() {
+        XCTAssertEqual(ProcedureLibrary.all.count, 50)
+    }
+
+    func testLibraryIdentifiersAreUnique() {
+        let ids = ProcedureLibrary.all.map(\.id)
+        XCTAssertEqual(Set(ids).count, ids.count,
+                       "ids are the forever-stable join key for notes and CPT suggestions")
+    }
+
+    func testLibraryKeysAreCollisionFree() {
+        // Same fold the library's lookup table uses (case, whitespace and
+        // dash collapsed): every name+synonym key must map to exactly one
+        // procedure, so a shared key can never silently retemplate the
+        // wrong note ("tissue expander" style collisions).
+        func folded(_ s: String) -> String {
+            s.replacingOccurrences(of: "[\\s-]", with: "", options: .regularExpression)
+                .lowercased()
+        }
+        var owners: [String: Set<String>] = [:]
+        for procedure in ProcedureLibrary.all {
+            for key in [procedure.name] + procedure.synonyms {
+                owners[folded(key), default: []].insert(procedure.id)
+            }
+        }
+        for (key, ownerIDs) in owners {
+            XCTAssertEqual(ownerIDs.count, 1,
+                           "key '\(key)' resolves to \(ownerIDs.sorted().joined(separator: ", ")), not one procedure")
+        }
+    }
+
+    func testSpotLookupsAcrossTheForty() {
+        let expected: [String: String] = [
+            "diep": "free-flap-breast",
+            "trigger finger": "trigger-finger-release",
+            "stsg": "split-thickness-skin-graft",
+            "brachioplasty": "arm-lift",
+            "ear pinning": "otoplasty",
+            "gyno excision": "gynecomastia-excision",
+            "chemo port": "port-placement-chemo",
+            "lipoma removal": "excision-lipoma",
+            "dupuytren release": "dupuytren-fasciectomy",
+            "forehead lift": "brow-lift",
+        ]
+        for (query, id) in expected {
+            XCTAssertEqual(procedure(query).id, id, query)
+        }
+    }
+
+    func testCodedVersusRefusedCounts() {
+        // Computed from the authoritative tables: 6 coded rows among the
+        // original ten (19325, 19318, 19316, 15822, 15847, 64721) + 11 in
+        // the forty-row table (rows 11-16, 18, 25, 26, 27, 34) = 17 with a
+        // code, 33 refused. The refusal count is the product working: nil
+        // cptCode means "component/variant-coded, human decides".
+        let coded = ProcedureLibrary.all.filter { $0.cptCode != nil }
+        XCTAssertEqual(coded.count, 17)
+        XCTAssertEqual(ProcedureLibrary.all.count - coded.count, 33)
+    }
+
+    func testNoLateralityLeaksIntoMidlineProcedures() throws {
+        // A dictated side on a midline (.none) procedure is dictation noise;
+        // the library declaration wins and the builder renders "Not
+        // applicable" — the wrong-site fence read from the other direction.
+        for query in ["Brow lift", "abdominoplasty", "rhytidectomy"] {
+            let midline = procedure(query)
+            for side in ["left", "right", "bilateral"] {
+                let note = try OpNoteBuilder.build(
+                    procedure: midline, dictated: OpNoteFragments(laterality: side))
+                XCTAssertEqual(note.laterality, "Not applicable",
+                               "\(midline.id) with '\(side)' dictated")
+            }
+        }
     }
 
     // MARK: - Op-note builder
@@ -634,7 +755,7 @@ final class SurgeonChecks: CheckCase {
         XCTAssertEqual(parse.refusals.count, 1)
         XCTAssertTrue(parse.refusals[0].contains("library"),
                       "the refusal must point at the library, not a closest-match guess")
-        XCTAssertTrue(parse.refusals[0].contains("10"),
+        XCTAssertTrue(parse.refusals[0].contains("50"),
                       "the refusal says how many procedures there are to choose from")
         XCTAssertEqual(parse.fragments.ebmL, 5,
                        "field extraction is independent of procedure recognition")
@@ -925,7 +1046,7 @@ extension SurgeonChecks {
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
         checks: [
-            .init(name: "testLibraryCarriesExactlyTheTenSpecProcedures") { $0.testLibraryCarriesExactlyTheTenSpecProcedures() },
+            .init(name: "testLibraryStillCarriesTheOriginalTen") { $0.testLibraryStillCarriesTheOriginalTen() },
             .init(name: "testProcedureIdentifiersAreUnique") { $0.testProcedureIdentifiersAreUnique() },
             .init(name: "testSynonymLookupCoversBreastAug") { $0.testSynonymLookupCoversBreastAug() },
             .init(name: "testSynonymLookupCoversTummyTuck") { $0.testSynonymLookupCoversTummyTuck() },
@@ -934,6 +1055,12 @@ extension SurgeonChecks {
             .init(name: "testSynonymLookupCoversCarpalTunnel") { $0.testSynonymLookupCoversCarpalTunnel() },
             .init(name: "testLateralityDeclarationsMatchTheSpec") { $0.testLateralityDeclarationsMatchTheSpec() },
             .init(name: "testUnknownQueryReturnsNil") { $0.testUnknownQueryReturnsNil() },
+            .init(name: "testLibraryCarriesExactlyFiftyProcedures") { $0.testLibraryCarriesExactlyFiftyProcedures() },
+            .init(name: "testLibraryIdentifiersAreUnique") { $0.testLibraryIdentifiersAreUnique() },
+            .init(name: "testLibraryKeysAreCollisionFree") { $0.testLibraryKeysAreCollisionFree() },
+            .init(name: "testSpotLookupsAcrossTheForty") { $0.testSpotLookupsAcrossTheForty() },
+            .init(name: "testCodedVersusRefusedCounts") { $0.testCodedVersusRefusedCounts() },
+            .init(name: "testNoLateralityLeaksIntoMidlineProcedures") { try $0.testNoLateralityLeaksIntoMidlineProcedures() },
             .init(name: "testHappyPathBuildsCompleteNote") { try $0.testHappyPathBuildsCompleteNote() },
             .init(name: "testRequiredLateralityMissingThrows") { $0.testRequiredLateralityMissingThrows() },
             .init(name: "testRequiredLateralityInvalidThrows") { $0.testRequiredLateralityInvalidThrows() },

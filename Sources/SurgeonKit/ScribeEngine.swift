@@ -99,7 +99,7 @@ extension String: @retroactive Error {}
 public enum ScribeEngine {
     /// Parse dictation into the initial review state. An unmatched procedure
     /// is a refusal naming the library, never a closest-match guess: the
-    /// review screen offers the ten procedures by name and the surgeon
+    /// review screen offers the library procedures by name and the surgeon
     /// chooses — a wrong procedure silently templates the wrong note.
     public static func begin(dictation: String) -> ScribeParse {
         let parsed = DictationParser.parse(dictation)
