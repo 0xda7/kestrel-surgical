@@ -35,6 +35,7 @@ struct DictateView: View {
                 Text("Dictation")
                     .font(.title2.bold())
                 Spacer()
+                recordButton
                 Button("Load Sample") { model.loadSample() }
                     .help("Load the synthetic Dr. Synth verbose dictation")
             }
@@ -46,7 +47,8 @@ struct DictateView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
                         .strokeBorder(Color.secondary.opacity(0.35)))
-            Text("Type or paste the dictation, then parse. Recognition and extraction are deterministic — the same text always parses the same way.")
+            dictationStatus
+            Text("Type, paste, or dictate on this Mac. Recognition and extraction are deterministic — the same text always parses the same way. Dictation runs entirely on-device; nothing is sent to any server.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
@@ -72,6 +74,38 @@ struct DictateView: View {
                 "No library match yet — name a procedure (for example \"breast aug\"), or pick one on the review screen.",
                 systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
+        }
+    }
+
+    /// The microphone toggle, wearing its readiness state: recording (stop
+    /// icon, prominent), idle, or refused.
+    private var recordButton: some View {
+        let recording = model.dictationController.isRecording
+        return Button {
+            model.toggleDictation()
+        } label: {
+            Label(recording ? "Stop Dictation" : "Dictate…",
+                  systemImage: recording ? "stop.circle.fill" : "mic.circle")
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(recording ? .red : nil)
+        .help("On-device dictation — audio and recognition never leave this Mac")
+    }
+
+    /// Dictation state under the field: live while recording, otherwise the
+    /// latest refusal in warning style (refusals name the fix; typing is
+    /// always offered).
+    @ViewBuilder
+    private var dictationStatus: some View {
+        if model.dictationController.isRecording {
+            Label("Listening — recognition is running on this Mac.", systemImage: "waveform")
+                .foregroundStyle(.red)
+                .font(.caption)
+        } else if case .refused(let refusal) = model.dictationController.readiness {
+            Label(refusal.message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -1091,6 +1091,80 @@ extension SurgeonChecks {
                        "surrogate replacement must leave no planted identifier verbatim")
     }
 
+    // MARK: - Dictation availability (the on-device-only decision core)
+
+    func testDictationReadinessGrantsOnlyWhenAllConditionsHold() {
+        // The 8-cell truth table — permission (granted / not) ×
+        // on-device support × recognizer presence. Exactly one cell is
+        // ready: (granted, true, true). The loop runs all four permission
+        // states so every non-granted state is pinned to the permission
+        // refusal, not just one representative.
+        var readyCells = 0
+        for permission in [DictationPermission.granted, .denied, .notDetermined, .restricted] {
+            for onDeviceSupported in [false, true] {
+                for recognizerPresent in [false, true] {
+                    let verdict = DictationAvailability.readiness(
+                        permission: permission,
+                        onDeviceSupported: onDeviceSupported,
+                        recognizerPresent: recognizerPresent)
+                    if permission == .granted, onDeviceSupported, recognizerPresent {
+                        XCTAssertEqual(verdict, .ready, "the all-conditions cell must be ready")
+                        readyCells += 1
+                    } else if permission != .granted {
+                        XCTAssertEqual(verdict, .refused(.permissionDenied),
+                                       "\(permission) must refuse with the SPECIFIC permission refusal")
+                    } else if !recognizerPresent {
+                        XCTAssertEqual(verdict, .refused(.recognizerUnavailable),
+                                       "a missing recognizer must be named as such")
+                    } else {
+                        XCTAssertEqual(verdict, .refused(.onDeviceUnavailable),
+                                       "an on-device gap must be named as such")
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(readyCells, 1, "exactly one ready cell in the truth table")
+    }
+
+    func testDictationRefusalMessagesNeverMentionCloudUsage() {
+        for refusal in [DictationRefusal.permissionDenied, .onDeviceUnavailable, .recognizerUnavailable] {
+            let message = refusal.message
+            XCTAssertFalse(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           "\(refusal): the message must be user-readable, not empty")
+            let lower = message.lowercased()
+            XCTAssertTrue(lower.contains("type"),
+                          "\(refusal): the message must name the fix (typing always works)")
+            if lower.contains("cloud") {
+                XCTAssertTrue(lower.contains("never"),
+                              "\(refusal): the cloud may appear only to state it is never used")
+            }
+        }
+    }
+
+    func testReadinessIsPureAndStable() {
+        // Same inputs → same verdict, ten times over: readiness is a pure
+        // function of its arguments, not of history or hidden state.
+        for permission in [DictationPermission.granted, .denied, .notDetermined, .restricted] {
+            for onDeviceSupported in [false, true] {
+                for recognizerPresent in [false, true] {
+                    let initial = DictationAvailability.readiness(
+                        permission: permission,
+                        onDeviceSupported: onDeviceSupported,
+                        recognizerPresent: recognizerPresent)
+                    for _ in 0..<10 {
+                        XCTAssertEqual(
+                            DictationAvailability.readiness(
+                                permission: permission,
+                                onDeviceSupported: onDeviceSupported,
+                                recognizerPresent: recognizerPresent),
+                            initial,
+                            "repeat calls must return the identical verdict")
+                    }
+                }
+            }
+        }
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -1190,5 +1264,8 @@ extension SurgeonChecks {
             .init(name: "testScribeTeachingCopyIsScrubbedAndReported") { $0.testScribeTeachingCopyIsScrubbedAndReported() },
             .init(name: "testScribeExportDocumentContainsNoteCodesAndAudit") { $0.testScribeExportDocumentContainsNoteCodesAndAudit() },
             .init(name: "testScribeFlowIsDeterministic") { try $0.testScribeFlowIsDeterministic() },
+            .init(name: "testDictationReadinessGrantsOnlyWhenAllConditionsHold") { $0.testDictationReadinessGrantsOnlyWhenAllConditionsHold() },
+            .init(name: "testDictationRefusalMessagesNeverMentionCloudUsage") { $0.testDictationRefusalMessagesNeverMentionCloudUsage() },
+            .init(name: "testReadinessIsPureAndStable") { $0.testReadinessIsPureAndStable() },
         ])
 }

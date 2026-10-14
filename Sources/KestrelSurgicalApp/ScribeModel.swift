@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Northlatch Labs <opensource@northlatchlabs.com>
 // SPDX-License-Identifier: LicenseRef-Commercial
 
+import Combine
 import Foundation
 import SurgeonKit
 import SwiftUI
@@ -23,11 +24,94 @@ final class ScribeModel: ObservableObject {
     /// current parse still suggests, so an approval always names a code the
     /// core actually stands behind.
     @Published private(set) var approvedCodes: [CPTSuggestion] = []
+    /// The on-device dictation engine. The model never decides readiness —
+    /// every verdict arrives from SurgeonKit's DictationAvailability via
+    /// the controller; this model only forwards text and state.
+    let dictationController = DictationController()
+
+    private var dictationCancellables: Set<AnyCancellable> = []
+
+    /// The dictation text captured when recording began. Live partials
+    /// rewrite only what came after it, so the transcript can update in
+    /// place without ever duplicating committed text.
+    private var recordingBase: String?
+
+    init() {
+        // Live partial results stream into the dictation field while
+        // recording; controller changes re-render the views that show
+        // dictation state (nested ObservableObject, forwarded).
+        dictationController.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &dictationCancellables)
+        dictationController.$transcript
+            .sink { [weak self] partial in self?.liveTranscriptArrived(partial) }
+            .store(in: &dictationCancellables)
+    }
 
     // MARK: - Dictate step
 
     var hasDictation: Bool {
         !dictation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // MARK: - Voice dictation
+
+    /// The microphone toggle's single entry point.
+    func toggleDictation() {
+        if dictationController.isRecording {
+            stopDictation()
+        } else {
+            Task { await startDictation() }
+        }
+    }
+
+    private func startDictation() async {
+        recordingBase = dictation
+        await dictationController.start()
+        if !dictationController.isRecording {
+            // Refused before the mic ever opened; nothing live to commit.
+            recordingBase = nil
+        }
+    }
+
+    private func stopDictation() {
+        guard dictationController.isRecording else { return }
+        dictationController.stop()
+        // Roll the live partial back to where recording began, then commit
+        // the final transcript in one step: the editor shows the final
+        // text exactly once, never partial-plus-final.
+        if let base = recordingBase {
+            dictation = base
+        }
+        appendDictation(dictationController.transcript)
+        recordingBase = nil
+    }
+
+    /// Append finalized dictated text into the dictation field. Text in,
+    /// text held — parsing still happens only when the surgeon advances
+    /// (ScribeEngine.begin, on demand); no parsing logic lives here.
+    func appendDictation(_ text: String) {
+        let piece = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !piece.isEmpty else { return }
+        if hasDictation, !dictation.hasSuffix(" "), !dictation.hasSuffix("\n") {
+            dictation += " "
+        }
+        dictation += piece
+    }
+
+    /// Live partials rewrite only the segment recorded this session.
+    private func liveTranscriptArrived(_ partial: String) {
+        guard dictationController.isRecording, let base = recordingBase else { return }
+        var joined = base
+        if !partial.isEmpty {
+            if !joined.isEmpty, !joined.hasSuffix(" "), !joined.hasSuffix("\n") {
+                joined += " "
+            }
+            joined += partial
+        }
+        if joined != dictation {
+            dictation = joined
+        }
     }
 
     /// Live library match for the indicator under the editor. Pure and
