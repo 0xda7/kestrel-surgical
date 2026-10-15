@@ -72,17 +72,24 @@ struct OutputView: View {
         HStack(spacing: 12) {
             Button("Copy Note") { copyToPasteboard(model.notePlainText ?? "") }
                 .disabled(model.notePlainText == nil)
+                .help("Copy the operative note to the clipboard")
             Button("Copy Teaching Copy") {
                 let teaching = model.teachingCopy
                 copyToPasteboard(teaching.scrubbed + "\n\n" + teaching.report)
             }
+            .help("Copy the de-identified teaching copy and its redaction report")
             Button("Patient Sheet") { showPatientSheet = true }
                 .disabled(model.parse?.procedure == nil)
                 .help("Show the patient instruction sheet and consent explainer for this procedure")
             Spacer()
-            Button("Export .txt") { exportDocument() }
-                .buttonStyle(.borderedProminent)
+            Button("Export .txt") { exportText() }
                 .help("Export the note, approved codes, and teaching copy with the De-ID report as the audit footer")
+                .disabled(model.exportDocument.isEmpty)
+            Button("Export PDF…") { exportPDF() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut("e", modifiers: .command)
+                .help("Export the same document as a paginated PDF with the audit line on every page (⌘E)")
+                .disabled(model.exportDocument.isEmpty)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -93,13 +100,34 @@ struct OutputView: View {
     /// comes from `performExport`, which also lands its audit entry in the
     /// on-disk chain (an audit refusal is reported separately and never
     /// blocks the note).
-    private func exportDocument() {
+    private func exportText() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = "op-note.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try model.performExport().write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            exportError = error.localizedDescription
+        }
+    }
+
+    /// The same artifact as a pinned-layout PDF (NotePDFComposer, landed
+    /// 2026-10-14 and check-gated since): paginated, audit line on every
+    /// page. The bytes come from the composer; this action owns only the
+    /// save panel. The audit entry lands exactly as the .txt export's does
+    /// — through `performExport`.
+    private func exportPDF() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = "op-note.pdf"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let document = model.performExport()
+        let data = NotePDFComposer.pdfData(
+            for: document,
+            title: model.parse?.procedure?.name ?? "Operative note")
+        do {
+            try data.write(to: url, options: .atomic)
         } catch {
             exportError = error.localizedDescription
         }

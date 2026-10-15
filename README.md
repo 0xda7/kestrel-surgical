@@ -8,29 +8,51 @@ copyright holder, source) with the Kestrel Engineer engine — it shares no
 code dependency, no package, no process, and no brand surface with it.
 See `adr/ADR-003-new-repo-product-separation.md`.
 
-## What is real today (2026-10-13)
+## What is real today (2026-10-15)
 
+A complete, working Mac app (`swift run KestrelSurgicalApp`, or the built
+`Kestrel Surgical.app`) on top of a deterministic, check-gated core:
+
+- **The scribe flow** — Dictate → Review → Output. On-device voice dictation
+  (or typing/paste), live library-match indicator, 50-procedure library,
+  editable structured fields, live note preview, and forward navigation that
+  refuses — with the reason on screen — while the note cannot build honestly.
 - **SurgeonKit** — the deterministic core, Foundation/CryptoKit only:
-  - `ProcedureLibrary` — 10-procedure plastic & reconstructive library with
-    laterality/implant/tourniquet declarations
-  - `DictationParser` — raw dictation text (typed or ASR) → procedure match +
-    structured fragments; **refuses rather than guesses** (ambiguous laterality,
-    unrecognized procedures, number-words)
-  - `OpNoteBuilder` — gated assembly + rendered operative note
-  - `DeIdentifier` v0.3 — 18 identifier classes, 5 redaction modes
-    (mask / redact / hash / date-shift / **deterministic surrogates**),
-    context-boosted labeled identifiers, a **deciding DNI check-letter
-    validator** (scrub vs human-review vs ignore), license and national-ID
-    classes, Spanish long-form dates that shift **in shape**, deterministic
-    risk grades A–D, a teaching-file verdict, and batch processing.
-    OpenMed-inspired, Apache-2.0-compatible, MedKit-bound.
-  - `CPTAssist` — deterministic coding assist: library CPT codes with
-    modifiers 50 / RT / LT / 59 derived only from documented facts, and
-    **refusals with reasons** for component-coded procedures and missing
-    laterality. Advisory; no code is ever invented.
+  - `DictationParser` / `OpNoteBuilder` / `ScribeEngine` — structured op
+    notes that **refuse rather than guess** (ambiguous laterality, unknown
+    procedures, number-words).
+  - `DeIdentifier` v0.3 — 18 Safe Harbor identifier classes, 5 redaction
+    modes including **deterministic surrogates**, DNI check-letter
+    validation, risk grades A–D, teaching-file verdict. Apache-2.0,
+    MedKit-bound.
+  - `CPTAssist` — advisory coding with modifiers 50/RT/LT/59 derived only
+    from documented facts; refusals with reasons for component-coded
+    procedures.
+  - `PatientComms` — instruction sheets + consent explainers, EN/ES, 12
+    procedures, sixth-grade reading level.
+  - `KnowledgeBase` — 8-document bundled corpus, cited retrieval, first-class
+    abstention (dosage rail); the ⌘K window renders answers verbatim.
+  - `AuditLog` / `AuditLogStore` — hash-chained export audit trail that
+    persists tamper-evidently (append-only entries + anchored head) and
+    refuses to extend a log it cannot prove.
+  - `NotePDFComposer` — deterministic pinned-date paginated PDF with the
+    audit line on every page (export from the Output step, ⌘E).
+  - Onboarding, help (⌘?, EN/ES), demo kit (5 synthetic cases, Load Demo…
+    menu), localized chrome tables — all fixed data behind the same gate.
 - **surgeon-checks** — this repo's own zero-dependency check runner
-  (clean-room; no GPL code crosses the product boundary). 75 checks, green,
-  mutation-proven (wrong-site hazard and DNI validator drills caught, exit 1).
+  (clean-room; no GPL code crosses the product boundary), including
+  performance budgets (launch-path, parse, note-generation, pipeline,
+  de-ID) that fail when exceeded. **155 checks, green**, mutation-proven.
+
+## Docs
+
+| Doc | For |
+|---|---|
+| `docs/QUICKSTART.md` | first note in 90 seconds |
+| `docs/USER-GUIDE.md` | surgeons — the 5-minute read |
+| `docs/OPERATOR-MANUAL.md` | install, license issuance, audit, backup, troubleshooting |
+| `docs/SECURITY.md` | local-only architecture, Safe Harbor classes, audit chain properties |
+| `docs/DESIGN-PARTNER-ONE-PAGER.md`, `docs/DESIGN-PARTNER-DEMO.md`, `Demo/` | the demo kit |
 
 ## Verify
 
@@ -44,9 +66,11 @@ Exits non-zero on any failure — the same contract CI expects.
 
 ```
 Sources/SurgeonKit/       deterministic core (library)
-Sources/surgeon-checks/   check runner + suites
+Sources/KestrelSurgicalApp/  the SwiftUI app (chrome only)
+Sources/surgeon-checks/   check runner + suites (incl. PerfChecks)
+Demo/                     five synthetic demo cases (check-gated)
 adr/                      architecture decision records
-docs/                     product spec, sprint plan, inference plan, proposition
+docs/                     product spec, guides, demo kit, plans
 backlog/, evals/          epics and evaluation strategy (release gates)
 ```
 
@@ -55,7 +79,6 @@ backlog/, evals/          epics and evaluation strategy (release gates)
 © Northlatch Labs. Product code: commercial EULA (LicenseRef-Commercial
 headers). The de-identifier is Apache-2.0 and staged for extraction as the
 open-source `kestrel-medkit` package.
-
 
 ## Installing without a Developer ID account
 

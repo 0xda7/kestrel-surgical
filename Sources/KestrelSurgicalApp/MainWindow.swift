@@ -10,7 +10,7 @@ import SwiftUI
 /// with the blocking refusal shown beside it, so navigation can never
 /// quietly outrun the core's willingness to build the note.
 struct MainWindow: View {
-    @StateObject private var model = ScribeModel()
+    @ObservedObject var model: ScribeModel
     @StateObject private var firstLaunch = FirstLaunchController()
     @Environment(\.openWindow) private var openWindow
 
@@ -45,6 +45,7 @@ struct MainWindow: View {
             Button("Back") { model.goBack() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(!model.canGoBack)
+                .help("Go back one step (⌘←)")
             Button {
                 openWindow(id: "knowledge")
             } label: {
@@ -62,15 +63,29 @@ struct MainWindow: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: 420)
                     .help(blocker)
+                    .accessibilityLabel("Note blocked. \(blocker)")
             }
             Spacer()
             Button(model.forwardTitle) { model.advance() }
                 .keyboardShortcut(.rightArrow, modifiers: .command)
+                .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canAdvance)
+                .help("Continue to the next step (⌘→ or ⌘⏎)")
+                .accessibilityHint(hintForForward)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    /// What VoiceOver says about the forward control's effect, per step —
+    /// the same sentence-sighted surgeons read on the button.
+    private var hintForForward: String {
+        switch model.step {
+        case .dictate: return "Parses the dictation and opens the review screen"
+        case .review: return "Builds the operative note and opens the output screen"
+        case .output: return "The note is finished"
+        }
     }
 }
 
@@ -101,6 +116,7 @@ private struct StepIndicator: View {
                     Rectangle()
                         .fill(Color.secondary.opacity(0.35))
                         .frame(width: 44, height: 1)
+                        .accessibilityHidden(true)
                 }
                 stageBadge(stage)
             }
@@ -108,6 +124,24 @@ private struct StepIndicator: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
         .padding(.bottom, 8)
+        // The strip reads as one progress sentence, not a dozen decorative
+        // shapes: the separator lines and badges collapse into a single
+        // label that names where the surgeon is.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityValue("Step \(stageRank(step) + 1) of 3")
+    }
+
+    /// "Dictate, step 1 of 3. Review done. Output not started." — the
+    /// same information the colors carry, in words.
+    private var accessibilitySummary: String {
+        stages
+            .map { stage in
+                let name = stage.label
+                if stage.value == step { return "\(name), current" }
+                return stageRank(stage.value) < stageRank(step) ? "\(name), done" : "\(name), not started"
+            }
+            .joined(separator: ". ")
     }
 
     private func stageBadge(_ stage: IndicatorStage) -> some View {

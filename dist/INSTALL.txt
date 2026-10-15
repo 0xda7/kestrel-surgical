@@ -1,0 +1,8 @@
+Kestrel Surgical — install (no Developer ID, ad-hoc signed)
+
+1. Move "Kestrel Surgical.app" to /Applications (or keep it here).
+2. Run once in Terminal:
+   xattr -cr "/path/to/Kestrel Surgical.app"
+3. Open the app. First launch shows a 3-step setup.
+
+Nothing phones home. All processing is local.

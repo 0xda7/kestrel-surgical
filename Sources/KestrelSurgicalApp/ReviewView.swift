@@ -69,6 +69,8 @@ struct ReviewView: View {
                 }
                 .labelsHidden()
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Procedure")
+                .accessibilityHint("Choose the intended procedure from the \(ProcedureLibrary.all.count) library procedures")
             }
         }
     }
@@ -92,6 +94,7 @@ struct ReviewView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityLabel("Laterality")
             lateralityFootnote
         }
     }
@@ -265,6 +268,8 @@ struct ReviewView: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .help("Approve \(suggestion.rendered) for the note and export")
+                .accessibilityLabel("Approve \(suggestion.rendered)")
+                .accessibilityHint(suggestion.rationale)
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))

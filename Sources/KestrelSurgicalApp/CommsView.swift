@@ -39,7 +39,12 @@ struct CommsView: View {
         }
     }
 
-    private var localized: CommsLocalizedText { CommsLocalizedText(language: language) }
+    /// Patient-surface chrome in the sheet's language, from SurgeonKit's
+    /// check-gated CommsChrome table — a Spanish sheet wears Spanish
+    /// headings, whatever the app's own language is.
+    private func chrome(_ key: CommsChromeKey) -> String {
+        CommsChrome.string(key, language: language)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -143,11 +148,11 @@ struct CommsView: View {
                 .foregroundStyle(.orange)
         case (.success(let sheet), .success(let explainer)):
             VStack(alignment: .leading, spacing: 16) {
-                Text(localized.instructionsTitle)
+                Text(chrome(.instructionsTitle))
                     .font(.title3.bold())
-                bulletedSection(localized.beforeSurgery, sheet.preOp)
-                bulletedSection(localized.afterSurgery, sheet.postOp)
-                bulletedSection(localized.warningSigns, sheet.warningSigns)
+                bulletedSection(chrome(.beforeSurgery), sheet.preOp)
+                bulletedSection(chrome(.afterSurgery), sheet.postOp)
+                bulletedSection(chrome(.warningSigns), sheet.warningSigns)
                 Text(sheet.overrideNotice)
                     .font(.callout.italic())
                     .padding(12)
@@ -155,12 +160,12 @@ struct CommsView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.08)))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.orange.opacity(0.4)))
                 Divider()
-                Text(localized.explainerTitle)
+                Text(chrome(.explainerTitle))
                     .font(.title3.bold())
-                plainSection(localized.goalHeading, [explainer.goal])
-                numberedSection(localized.stepsHeading, explainer.whatHappens)
-                bulletedSection(localized.risksHeading, explainer.risks)
-                bulletedSection(localized.alternativesHeading, explainer.alternatives)
+                plainSection(chrome(.goalHeading), [explainer.goal])
+                numberedSection(chrome(.stepsHeading), explainer.whatHappens)
+                bulletedSection(chrome(.risksHeading), explainer.risks)
+                bulletedSection(chrome(.alternativesHeading), explainer.alternatives)
             }
         }
     }
@@ -198,46 +203,6 @@ struct CommsView: View {
                         .textSelection(.enabled)
                 }
             }
-        }
-    }
-}
-
-/// UI chrome strings for the patient surface, switched on the sheet
-/// language — the patient-facing headings ship in the same language as the
-/// content, not the app's.
-private struct CommsLocalizedText {
-    let instructionsTitle: String
-    let beforeSurgery: String
-    let afterSurgery: String
-    let warningSigns: String
-    let explainerTitle: String
-    let goalHeading: String
-    let stepsHeading: String
-    let risksHeading: String
-    let alternativesHeading: String
-
-    init(language: CommsLanguage) {
-        switch language {
-        case .en:
-            instructionsTitle = "Patient instructions"
-            beforeSurgery = "Before surgery"
-            afterSurgery = "After surgery"
-            warningSigns = "Warning signs — call the office"
-            explainerTitle = "Consent explainer"
-            goalHeading = "The goal"
-            stepsHeading = "What happens"
-            risksHeading = "Common risks"
-            alternativesHeading = "Alternatives"
-        case .es:
-            instructionsTitle = "Instrucciones para el paciente"
-            beforeSurgery = "Antes de la cirugía"
-            afterSurgery = "Después de la cirugía"
-            warningSigns = "Señales de alarma — llame al consultorio"
-            explainerTitle = "Explicación del consentimiento"
-            goalHeading = "El objetivo"
-            stepsHeading = "Qué sucede"
-            risksHeading = "Riesgos comunes"
-            alternativesHeading = "Alternativas"
         }
     }
 }

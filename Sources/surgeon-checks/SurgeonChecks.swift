@@ -2412,6 +2412,181 @@ extension SurgeonChecks {
         }
     }
 
+    // MARK: - Enterprise polish: EN/ES chrome parity (localized tables)
+
+    /// The enterprise-polish audit invariant, shared by every localized
+    /// chrome table: both languages carry a non-empty value for every key,
+    /// the pair ends in the same punctuation class (a question is a
+    /// question in both), and the Spanish side reads Spanish — the common
+    /// drift failure is an English string pasted into the ES table, which
+    /// the function-word scan catches.
+    private func auditLocalizedPair(_ english: String, _ spanish: String, _ what: String) {
+        XCTAssertFalse(english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       "\(what): EN string is empty")
+        XCTAssertFalse(spanish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       "\(what): ES string is empty")
+        let closing: Set<Character> = [".", "!", "?", "…", ":"]
+        let enEnds = english.last.map { closing.contains($0) } ?? false
+        let esEnds = spanish.last.map { closing.contains($0) } ?? false
+        XCTAssertEqual(enEnds, esEnds,
+                       "\(what): one language ends a sentence and the other does not (EN “\(english)” / ES “\(spanish)”)")
+        for word in [" the ", " and ", " with ", " your ", " from ", " when "] {
+            XCTAssertFalse(spanish.lowercased().contains(word),
+                           "\(what): ES string contains the English function word '\(word)' — untranslated copy: “\(spanish)”")
+        }
+    }
+
+    func testOnboardingCopyCarriesBothLanguages() {
+        // The first-launch sheet's strings moved from the app layer into
+        // SurgeonKit precisely so this check could exist: every key, both
+        // languages, non-empty, same punctuation class, no English drift
+        // into ES — and deterministic, because onboarding renders whatever
+        // this table returns.
+        for key in OnboardingTextKey.allCases {
+            let en = OnboardingCopy.string(key, language: .en)
+            let es = OnboardingCopy.string(key, language: .es)
+            auditLocalizedPair(en, es, "onboarding.\(key.rawValue)")
+            XCTAssertEqual(es, OnboardingCopy.string(key, language: .es),
+                           "onboarding.\(key.rawValue): ES lookup must be deterministic")
+        }
+        // Spot anchors: the strings the screens actually show, pinned so a
+        // silent rewording of the privacy doctrine cannot slip through.
+        XCTAssertEqual(OnboardingCopy.string(.doctrineCloudTitle, language: .en),
+                       "The cloud is never used.")
+        XCTAssertEqual(OnboardingCopy.string(.tourSynthetic, language: .es),
+                       "El Dr. Synth es ficticio — la muestra no contiene ningún paciente real.")
+    }
+
+    func testCommsChromeCarriesBothLanguages() {
+        // The patient-sheet headings follow the sheet's language; the same
+        // audit holds them to the comms conventions.
+        for key in CommsChromeKey.allCases {
+            let en = CommsChrome.string(key, language: .en)
+            let es = CommsChrome.string(key, language: .es)
+            auditLocalizedPair(en, es, "comms.\(key.rawValue)")
+            XCTAssertEqual(es, CommsChrome.string(key, language: .es),
+                           "comms.\(key.rawValue): ES lookup must be deterministic")
+        }
+        XCTAssertEqual(CommsChrome.string(.warningSigns, language: .es),
+                       "Señales de alarma — llame al consultorio")
+    }
+
+    func testHelpTopicsMatchAcrossLanguages() {
+        // The help window renders HelpContent verbatim; EN and ES must be
+        // the same table of contents (same keys, same order) with the same
+        // audit per topic. A topic added to one language only fails here.
+        let english = HelpContent.topics(for: .en)
+        let spanish = HelpContent.topics(for: .es)
+        XCTAssertGreaterThanOrEqual(english.count, 8, "the help window needs a real table of contents")
+        XCTAssertEqual(english.map(\.key), spanish.map(\.key),
+                       "help: EN and ES must carry the same topics in the same order")
+        for (en, es) in zip(english, spanish) {
+            auditLocalizedPair(en.title, es.title, "help.\(en.key).title")
+            auditLocalizedPair(en.body, es.body, "help.\(en.key).body")
+            XCTAssertEqual(es.body, HelpContent.topics(for: .es).first { $0.key == en.key }?.body,
+                           "help.\(en.key): ES body must be deterministic")
+        }
+        // The shortcuts topic is the keyboard contract; its key must exist
+        // in both languages.
+        XCTAssertTrue(english.contains { $0.key == "shortcuts" })
+        XCTAssertTrue(spanish.contains { $0.key == "shortcuts" })
+    }
+
+    // MARK: - Enterprise polish: demo kit
+
+    /// The procedure each demo case must parse to — the demo story is
+    /// check-gated, not aspirational.
+    private var demoExpectations: [(id: String, procedureID: String, laterality: String?, cptRefusal: Bool)] {
+        [
+            ("augmentation-bilateral", "augmentation-mammoplasty", "bilateral", false),
+            ("carpal-tunnel-left", "carpal-tunnel-release", "left", false),
+            ("septorhinoplasty", "septorhinoplasty", nil, true),
+            ("diep-flap-left", "free-flap-breast", "left", false),
+            ("skin-lesion-right", "skin-lesion-excision", "right", true),
+        ]
+    }
+
+    func testDemoCasesParseAndBuildCleanly() throws {
+        // Five cases, unique ids, each walking the full pipeline: parse to
+        // the intended procedure, note builds, laterality lands where the
+        // story says, the CPT path is exactly the advisory one (suggestion
+        // or refusal-by-design), patient comms exist in both languages, and
+        // the teaching scrub removes every planted fictional identifier.
+        XCTAssertEqual(DemoCases.all.count, 5, "the demo kit is five full cases")
+        XCTAssertEqual(Set(DemoCases.all.map(\.id)).count, DemoCases.all.count,
+                       "demo case ids are unique")
+        for expectation in demoExpectations {
+            let demo = DemoCases.find(id: expectation.id)
+            let case_ = try XCTUnwrap(demo, "demo case '\(expectation.id)' must exist")
+            XCTAssertTrue(case_.dictation.contains("Dr. Synth"),
+                         "\(expectation.id): every demo case is narrated by the fictional Dr. Synth")
+            let parse = ScribeEngine.begin(dictation: case_.dictation)
+            let procedure = try XCTUnwrap(parse.procedure,
+                                          "\(expectation.id): must parse to a procedure, got refusals \(parse.refusals)")
+            XCTAssertEqual(procedure.id, expectation.procedureID,
+                           "\(expectation.id): parsed to \(procedure.id)")
+            XCTAssertEqual(parse.fragments.laterality, expectation.laterality,
+                           "\(expectation.id): laterality")
+            guard case .success(let note) = ScribeEngine.note(from: parse) else {
+                XCTFail("\(expectation.id): the demo note must build")
+                continue
+            }
+            XCTAssertTrue(note.renderedPlainText().contains(procedure.name),
+                          "\(expectation.id): the built note names the procedure")
+            let coding = ScribeEngine.coding(from: parse)
+            if expectation.cptRefusal {
+                XCTAssertFalse(coding.refusals.isEmpty,
+                               "\(expectation.id): a component-coded demo case must show the CPT refusal")
+            } else {
+                XCTAssertFalse(coding.suggestions.isEmpty,
+                               "\(expectation.id): a coded demo case must carry a suggestion")
+            }
+            for language in CommsLanguage.allCases {
+                guard case .success = PatientComms.instructionSheet(
+                    procedureID: procedure.id, language: language) else {
+                    XCTFail("\(expectation.id): demo procedures must have patient sheets in \(language)")
+                    continue
+                }
+            }
+            // Teaching scrub: none of the planted fictional identifiers may
+            // survive the surrogate pass — the demo data proves the de-ID
+            // pipeline on exactly what a design partner will dictate. (The
+            // surrogate's own fakes live in 555-01xx/555-02xx ranges by
+            // design, so the assertions pin the planted values verbatim,
+            // not their prefixes.)
+            let teaching = ScribeEngine.teachingCopy(from: parse).scrubbed
+            for marker in ["Synth", "SY7N421", "555-01-2345",
+                           "(555) 010-2345", "(555) 010-2810", "(555) 010-3004",
+                           "03/14/2026"] {
+                XCTAssertFalse(teaching.contains(marker),
+                               "\(expectation.id): fictional identifier '\(marker)' survived the teaching scrub")
+            }
+        }
+        // Determinism: the whole kit parses identically twice.
+        let first = DemoCases.all.map { ScribeEngine.begin(dictation: $0.dictation) }
+        let second = DemoCases.all.map { ScribeEngine.begin(dictation: $0.dictation) }
+        XCTAssertEqual(first.map(\.fragments), second.map(\.fragments))
+    }
+
+    func testDemoFolderMatchesTheCoreCases() throws {
+        // Demo/ is shipped data: each file must exist and byte-match the
+        // core case it names, so the folder can never drift from what the
+        // app loads and the checks prove.
+        let repoRoot = URL(fileURLWithPath: #filePath)  // …/Sources/surgeon-checks/SurgeonChecks.swift
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for demo in DemoCases.all {
+            let fileURL = repoRoot.appendingPathComponent("Demo/\(demo.id).txt")
+            let onDisk = try? String(contentsOf: fileURL, encoding: .utf8)
+            let contents = try XCTUnwrap(onDisk, "Demo/\(demo.id).txt must exist beside the repo docs")
+            XCTAssertEqual(
+                contents.trimmingCharacters(in: .whitespacesAndNewlines),
+                demo.dictation.trimmingCharacters(in: .whitespacesAndNewlines),
+                "Demo/\(demo.id).txt must match the core DemoCases entry verbatim")
+        }
+    }
+
     // MARK: - Inference provider settings (provider pane core)
 
     /// A test-only defaults suite for the provider keys; the caller owns
@@ -2694,5 +2869,10 @@ extension SurgeonChecks {
             .init(name: "testProviderEndpointValidationRefusesGarbage") { $0.testProviderEndpointValidationRefusesGarbage() },
             .init(name: "testProviderLoopbackClassification") { $0.testProviderLoopbackClassification() },
             .init(name: "testProviderModelsProbeURL") { $0.testProviderModelsProbeURL() },
+            .init(name: "testOnboardingCopyCarriesBothLanguages") { $0.testOnboardingCopyCarriesBothLanguages() },
+            .init(name: "testCommsChromeCarriesBothLanguages") { $0.testCommsChromeCarriesBothLanguages() },
+            .init(name: "testHelpTopicsMatchAcrossLanguages") { $0.testHelpTopicsMatchAcrossLanguages() },
+            .init(name: "testDemoCasesParseAndBuildCleanly") { try $0.testDemoCasesParseAndBuildCleanly() },
+            .init(name: "testDemoFolderMatchesTheCoreCases") { try $0.testDemoFolderMatchesTheCoreCases() },
         ])
 }

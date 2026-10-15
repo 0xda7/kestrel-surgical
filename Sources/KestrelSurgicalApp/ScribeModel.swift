@@ -125,6 +125,23 @@ final class ScribeModel: ObservableObject {
         dictation = SampleDictation.verbose
     }
 
+    /// Load one of the bundled synthetic demo cases into the dictation
+    /// field. Pure data placement — parsing still happens only when the
+    /// surgeon advances.
+    func loadDemo(_ demo: DemoCase) {
+        dictation = demo.dictation
+    }
+
+    /// Start a fresh note (⌘N): back to the dictate step with everything
+    /// from the previous case cleared. State clearing only — no validation
+    /// lives here, so there is nothing to get wrong.
+    func startNewNote() {
+        step = .dictate
+        dictation = ""
+        parse = nil
+        approvedCodes = []
+    }
+
     // MARK: - Step transitions
 
     var canGoBack: Bool { step != .dictate }

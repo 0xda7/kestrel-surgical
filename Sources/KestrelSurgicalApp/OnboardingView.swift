@@ -65,13 +65,17 @@ final class FirstLaunchController: ObservableObject {
 }
 
 /// The three-screen first-launch sheet: 1) language, 2) the privacy
-/// doctrine in plain words, 3) the sample tour. Everything renders in
-/// the chosen language; every string is fixed data, never generated.
+/// doctrine in plain words, 3) the sample tour. Everything renders in the
+/// chosen language; every string is fixed data from SurgeonKit's
+/// OnboardingCopy table (check-gated for EN/ES parity), never generated
+/// and never defined here.
 struct OnboardingView: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var controller: FirstLaunchController
 
-    private var copy: OnboardingCopy { OnboardingCopy(for: controller.language) }
+    private func copy(_ key: OnboardingTextKey) -> String {
+        OnboardingCopy.string(key, language: controller.language)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -91,7 +95,7 @@ struct OnboardingView: View {
         VStack(spacing: 6) {
             Text("Kestrel Surgical")
                 .font(.title2.bold())
-            Text(copy.stepTitle)
+            Text(copy(.stepTitle))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             stepDots
@@ -107,19 +111,21 @@ struct OnboardingView: View {
                     .frame(width: 7, height: 7)
             }
         }
+        // Purely decorative: the header text already states the step.
+        .accessibilityHidden(true)
     }
 
     private var navigationBar: some View {
         HStack(spacing: 12) {
             if controller.canGoBack {
-                Button(copy.back) { controller.goBack() }
+                Button(copy(.back)) { controller.goBack() }
             }
             Spacer()
             if controller.isLastStep {
-                Button(copy.seeItWork) { controller.finish(model: model) }
+                Button(copy(.seeItWork)) { controller.finish(model: model) }
                     .buttonStyle(.borderedProminent)
             } else {
-                Button(copy.next) { controller.advance() }
+                Button(copy(.next)) { controller.advance() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.rightArrow, modifiers: .command)
             }
@@ -141,12 +147,12 @@ struct OnboardingView: View {
 
     private var languageStep: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(copy.languageHeading)
+            Text(copy(.languageHeading))
                 .font(.title3.bold())
             languageOption(.en, label: "English")
             languageOption(.es, label: "Español")
             Spacer()
-            Text(copy.languageNote)
+            Text(copy(.languageNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -184,11 +190,11 @@ struct OnboardingView: View {
     private var privacyStep: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(copy.privacyHeading)
+                Text(copy(.privacyHeading))
                     .font(.title3.bold())
-                doctrineRow("desktopcomputer.and.iphone", copy.doctrineLocalTitle, copy.doctrineLocalBody)
-                doctrineRow("cloud.slash", copy.doctrineCloudTitle, copy.doctrineCloudBody)
-                doctrineRow("checkmark.seal", copy.doctrineSignTitle, copy.doctrineSignBody)
+                doctrineRow("desktopcomputer.and.iphone", copy(.doctrineLocalTitle), copy(.doctrineLocalBody))
+                doctrineRow("cloud.slash", copy(.doctrineCloudTitle), copy(.doctrineCloudBody))
+                doctrineRow("checkmark.seal", copy(.doctrineSignTitle), copy(.doctrineSignBody))
             }
             .padding(24)
             .frame(maxWidth: 500, alignment: .leading)
@@ -214,80 +220,17 @@ struct OnboardingView: View {
 
     private var tourStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(copy.tourHeading)
+            Text(copy(.tourHeading))
                 .font(.title3.bold())
-            Text(copy.tourBody)
+            Text(copy(.tourBody))
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
-            Label(copy.tourSynthetic, systemImage: "questionmark.circle")
+            Label(copy(.tourSynthetic), systemImage: "questionmark.circle")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
         }
         .padding(24)
         .frame(maxWidth: 480, alignment: .leading)
-    }
-}
-
-/// Fixed EN/ES strings for the three onboarding screens. Authored as
-/// data against the comms bundle conventions (formal usted, plain words).
-private struct OnboardingCopy {
-    let stepTitle: String
-    let back: String
-    let next: String
-    let seeItWork: String
-
-    let languageHeading: String
-    let languageNote: String
-
-    let privacyHeading: String
-    let doctrineLocalTitle: String
-    let doctrineLocalBody: String
-    let doctrineCloudTitle: String
-    let doctrineCloudBody: String
-    let doctrineSignTitle: String
-    let doctrineSignBody: String
-
-    let tourHeading: String
-    let tourBody: String
-    let tourSynthetic: String
-
-    init(for language: CommsLanguage) {
-        switch language {
-        case .en:
-            stepTitle = "First launch — 3 steps"
-            back = "Back"
-            next = "Next"
-            seeItWork = "See It Work"
-            languageHeading = "Choose your language"
-            languageNote = "You can change this any time; patient sheets and consent explainers are available in both languages."
-            privacyHeading = "Privacy, in plain words"
-            doctrineLocalTitle = "Everything stays on this Mac."
-            doctrineLocalBody = "Your dictation, notes, and patient information are processed and stored on this computer only."
-            doctrineCloudTitle = "The cloud is never used."
-            doctrineCloudBody = "No audio, no text, no identifiers are ever sent to any server."
-            doctrineSignTitle = "The surgeon signs every note."
-            doctrineSignBody = "Kestrel drafts; you review, correct, and sign. Nothing leaves this machine without you."
-            tourHeading = "See it work"
-            tourBody = "Load the synthetic Dr. Synth sample dictation into the scribe and walk the three steps yourself: Dictate, Review, Output."
-            tourSynthetic = "Dr. Synth is fictional — the sample contains no real patient."
-        case .es:
-            stepTitle = "Primer inicio — 3 pasos"
-            back = "Atrás"
-            next = "Siguiente"
-            seeItWork = "Verlo funcionar"
-            languageHeading = "Elija su idioma"
-            languageNote = "Puede cambiarlo en cualquier momento; las hojas para el paciente y las explicaciones de consentimiento existen en ambos idiomas."
-            privacyHeading = "Privacidad, en palabras simples"
-            doctrineLocalTitle = "Todo permanece en esta Mac."
-            doctrineLocalBody = "El dictado, las notas y los datos del paciente se procesan y se guardan únicamente en esta computadora."
-            doctrineCloudTitle = "La nube nunca se usa."
-            doctrineCloudBody = "Ningún audio, texto ni identificador se envía a ningún servidor."
-            doctrineSignTitle = "El cirujano firma cada nota."
-            doctrineSignBody = "Kestrel redacta; usted revisa, corrige y firma. Nada sale de esta computadora sin usted."
-            tourHeading = "Véalo funcionar"
-            tourBody = "Cargue el dictado sintético de muestra del Dr. Synth y recorra usted mismo los tres pasos: Dictar, Revisar, Exportar."
-            tourSynthetic = "El Dr. Synth es ficticio — la muestra no contiene ningún paciente real."
-        }
     }
 }
