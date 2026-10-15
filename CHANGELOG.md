@@ -5,6 +5,57 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc2 — 2026-10-15
+
+Wave 1 — the harness shell: the single-window scribe grew into a
+workspace. Everything below is new since 1.0.0-rc1 (gate: 179 → 217
+checks, 0 failures).
+
+### Added
+
+- **A workspace, not a wizard.** A sidebar (Cases · Scribe · Knowledge ·
+  Help, ⌘1–⌘4) and a full menu suite: the entire app drives from the
+  menu bar and keyboard. File ▸ New Case… ⌘⇧N, Save Draft ⌘S, Load Demo,
+  Export ▸ (.txt / PDF ⌘E / patient sheet), Edit ▸ Copy Note ⌘⇧C, Note ▸
+  Continue ⌘⏎ / Back ⌘←, View ▸ Toggle Sidebar ⌘\, Help ▸ Keyboard
+  Shortcuts ⌘/ — a sheet generated from the same catalog the menus bind,
+  so it can never list a key that isn't wired.
+- **Cases, encrypted on this Mac.** Create → sign → archive, one way:
+  signing demands a note the deterministic core will actually build and
+  a named surgeon, then freezes the case behind a SHA-256 content hash.
+  Case content (title, dictation, approved codes, signed note) exists
+  only inside AES-GCM seals; the key lives in the macOS Keychain and is
+  never written to disk; filenames are opaque UUIDs. Search runs by
+  decrypting in memory — nothing indexable is ever written in the
+  clear. Three built-in templates (blank, structured skeleton, the
+  synthetic demo) plus your own, stored encrypted.
+- **Crash-safe drafts.** Every change the scribe shows is on disk before
+  the next one begins (no debounce): kill -9 mid-dictation, relaunch,
+  and the recovered draft is exactly what you last saw. A torn
+  half-write is dropped and reported — never half-read. The whole
+  timeline is versioned (autosave / manual / restore / sign, labeled),
+  previewable, and restorable — restoring appends, it never destroys.
+- **Undo everywhere it matters.** ⌘Z/⌘⇧Z now cover review edits, code
+  approvals, and version restores (text undo was always there) — one
+  timeline per window, standard macOS behavior.
+- **The whole UI speaks your language.** App ▸ Language switches
+  English/Español once and everything follows immediately — sidebar,
+  menus, scribe flow, cases, knowledge, help, settings, dialogs — and
+  the choice persists. (Engine refusal messages stay in the core's
+  pinned clinical English; chrome is bilingual, logic output is not.)
+
+### Changed
+
+- State restoration: the open section and sidebar survive relaunch
+  (atomic, schema-keyed; a state file it cannot prove is refused, not
+  guessed).
+- Accessibility hardened: every control self-describes to VoiceOver
+  (pinned by the gate), text scales with system Dynamic Type (semantic
+  fonts only, pinned), and dark mode uses only system-adaptive colors
+  (pinned).
+- Two shortcut collisions from the older shell were fixed (onboarding's
+  Next no longer fights ⌘→; ⌘K/⌘E/⌘⏎ each live in exactly one place).
+
 ## 1.0.0-rc1 — 2026-10-15
 
 First release candidate. Everything below is new since the 0.x line

@@ -1,7 +1,21 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, mission 1.4 — wave 1 complete) — **Chrome
+Last update: 2026-10-15 (night, WAVE 1 CLOSED) — **`1.0.0-rc2` stamped,
+committed, and tagged `v1.0.0-rc2` (local; no remote).** VERSION →
+`1.0.0-rc2`; dist re-packaged with make-app.sh under the operator
+ceiling and verified: `CFBundleShortVersionString` = `CFBundleVersion` =
+`1.0.0-rc2`, `lipo -info` = x86_64 + arm64, ad-hoc signed, INSTALL.txt
+regenerated. CHANGELOG.md carries the wave's user-visible outcomes
+(workspace/menus/shortcuts sheet; encrypted case lifecycle with G6
+crash recovery; kill -9-safe autosave + versioned history + undo/redo;
+full live EN/ES chrome with dynamic type, dark mode, and VoiceOver
+pins; 179 → 217 checks). Gate re-run on the stamped bundle: **217
+checks, 0 failures**. Wave 1 = missions 1.1–1.4 (commits `6320ab0`,
+`4c4319d`, `81db48a`, `46ebd80`) plus this stamp. Next per the plan:
+Wave 2 — Agent Core → `1.0.0-rc3`.
+
+Previous: 2026-10-15 (night, mission 1.4 — wave 1 complete) — **Chrome
 parity landed: dynamic type, dark mode, VoiceOver, full EN/ES chrome —
 killing the "language choice ignored" finding.** The entire UI now
 follows one live language choice: App menu ▸ Language (English/Español)
