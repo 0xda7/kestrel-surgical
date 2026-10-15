@@ -127,6 +127,23 @@ struct WorkspaceView: View {
         } message: {
             Text(chrome.s(.dialogDiscardBody))
         }
+        // Opening/creating/restoring a case over unsaved free-scribe
+        // dictation asks first — the same protection ⌘N has. Unbound
+        // scribe text was never persisted anywhere.
+        .confirmationDialog(
+            chrome.s(.dialogDiscardForCaseTitle),
+            isPresented: Binding(
+                get: { model.pendingOpen != nil },
+                set: { if !$0 { model.cancelPendingOpen() } }),
+            titleVisibility: .visible
+        ) {
+            Button(chrome.s(.dialogOpenCaseConfirm), role: .destructive) {
+                model.confirmPendingOpen()
+            }
+            Button(chrome.s(.cancel), role: .cancel) { model.cancelPendingOpen() }
+        } message: {
+            Text(chrome.s(.dialogDiscardBody))
+        }
         // A refused restore is told, not silently ignored — the workspace
         // still opens, from the deterministic initial state.
         .alert(

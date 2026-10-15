@@ -1,7 +1,44 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, WAVE 1 CLOSED) — **`1.0.0-rc2` stamped,
+Last update: 2026-10-15 (late, WAVE 1 REVIEW) — **all nine Wave-1 review
+defects fixed, gated, and drilled.** (1, HIGH) G6 recovery is wired: the
+cases controller runs the store's full `load()` on launch — the only
+path that rebuilds a damaged manifest, quarantines tampered files, heals
+statuses — and `search()` (the refresh path) now runs the SAME recovery
+pipeline, so one damaged case file can never blank or refuse the list.
+(2) Onboarding's language choice drives `ChromeLanguage` — the surgeon
+finishes first launch onto the UI they chose. (3) Opening, creating, or
+restoring a case over unsaved free-scribe dictation asks first
+(`requestOpen`, the ⌘N protection extended). (4) Autosave performance:
+the per-keystroke full-journal decrypt is gone — the journal tail is
+cached per case behind an O(1) file-size probe (any foreign or torn
+write changes the size and forces one full authenticated re-read), and
+the journal is bounded CONTINUOUSLY (compaction to a 375 floor whenever
+the 500 bound is crossed, amortized; not just on ⌘S) — a 1500-autosave
+perf check now pins throughput and boundedness. (5) The rc2 tag was
+renamed to `v1.0.0-rc2`, matching the rc1 convention STATUS documents.
+(6) The ⌘N ambiguity with SwiftUI's system New Window item (which owns
+⌘N in the .newItem placement) is resolved by REPLACING .newItem — New
+Note owns ⌘N deterministically; multi-window remains served by the
+knowledge/help/settings windows. (7) The case-row status tooltip and
+every recovery line now render through the EN/ES table — the banner
+composes localized structured facts. (8) Damaged journal entries are
+SURFACED (`damagedEntryOrdinals` → the recovery banner), pinned by a
+new store check. (9) A wrong-key session no longer reshapes the store:
+load()/search() refuse with `.wrongKey`, byte-identical, nothing moved
+— the old behavior moved every case file into quarantine with no path
+back. Two live-caught bugs during the fix: an operator-precedence error
+in manifest rebuild that quarantined the store's own furniture, and a
+stale cache-after-compaction that re-triggered compaction per append.
+Gate: **226 checks, 0 failures** (217 + 6 Wave1ReviewChecks + 3 store
+checks, one rewritten), run twice; drilled ×4 (G6 unwired → red;
+wrongKey removed → red; open guard removed → red; per-append full read
+→ red) — restored green each time. Smoke launch clean. Not run: the
+GUI ⌘N walk (System Events unauthorized in this environment — the
+structural replace is pinned by check instead).
+
+Previous: 2026-10-15 (night, WAVE 1 CLOSED) — **`1.0.0-rc2` stamped,
 committed, and tagged `v1.0.0-rc2` (local; no remote).** VERSION →
 `1.0.0-rc2`; dist re-packaged with make-app.sh under the operator
 ceiling and verified: `CFBundleShortVersionString` = `CFBundleVersion` =

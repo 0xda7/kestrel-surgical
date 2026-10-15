@@ -110,6 +110,9 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case actionHistory
     case recoveryHeading
     case recoveryDismiss
+    case recoveryReplayedNote
+    case recoveryTornNote
+    case recoveryDamagedNote
     case recoveryQuarantinedPrefix
     case storeUnavailableTitle
     case storeUnavailableBody
@@ -187,6 +190,8 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case settingsReachable
     case settingsUnreachableSuffix
     // Workspace dialogs
+    case dialogDiscardForCaseTitle
+    case dialogOpenCaseConfirm
     case dialogDiscardTitle
     case dialogCaseStoreRefused
     case dialogDiscardBody
@@ -310,6 +315,9 @@ public enum AppChrome {
             .actionHistory: "History…",
             .recoveryHeading: "Case store recovered",
             .recoveryDismiss: "Dismiss",
+            .recoveryReplayedNote: "Recovered {n} journal entries after the last crash.",
+            .recoveryTornNote: "One interrupted save was dropped mid-write (the crash window); everything before it was recovered.",
+            .recoveryDamagedNote: "{n} damaged journal entries were skipped — they remain on disk, untouched.",
             .recoveryQuarantinedPrefix: "Quarantined (kept, not deleted)",
             .storeUnavailableTitle: "The case store is unavailable",
             .storeUnavailableBody: "The case-store encryption key could not be read from this Mac's Keychain, so no case data can be protected. Nothing was written.\n\nQuit and relaunch, or contact your operator — the store will not run unprotected.",
@@ -382,6 +390,8 @@ public enum AppChrome {
             .settingsReachableModels: "Reachable — the server lists model(s) at",
             .settingsReachable: "Reachable at",
             .settingsUnreachableSuffix: "No OpenAI-compatible server answered. This is expected if no local engine is running; the product works fully without it.",
+            .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
+            .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
             .dialogDiscardBody: "The dictation, parse, and code approvals on screen exist only in this window — nothing has been saved. Clearing them cannot be undone.",
             .dialogDiscardConfirm: "Discard Note & Start New",
@@ -493,6 +503,9 @@ public enum AppChrome {
             .actionHistory: "Historial…",
             .recoveryHeading: "Almacén de casos recuperado",
             .recoveryDismiss: "Descartar",
+            .recoveryReplayedNote: "Se recuperaron {n} entradas del registro tras el último fallo.",
+            .recoveryTornNote: "Se descartó un guardado interrumpido a mitad de escritura (la ventana del fallo); todo lo anterior fue recuperado.",
+            .recoveryDamagedNote: "Se omitieron {n} entradas dañadas del registro — permanecen en disco, intactas.",
             .recoveryQuarantinedPrefix: "En cuarentena (conservado, no borrado)",
             .storeUnavailableTitle: "El almacén de casos no está disponible",
             .storeUnavailableBody: "La clave de cifrado del almacén no pudo leerse del Llavero de esta Mac, así que ningún dato de casos puede protegerse. No se escribió nada.\n\nSalga y vuelva a abrir, o contacte a su operador — el almacén no funciona sin protección.",
@@ -565,6 +578,8 @@ public enum AppChrome {
             .settingsReachableModels: "Disponible — el servidor lista modelo(s) en",
             .settingsReachable: "Disponible en",
             .settingsUnreachableSuffix: "Ningún servidor compatible con OpenAI respondió. Es lo esperado si no hay motor local en marcha; el producto funciona plenamente sin él.",
+            .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
+            .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",
             .dialogDiscardBody: "El dictado, la interpretación y las aprobaciones de códigos en pantalla existen solo en esta ventana — no se ha guardado nada. Borrarlos no puede deshacerse.",
             .dialogDiscardConfirm: "Descartar la nota y empezar otra",

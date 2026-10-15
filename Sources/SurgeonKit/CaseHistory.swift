@@ -116,8 +116,13 @@ public struct JournalReadReport: Sendable, Equatable {
 struct CaseVersionJournal {
     /// Record framing magic (version-tagged, like the case files).
     private static let magic = Data("KSHIST01".utf8)
-    /// The compaction bound applied on manual saves.
+    /// The hard bound the journal never exceeds (the public claim).
     static let capacity = 500
+    /// The floor compaction rewrites down to when the bound is hit.
+    /// Compacting to the floor (not to the bound) amortizes the rewrite:
+    /// one O(n) compaction per (capacity - floor) appends instead of
+    /// one per append once the file sits at the bound.
+    static let compactionFloor = 375
 
     private let fileURL: URL
     private let key: SymmetricKey
@@ -273,5 +278,19 @@ struct CaseVersionJournal {
     /// True when a journal file exists at all.
     var exists: Bool {
         FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
+    // MARK: - The O(1) tail probe (the per-keystroke path)
+
+    /// The journal's current byte size, nil when no file exists. The
+    /// store caches this after every write: any change to the file — a
+    /// foreign writer's append, a torn write from a crashed process —
+    /// changes the size, invalidating the cache and forcing one full
+    /// authenticated re-read. An unchanged size is proof enough that
+    /// the cached tail is still the tail; a full framing walk (let
+    /// alone a decrypt) never belongs on the per-keystroke path.
+    var byteSize: Int? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+        return (attributes?[.size] as? NSNumber)?.intValue
     }
 }

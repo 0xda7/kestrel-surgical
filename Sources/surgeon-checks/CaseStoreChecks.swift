@@ -320,39 +320,63 @@ extension SurgeonChecks {
         _ = next
     }
 
-    /// The wrong key refuses without touching anything on disk: bytes
-    /// unchanged, and the right key still opens the store afterwards.
-    func testCaseStoreRefusesWrongKeyWithoutDamagingData() throws {
+    /// A wrong-key session must not reshape the store: load() and
+    /// search() refuse with .wrongKey and touch NOTHING — no quarantine
+    /// moves, no manifest rewrite, byte-identical directory — and the
+    /// right key still reads everything normally afterwards. (The
+    /// wave-1 review found the old behavior moved every case file into
+    /// quarantine/ with no path back.)
+    func testCaseStoreRefusesWrongKeyWithoutReshapingTheStore() throws {
         let (store, directory, key) = freshCaseStore()
-        let created = try store.createCase(title: "Keeper", dictation: buildableDictation)
+        _ = try store.createCase(title: "Keeper", dictation: buildableDictation)
         let before = try directoryContents(directory)
 
         let stranger = CaseStore(directory: directory, key: CaseStore.generateKey())
-        let summaries = try stranger.load()
-        XCTAssertEqual(summaries.count, 0, "a wrong key proves no cases")
-        XCTAssertTrue(stranger.lastRecoveryReport?.quarantinedFiles.contains("\(created.id).case") ?? false,
-                      "the unreadable case was quarantined and reported")
+        XCTAssertThrowsError(try stranger.load()) { error in
+            guard case .wrongKey = error as? CaseStoreError else {
+                return XCTFail("expected .wrongKey from load(), got \(error)")
+            }
+        }
+        XCTAssertThrowsError(try stranger.search("")) { error in
+            guard case .wrongKey = error as? CaseStoreError else {
+                return XCTFail("expected .wrongKey from search(), got \(error)")
+            }
+        }
+        // Nothing moved, nothing rewritten — byte-identical store.
+        XCTAssertEqual(try directoryContents(directory), before,
+                       "a wrong-key session must leave every byte exactly as it was")
 
-        let after = try directoryContents(directory)
-        // The quarantine folder holds the moved (unmodified) bytes; the
-        // original case bytes must still exist somewhere under the tree.
-        let quarantinedBytes = try Data(contentsOf: directory
-            .appendingPathComponent("quarantine/\(created.id).case"))
-        let originalBytes = try XCTUnwrap(before["\(created.id).case"])
-        XCTAssertEqual(quarantinedBytes, originalBytes,
-                       "quarantine is a move of the exact bytes — never a rewrite")
+        // The right key reads everything normally afterwards.
+        XCTAssertEqual(try store.load().map(\.title), ["Keeper"])
+        XCTAssertEqual(try store.search("keeper").count, 1)
+        _ = key
+    }
 
-        // The right key still reads them: restore the file from
-        // quarantine (the move preserved the exact bytes), drop the
-        // manifest the wrong-key session rewrote, and prove the original
-        // key rebuilds the index from the untouched bytes.
-        let reopened = CaseStore(directory: directory, key: key)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try quarantinedBytes.write(to: directory.appendingPathComponent("\(created.id).case"))
-        try FileManager.default.removeItem(at: directory.appendingPathComponent("manifest.json"))
-        let restored = try reopened.load()
-        XCTAssertEqual(restored.count, 1, "the original key still opens the untouched bytes")
-        XCTAssertEqual(restored.first?.title, "Keeper")
+    /// One damaged case file must not blank or refuse the list: search()
+    /// (the app's refresh path) runs the same recovery as load() — the
+    /// victim is quarantined and reported, the survivors list, and the
+    /// store stays writable. (Wave-1 review: this was the shipped app's
+    /// failure mode — search() used to throw on the first bad record.)
+    func testOneDamagedCaseDoesNotRefuseTheSearchList() throws {
+        let (store, directory, key) = freshCaseStore()
+        let keeper = try store.createCase(title: "Keeper", dictation: buildableDictation)
+        let victim = try store.createCase(title: "Victim", dictation: buildableDictation)
+
+        let victimURL = directory.appendingPathComponent("\(victim.id).case")
+        var bytes = try Data(contentsOf: victimURL)
+        bytes[bytes.count - 3] ^= 0xFF
+        try bytes.write(to: victimURL)
+
+        // search() recovers instead of refusing.
+        let hits = try store.search("")
+        XCTAssertEqual(hits.map(\.id), [keeper.id],
+                       "the damaged case is out of the list; the survivor lists")
+        XCTAssertTrue(store.lastRecoveryReport?.quarantinedFiles.contains("\(victim.id).case") ?? false,
+                      "the damage is quarantined and reported — never hidden")
+
+        // The store stays usable, and the session binding survives.
+        try store.setCurrentCase(keeper.id)
+        XCTAssertEqual(try CaseStore(directory: directory, key: key).currentCaseID(), keeper.id)
     }
 
     // MARK: - Search
@@ -481,7 +505,8 @@ extension SurgeonChecks {
             .init(name: "testCaseStoreKeysAndFilenamesCarryNoPHI") { try $0.testCaseStoreKeysAndFilenamesCarryNoPHI() },
             .init(name: "testCaseStoreRecoversFromCrashMidWrite") { try $0.testCaseStoreRecoversFromCrashMidWrite() },
             .init(name: "testCaseStoreTamperDetectionAndQuarantine") { try $0.testCaseStoreTamperDetectionAndQuarantine() },
-            .init(name: "testCaseStoreRefusesWrongKeyWithoutDamagingData") { try $0.testCaseStoreRefusesWrongKeyWithoutDamagingData() },
+            .init(name: "testCaseStoreRefusesWrongKeyWithoutReshapingTheStore") { try $0.testCaseStoreRefusesWrongKeyWithoutReshapingTheStore() },
+            .init(name: "testOneDamagedCaseDoesNotRefuseTheSearchList") { try $0.testOneDamagedCaseDoesNotRefuseTheSearchList() },
             .init(name: "testCaseSearchFindsTermsWithoutWritingAnIndex") { try $0.testCaseSearchFindsTermsWithoutWritingAnIndex() },
             .init(name: "testCaseTemplatesShipDefaultsAndSupportCustomCRUD") { try $0.testCaseTemplatesShipDefaultsAndSupportCustomCRUD() },
             .init(name: "testCaseSessionPersistsCurrentCaseAcrossInstances") { try $0.testCaseSessionPersistsCurrentCaseAcrossInstances() },

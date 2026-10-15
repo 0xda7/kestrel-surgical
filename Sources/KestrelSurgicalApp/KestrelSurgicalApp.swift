@@ -37,10 +37,12 @@ struct KestrelSurgicalApp: App {
         } catch {
             store = nil
         }
+        let chrome = ChromeLanguage()
         _model = StateObject(wrappedValue: model)
         _workspace = StateObject(wrappedValue: WorkspaceController())
         _exporter = StateObject(wrappedValue: NoteExporter())
-        _cases = StateObject(wrappedValue: CasesController(model: model, store: store))
+        _cases = StateObject(wrappedValue: CasesController(model: model, store: store, chrome: chrome))
+        _chromeLanguage = StateObject(wrappedValue: chrome)
     }
 
     var body: some Scene {
@@ -97,8 +99,13 @@ private struct WorkspaceCommands: Commands {
     }
 
     var body: some Commands {
-        // File — the note's life cycle.
-        CommandGroup(after: .newItem) {
+        // File — the note's life cycle. REPLACING .newItem, not
+        // appending: SwiftUI's system "New Window" item owns ⌘N in this
+        // placement, and a second ⌘N in the same group is an ambiguous
+        // key (wave-1 review finding). New Note takes the slot
+        // deterministically; multi-window stays served by the knowledge
+        // (⌘K), help (⌘?), and settings (⌘,) windows.
+        CommandGroup(replacing: .newItem) {
             Button(chrome.s(.menuNewNote)) { model.requestNewNote() }
                 .keyboardShortcut("n", modifiers: .command)
                 .help(chrome.s(.menuNewNote))

@@ -164,10 +164,17 @@ struct OnboardingView: View {
         .frame(maxWidth: 480, alignment: .leading)
     }
 
+    @EnvironmentObject var chrome: ChromeLanguage
+
     private func languageOption(_ language: CommsLanguage, label: String) -> some View {
         let selected = controller.language == language
         return Button {
             controller.choose(language)
+            // The first-launch choice drives the LIVE language too — the
+            // surgeon finishes onboarding onto the UI they just chose,
+            // not after a relaunch (the "language choice ignored"
+            // finding, killed on its last surviving path).
+            chrome.choose(language)
         } label: {
             HStack {
                 Text(label)

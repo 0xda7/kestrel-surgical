@@ -294,6 +294,11 @@ public enum CaseStoreError: Error, Equatable, CustomStringConvertible {
     /// The manifest decodes but claims a schema this build does not
     /// know. Recovery is explicit, never a silent migration.
     case unsupportedSchema(found: Int)
+    /// Every record failed authentication — the signature of the wrong
+    /// (or lost) encryption key. The store REFUSES whole and touches
+    /// nothing: no quarantine moves, no manifest rewrite. A wrong-key
+    /// session must never reshape the store it cannot read.
+    case wrongKey
     /// Built-in templates are the product's, not the practice's to
     /// delete or overwrite.
     case refusesBuiltInTemplateMutation(id: String)
@@ -321,6 +326,8 @@ public enum CaseStoreError: Error, Equatable, CustomStringConvertible {
             return "Case \(id) is \(from.rawValue); the lifecycle runs one way (draft → signed → archived) and '\(to.rawValue)' is not its next step."
         case .unsupportedSchema(let found):
             return "The case store was written by a different version (schema \(found), expected \(CaseManifest.schemaVersion)). Recovery must be explicit."
+        case .wrongKey:
+            return "The case store cannot decrypt its own records — the encryption key does not match this store. Nothing was moved, quarantined, or rewritten; the store refuses rather than reshape what it cannot read."
         case .refusesBuiltInTemplateMutation(let id):
             return "Template \(id) ships with the product; built-ins cannot be deleted or overwritten."
         case .lockUnavailable(let why):
@@ -354,6 +361,16 @@ public final class CaseStore {
 
     /// The most recent load's recovery findings (nil until load runs).
     public private(set) var lastRecoveryReport: CaseRecoveryReport?
+
+    /// Per-case journal tail (last sequence, authenticated entry count,
+    /// and the journal's byte size), cached per store instance so an
+    /// autosave neither re-decrypts nor even re-reads the timeline. The
+    /// size is the proof: any foreign append or torn write changes it,
+    /// invalidating the cache and forcing one full authenticated
+    /// re-read — correctness first, then speed. Not Sendable state: the
+    /// app drives the store from the main actor, and every mutation
+    /// runs under the store lock.
+    private var journalTailCache: [String: (lastSequence: Int, entryCount: Int, fileSize: Int)] = [:]
 
     public init(directory: URL, key: SymmetricKey) {
         self.directory = directory
@@ -461,6 +478,7 @@ public final class CaseStore {
     }
 
     private func loadUnlocked() throws -> [CaseSummary] {
+        journalTailCache.removeAll()  // the disk truth just changed under us
         let files = FileManager.default
         var notes: [String] = []
         var quarantined: [String] = []
@@ -525,31 +543,43 @@ public final class CaseStore {
         }
 
         // Decrypt everything once so a load reports the whole truth.
-        var summaries: [CaseSummary] = []
+        // Two-phase on purpose: if EVERY record fails authentication,
+        // this is a wrong-key session — refuse whole (nothing moved,
+        // nothing rewritten) before any quarantine reshapes the store.
+        // Partial failure is tamper/damage: quarantine the failures and
+        // carry the survivors (check-pinned).
+        var records: [CaseRecord] = []
+        var unauthentic: [String] = []
+        var corrupt: [String] = []
         for entry in manifest.entries {
             do {
-                let record = try readRecord(id: entry.id)
-                // The manifest's status is a cache; the record is the
-                // truth. Disagreement (a torn manifest rewrite) heals to
-                // the record and is reported.
-                if record.status != entry.status {
-                    notes.append("Case \(entry.id) healed: manifest said \(entry.status.rawValue), the record says \(record.status.rawValue).")
-                    if let index = manifest.entries.firstIndex(where: { $0.id == entry.id }) {
-                        manifest.entries[index] = .init(id: record.id, status: record.status, updatedAt: record.updatedAt)
-                    }
-                }
-                summaries.append(record.summary)
+                records.append(try readRecord(id: entry.id))
             } catch CaseStoreError.recordUnauthentic {
-                try quarantine(name: "\(entry.id).\(Self.fileExtension)")
-                quarantined.append("\(entry.id).\(Self.fileExtension)")
-                notes.append("Case \(entry.id) failed authentication — moved to quarantine, untouched. Every other case is unaffected.")
-                manifest.entries.removeAll { $0.id == entry.id }
+                unauthentic.append(entry.id)
             } catch CaseStoreError.recordCorrupt {
-                try quarantine(name: "\(entry.id).\(Self.fileExtension)")
-                quarantined.append("\(entry.id).\(Self.fileExtension)")
-                notes.append("Case \(entry.id) is damaged — moved to quarantine, untouched.")
-                manifest.entries.removeAll { $0.id == entry.id }
+                corrupt.append(entry.id)
             }
+        }
+        if !manifest.entries.isEmpty && unauthentic.count == manifest.entries.count {
+            throw CaseStoreError.wrongKey
+        }
+        var summaries: [CaseSummary] = []
+        for record in records {
+            summaries.append(record.summary)
+            // The manifest's status is a cache; the record is the
+            // truth. Disagreement (a torn manifest rewrite) heals to
+            // the record and is reported.
+            if let index = manifest.entries.firstIndex(where: { $0.id == record.id }),
+               manifest.entries[index].status != record.status {
+                notes.append("Case \(record.id) healed: manifest said \(manifest.entries[index].status.rawValue), the record says \(record.status.rawValue).")
+                manifest.entries[index] = .init(id: record.id, status: record.status, updatedAt: record.updatedAt)
+            }
+        }
+        for id in unauthentic + corrupt {
+            try quarantine(name: "\(id).\(Self.fileExtension)")
+            quarantined.append("\(id).\(Self.fileExtension)")
+            notes.append("Case \(id) failed authentication — moved to quarantine, untouched. Every other case is unaffected.")
+            manifest.entries.removeAll { $0.id == id }
         }
 
         lastRecoveryReport = CaseRecoveryReport(
@@ -567,22 +597,37 @@ public final class CaseStore {
 
     /// Rebuild the manifest from the encrypted case files on disk. Each
     /// decryptable file self-describes (id, status, updatedAt); files
-    /// that fail to decrypt or decode are quarantined and reported.
+    /// that fail to decrypt or decode are quarantined and reported. If
+    /// EVERY case file fails, this is a wrong-key session — refuse whole
+    /// (nothing moved) rather than reshape an unreadable store.
     private func rebuildManifest(quarantiningInto quarantined: inout [String],
                                  notes: inout [String]) throws -> CaseManifest {
         let files = FileManager.default
         var manifest = CaseManifest()
-        let names = (try? files.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names.sorted() where name.hasSuffix(".\(Self.fileExtension)") {
+        // Parenthesized on purpose: `??` binds tighter than the method
+        // chain, and an unparenthesized filter would apply only to the
+        // fallback — reading every file (journals, the lock, the
+        // manifest itself) as a case and quarantining the store's own
+        // furniture (caught live by the crash-recovery check).
+        let names = ((try? files.contentsOfDirectory(atPath: directory.path)) ?? [])
+            .filter { $0.hasSuffix(".\(Self.fileExtension)") }
+        var failures: [String] = []
+        for name in names.sorted() {
             let id = String(name.dropLast(Self.fileExtension.count + 1))
             do {
                 let record = try readRecord(id: id)
                 manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
             } catch {
-                try quarantine(name: name)
-                quarantined.append(name)
-                notes.append("Case file '\(name)' could not be read (\(error)) — moved to quarantine, untouched.")
+                failures.append(name)
             }
+        }
+        if !names.isEmpty && failures.count == names.count {
+            throw CaseStoreError.wrongKey
+        }
+        for name in failures {
+            try quarantine(name: name)
+            quarantined.append(name)
+            notes.append("Case file '\(name)' could not be read — moved to quarantine, untouched.")
         }
         manifest.entries.sort { $0.id < $1.id }
         return manifest
@@ -680,14 +725,20 @@ public final class CaseStore {
     }
 
     /// The one draft-mutation path: freeze check, journal append, record
-    /// rewrite, manifest touch. Autosaves skip the no-op; manual saves
-    /// compact the journal. Ordering is the crash contract: the journal
-    /// entry lands BEFORE the record points at it — a crash between the
-    /// two leaves the journal ahead, which recovery resolves by the
-    /// sequence rule (never ambiguity).
+    /// rewrite, manifest touch. Ordering is the crash contract: the
+    /// journal entry lands BEFORE the record points at it — a crash
+    /// between the two leaves the journal ahead, which recovery resolves
+    /// by the sequence rule (never ambiguity).
+    ///
+    /// Cost contract (wave-1 review): the per-change path runs a
+    /// framing-only scan (no decryption), appends, rewrites the record,
+    /// and bounds the journal by compacting when it exceeds capacity —
+    /// autosaves included, not just manual saves. A full authenticated
+    /// journal read happens once per case per store instance, and again
+    /// only when the scan betrays a torn tail or a foreign writer.
     private func mutateDraft(id: String, title: String?, dictation: String,
                              approvedCodeRenderings: [String], why: CaseVersionWhy,
-                             now: Date = Date(), compact: Bool) throws -> CaseRecord {
+                             now: Date = Date()) throws -> CaseRecord {
         var record = try readRecord(id: id)
         guard record.status == .draft else {
             throw CaseStoreError.refusesEditOfFrozenCase(id: id, status: record.status)
@@ -703,15 +754,23 @@ public final class CaseStore {
             return record
         }
         let journal = journal(for: id)
-        let report = try journal.read()
-        // A torn trailing frame (a kill -9-mid-append leftover) is
-        // discarded BEFORE the next append — otherwise every future
-        // entry lands behind the junk and becomes unreadable.
-        if report.tornTail {
-            try journal.discardTornTail(from: report)
+        let size = journal.byteSize ?? -1
+        if journalTailCache[id]?.fileSize != size {
+            // First touch this instance, a torn tail (a kill -9-mid-append
+            // leftover, discarded below so future entries do not land
+            // behind junk), or a foreign writer's append: one full
+            // authenticated read re-proves the tail, then the O(1) size
+            // check holds it until the file changes again.
+            let report = try journal.read()
+            if report.tornTail {
+                try journal.discardTornTail(from: report)
+            }
+            journalTailCache[id] = (report.entries.last?.sequence ?? 0,
+                                    report.entries.count,
+                                    journal.byteSize ?? 0)
         }
-        let lastSequence = report.entries.last?.sequence ?? 0
-        let sequence = max(record.appliedSequence, lastSequence) + 1
+        let tail = journalTailCache[id]!
+        let sequence = max(record.appliedSequence, tail.lastSequence) + 1
         try journal.append(CaseVersion(
             sequence: sequence, savedAt: now, why: why,
             dictation: dictation, approvedCodeRenderings: approvedCodeRenderings))
@@ -721,9 +780,17 @@ public final class CaseStore {
         record.updatedAt = now
         record.appliedSequence = sequence
         try writeRecord(record)
-        if compact {
-            try journal.compact(keeping: CaseVersionJournal.capacity)
+        // Bounded continuously, amortized: when the journal passes the
+        // hard bound, compact down to the FLOOR — the next compaction
+        // is then (capacity - floor) appends away, so the steady-state
+        // per-keystroke cost stays O(1) with an occasional bounded
+        // rewrite, and an autosave-heavy session never grows unbounded.
+        var entryCount = tail.entryCount + 1
+        if entryCount > CaseVersionJournal.capacity {
+            try journal.compact(keeping: CaseVersionJournal.compactionFloor)
+            entryCount = CaseVersionJournal.compactionFloor
         }
+        journalTailCache[id] = (sequence, entryCount, journal.byteSize ?? 0)
         var manifest = try readManifestForMutation()
         manifest.entries.removeAll { $0.id == id }
         manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
@@ -733,13 +800,12 @@ public final class CaseStore {
 
     /// Save a draft's content (⌘S — the surgeon asked). Refuses for
     /// signed or archived cases — the surgeon's signature froze them.
-    /// Manual saves also compact the journal to its bounded newest tail.
     public func saveDraft(id: String, title: String? = nil, dictation: String,
                           approvedCodeRenderings: [String] = []) throws {
         try withStoreLock {
             _ = try mutateDraft(id: id, title: title, dictation: dictation,
                                 approvedCodeRenderings: approvedCodeRenderings,
-                                why: .manual, compact: true)
+                                why: .manual)
         }
     }
 
@@ -754,7 +820,7 @@ public final class CaseStore {
         try withStoreLock {
             try mutateDraft(id: id, title: nil, dictation: dictation,
                             approvedCodeRenderings: approvedCodeRenderings,
-                            why: .autosave, compact: false)
+                            why: .autosave)
         }
     }
 
@@ -873,6 +939,7 @@ public final class CaseStore {
         try withStoreLock {
             var record = try readRecord(id: id)
             let journal = journal(for: id)
+            journalTailCache[id] = nil  // recovery re-proves this tail
             let report = try journal.read()
             // The crash window's fragment goes first — the recovered
             // stream must continue cleanly for the next writer.
@@ -937,7 +1004,7 @@ public final class CaseStore {
             return try mutateDraft(id: id, title: nil,
                                    dictation: version.dictation,
                                    approvedCodeRenderings: version.approvedCodeRenderings,
-                                   why: .restore, now: now, compact: false)
+                                   why: .restore, now: now)
         }
     }
 
@@ -974,20 +1041,25 @@ public final class CaseStore {
     // MARK: Search
 
     /// Search titles, dictations, and signed notes by decrypting in
-    /// memory. Nothing is written — there is no plaintext index, ever
-    /// (the gate byte-compares the directory to prove it). Empty query
-    /// lists everything.
+    /// memory. Nothing plaintext is written — there is no index file,
+    /// ever (the gate byte-compares the directory to prove it). Empty
+    /// query lists everything. Search runs through the SAME recovery
+    /// pipeline as load() (manifest rebuild, quarantine, healing,
+    /// reporting), so one damaged case file can never blank or refuse
+    /// the list — the damage is quarantined and reported, the survivors
+    /// list.
     public func search(_ query: String) throws -> [CaseSummary] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return try withStoreLock {
-            let manifest = try readManifestForMutation()
+            let summaries = try loadUnlocked()
+            guard !needle.isEmpty else { return summaries }
             var hits: [CaseSummary] = []
-            for entry in manifest.entries {
-                let record = try readRecord(id: entry.id)
+            for summary in summaries {
+                let record = try readRecord(id: summary.id)
                 let haystack = [record.title, record.dictation, record.signedNote ?? ""]
                     .joined(separator: "\n").lowercased()
-                if needle.isEmpty || haystack.contains(needle) {
-                    hits.append(record.summary)
+                if haystack.contains(needle) {
+                    hits.append(summary)
                 }
             }
             return hits.sorted { $0.updatedAt > $1.updatedAt }

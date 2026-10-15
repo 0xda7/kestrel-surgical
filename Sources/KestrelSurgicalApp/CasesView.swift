@@ -21,7 +21,7 @@ struct CasesView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if !cases.recoveryNotes.isEmpty { recoveryBanner }
+            if cases.recoveryFindings { recoveryBanner }
             Divider()
             caseList
         }
@@ -96,7 +96,7 @@ struct CasesView: View {
                 Button(chrome.s(.recoveryDismiss)) { cases.clearRecoveryNotes() }
                     .font(.caption)
             }
-            ForEach(cases.recoveryNotes, id: \.self) { note in
+            ForEach(cases.recoveryLines, id: \.self) { note in
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
             if !cases.recoveryQuarantined.isEmpty {
@@ -173,7 +173,7 @@ private struct CaseRow: View {
         HStack(spacing: 10) {
             Image(systemName: statusIcon)
                 .foregroundStyle(statusColor)
-                .help(summary.status.rawValue.capitalized)
+                .help(statusTitle(summary.status))
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.title)
                     .font(.body.weight(isCurrent ? .semibold : .regular))
@@ -211,6 +211,14 @@ private struct CaseRow: View {
     private func showDetail(_ summary: CaseSummary) {
         // Decrypt through the controller so refusals surface.
         cases.openDetail(summary)
+    }
+
+    private func statusTitle(_ status: CaseStatus) -> String {
+        switch status {
+        case .draft: return chrome.s(.statusDraft)
+        case .signed: return chrome.s(.statusSigned)
+        case .archived: return chrome.s(.statusArchived)
+        }
     }
 
     private var statusIcon: String {

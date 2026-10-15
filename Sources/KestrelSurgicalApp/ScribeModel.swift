@@ -251,6 +251,41 @@ final class ScribeModel: ObservableObject {
         history.reset()
     }
 
+    /// A pending open that is waiting on the unsaved-work confirmation —
+    /// the deferred transition, run only if the surgeon discards.
+    struct PendingScribeOpen {
+        let run: () -> Void
+    }
+
+    /// Presented when opening/creating/restoring a case would destroy
+    /// unsaved scribe work — the same protection ⌘N has. Unbound scribe
+    /// text was never persisted anywhere; it does not vanish silently.
+    @Published private(set) var pendingOpen: PendingScribeOpen?
+
+    /// The guarded entry point every case-opening path routes through.
+    /// If the scribe holds unsaved work that is not already durable in
+    /// the target case (a bound case autosaves per change, so rebinding
+    /// to the SAME case loses nothing), the confirmation dialog rises;
+    /// otherwise the open runs now.
+    func requestOpen(_ open: @escaping () -> Void, targetCaseID: String?) {
+        if hasUnsavedWork && boundCaseID != targetCaseID {
+            pendingOpen = PendingScribeOpen(run: open)
+        } else {
+            open()
+        }
+    }
+
+    /// The dialog's destructive branch.
+    func confirmPendingOpen() {
+        let open = pendingOpen
+        pendingOpen = nil
+        open?.run()
+    }
+
+    func cancelPendingOpen() {
+        pendingOpen = nil
+    }
+
     /// Drop the case binding without touching the case's stored content.
     func unbindCase() {
         boundCaseID = nil

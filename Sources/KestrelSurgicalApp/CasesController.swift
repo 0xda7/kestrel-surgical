@@ -22,10 +22,15 @@ final class CasesController: ObservableObject {
     }
     /// A store refusal, verbatim — shown until dismissed.
     @Published private(set) var storeNotice: String?
-    /// The latest load's recovery findings, shown in the cases surface
-    /// until cleared (crash recovery is reported, never hidden).
-    @Published private(set) var recoveryNotes: [String] = []
+    /// The latest recovery findings as structured facts, rendered in the
+    /// app's live language (the banner composes localized lines from
+    /// these — never raw English store strings).
+    @Published private(set) var recoveryReplayed = 0
+    @Published private(set) var recoveryTornDropped = false
+    @Published private(set) var recoveryDamagedCount = 0
     @Published private(set) var recoveryQuarantined: [String] = []
+    /// True when any recovery finding exists (drives the banner).
+    @Published private(set) var recoveryFindings = false
 
     @Published var showNewCaseSheet = false
     /// The case waiting on the sign sheet.
@@ -43,14 +48,17 @@ final class CasesController: ObservableObject {
     /// The session's case binding, restored on launch.
     private let model: ScribeModel
     private let store: CaseStore?
+    /// The live language — recovery lines compose through it.
+    private let chrome: ChromeLanguage
     private var cancellables: Set<AnyCancellable> = []
 
     /// Designated entry: give it a store built on the Keychain key. If
     /// the key cannot be had, pass nil — the cases surface then shows
     /// the honest refusal instead of a store that cannot protect PHI.
-    init(model: ScribeModel, store: CaseStore?) {
+    init(model: ScribeModel, store: CaseStore?, chrome: ChromeLanguage) {
         self.model = model
         self.store = store
+        self.chrome = chrome
         // Draft safety: every change the scribe shows is durable before
         // the next one begins — NO debounce, because the exit demo is
         // kill -9 mid-dictation loses nothing. The store's unchanged
@@ -72,8 +80,9 @@ final class CasesController: ObservableObject {
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
             .sink { [weak self] _ in self?.autosaveNow() }
             .store(in: &cancellables)
-        refresh()
+        reloadStore()  // G6 on launch: manifest rebuild, quarantine, healing — reported below
         restoreSession()
+        refresh()
     }
 
     /// True when the case store could not be opened (key unavailable).
@@ -84,28 +93,53 @@ final class CasesController: ObservableObject {
     func refresh() {
         guard let store else { return }
         do {
+            // search() runs the same recovery pipeline as load(): damage
+            // found mid-session is quarantined and reported here too.
             summaries = try store.search(searchQuery)
-            recoveryNotes = store.lastRecoveryReport?.notes ?? []
-            recoveryQuarantined = store.lastRecoveryReport?.quarantinedFiles ?? []
+            surfaceRecovery(quarantined: store.lastRecoveryReport?.quarantinedFiles ?? [])
             currentCaseID = try store.currentCaseID()
             templates = try store.listTemplates()
+            refreshBoundCaseStatus()
         } catch {
             summaries = []
             report(error)
         }
     }
 
-    /// Re-run the store's load (and its recovery) on demand.
+    /// The store's full load — the G6 recovery path (manifest rebuild,
+    /// quarantine, healing). Runs on launch and whenever the surface
+    /// needs the ground truth.
     func reloadStore() {
         guard let store else { return }
         do {
             summaries = try store.load()
-            recoveryNotes = store.lastRecoveryReport?.notes ?? []
-            recoveryQuarantined = store.lastRecoveryReport?.quarantinedFiles ?? []
+            surfaceRecovery(quarantined: store.lastRecoveryReport?.quarantinedFiles ?? [])
+            refreshBoundCaseStatus()
         } catch {
             report(error)
         }
     }
+
+    private func surfaceRecovery(quarantined: [String]) {
+        recoveryQuarantined = quarantined
+        recoveryFindings = recoveryReplayed > 0 || recoveryTornDropped
+            || recoveryDamagedCount > 0 || !quarantined.isEmpty
+    }
+
+    /// ⌘S's enable state comes from the STORE, never from the filtered
+    /// list — a search that hides the bound case must not silently
+    /// disable Save Draft.
+    private func refreshBoundCaseStatus() {
+        guard let store, let id = model.boundCaseID else {
+            boundCaseStatus = nil
+            return
+        }
+        boundCaseStatus = (try? store.view(id: id))?.status
+    }
+
+    @Published private(set) var boundCaseStatus: CaseStatus?
+
+    var boundCaseIsDraft: Bool { boundCaseStatus == .draft }
 
     // MARK: - Lifecycle
 
@@ -118,7 +152,9 @@ final class CasesController: ObservableObject {
                 title: title,
                 dictation: template?.skeleton ?? "")
             try store.setCurrentCase(record.id)
-            bindScribe(to: record)
+            let target = record
+            model.requestOpen({ [weak self] in self?.bindScribe(to: target) },
+                              targetCaseID: record.id)
             refresh()
         } catch {
             report(error)
@@ -147,7 +183,9 @@ final class CasesController: ObservableObject {
                 return
             }
             try store.setCurrentCase(record.id)
-            bindScribe(to: record)
+            let target = record
+            model.requestOpen({ [weak self] in self?.bindScribe(to: target) },
+                              targetCaseID: record.id)
             refresh()
         } catch {
             report(error)
@@ -219,10 +257,12 @@ final class CasesController: ObservableObject {
             let record = try store.restoreVersion(id: summary.id, sequence: sequence)
             if record.status == .draft {
                 try store.setCurrentCase(record.id)
-                model.applyRestoredCase(
-                    id: record.id,
-                    dictation: record.dictation,
-                    previous: previous)
+                model.requestOpen({ [model] in
+                    model.applyRestoredCase(
+                        id: record.id,
+                        dictation: record.dictation,
+                        previous: previous)
+                }, targetCaseID: record.id)
             }
             refresh()
         } catch {
@@ -267,10 +307,7 @@ final class CasesController: ObservableObject {
         refresh()
     }
 
-    var boundCaseIsDraft: Bool {
-        guard let id = model.boundCaseID else { return false }
-        return summaries.contains { $0.id == id && $0.status == .draft }
-    }
+
 
     // MARK: - Session restore
 
@@ -285,14 +322,9 @@ final class CasesController: ObservableObject {
         do {
             guard let id = try store.currentCaseID() else { return }
             let recovery = try store.recoverDraft(id: id)
-            if recovery.replayedEntries > 0 || recovery.tornTailDropped {
-                recoveryNotes = [
-                    "Case \(id.prefix(8))… recovered \(recovery.replayedEntries) journal entr\(recovery.replayedEntries == 1 ? "y" : "ies") after the last crash."
-                ]
-                if recovery.tornTailDropped {
-                    recoveryNotes.append("One interrupted save was dropped mid-write (the crash window); everything before it was recovered.")
-                }
-            }
+            recoveryReplayed = recovery.replayedEntries
+            recoveryTornDropped = recovery.tornTailDropped
+            recoveryDamagedCount = recovery.damagedEntryOrdinals.count
             guard recovery.record.status == .draft else {
                 try store.setCurrentCase(nil)
                 return
@@ -316,7 +348,30 @@ final class CasesController: ObservableObject {
     }
 
     func clearRecoveryNotes() {
-        recoveryNotes = []
+        recoveryReplayed = 0
+        recoveryTornDropped = false
+        recoveryDamagedCount = 0
         recoveryQuarantined = []
+        recoveryFindings = false
+    }
+
+    /// The banner's localized lines, composed from the structured facts.
+    var recoveryLines: [String] {
+        var lines: [String] = []
+        if recoveryReplayed > 0 {
+            lines.append(chrome.s(.recoveryReplayedNote)
+                .replacingOccurrences(of: "{n}", with: "\(recoveryReplayed)"))
+        }
+        if recoveryTornDropped {
+            lines.append(chrome.s(.recoveryTornNote))
+        }
+        if recoveryDamagedCount > 0 {
+            lines.append(chrome.s(.recoveryDamagedNote)
+                .replacingOccurrences(of: "{n}", with: "\(recoveryDamagedCount)"))
+        }
+        if !recoveryQuarantined.isEmpty {
+            lines.append("\(chrome.s(.recoveryQuarantinedPrefix)): \(recoveryQuarantined.joined(separator: ", "))")
+        }
+        return lines
     }
 }

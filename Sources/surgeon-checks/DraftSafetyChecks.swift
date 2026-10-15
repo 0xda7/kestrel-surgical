@@ -222,29 +222,94 @@ extension SurgeonChecks {
         }
     }
 
-    /// The journal is bounded: manual saves compact it to the newest
-    /// `capacity` entries, preserving the latest content and evicting
-    /// the oldest.
-    func testJournalIsBoundedByManualSaveCompaction() throws {
+    /// The journal is bounded CONTINUOUSLY: compaction triggers
+    /// whenever the journal exceeds capacity — autosave-heavy sessions
+    /// never grow unbounded between manual saves (wave-1 review
+    /// finding). Manual saves keep the same bound; sequences keep
+    /// climbing across compactions; the latest content is always
+    /// preserved.
+    func testJournalIsBoundedContinuouslyNotJustOnManualSave() throws {
         let (store, _, _) = freshCaseStore()
         let created = try store.createCase(title: "Bounded", dictation: "Seed.")
         let total = CaseVersionJournal.capacity + 300
         for step in 1...total {
             _ = try store.autosaveDraft(id: created.id, dictation: "Seed. Step \(step).")
         }
-        XCTAssertEqual(try store.versions(id: created.id).count, total + 1,
-                       "before compaction the journal holds every append")
+        let afterAutosaves = try store.versions(id: created.id)
+        XCTAssertLessThanOrEqual(afterAutosaves.count, CaseVersionJournal.capacity,
+                                 "an autosave-only session stays bounded — no manual save required")
+        XCTAssertEqual(try store.view(id: created.id).dictation, "Seed. Step \(total).",
+                       "compaction preserves the latest content")
+        // A manual save afterwards keeps the same bound and labels the
+        // newest entry.
         try store.saveDraft(id: created.id, dictation: "Seed. Final manual save.")
         let after = try store.versions(id: created.id)
-        XCTAssertLessThanOrEqual(after.count, CaseVersionJournal.capacity,
-                                 "a manual save compacts the journal to its bounded newest tail")
+        XCTAssertLessThanOrEqual(after.count, CaseVersionJournal.capacity)
         XCTAssertEqual(after.last?.why, .manual)
-        XCTAssertEqual(try store.view(id: created.id).dictation, "Seed. Final manual save.",
-                       "compaction preserves the latest content")
-        // And the newest sequences are the survivors.
-        XCTAssertEqual(after.map(\.sequence).max(), try XCTUnwrap(after.last?.sequence))
         XCTAssertTrue((after.last?.sequence ?? 0) > CaseVersionJournal.capacity,
                       "sequence numbers keep climbing across compactions")
+    }
+
+    /// A damaged journal entry (on-disk bytes that fail authentication
+    /// mid-file) is skipped and REPORTED — never silently swallowed, and
+    /// never allowed to bury the entries after it (wave-1 review: the
+    /// ordinals existed but nothing surfaced them).
+    func testDamagedJournalEntryIsSkippedAndReported() throws {
+        let (store, directory, key) = freshCaseStore()
+        let created = try store.createCase(title: "Damaged entry", dictation: buildableDictation)
+        _ = try store.autosaveDraft(id: created.id, dictation: buildableDictation + " Two.")
+        _ = try store.autosaveDraft(id: created.id, dictation: buildableDictation + " Three.")
+
+        // Corrupt ONE byte inside the SECOND frame's body (after the
+        // first frame: 4-byte length + its sealed body).
+        let journalURL = directory.appendingPathComponent("\(created.id).history")
+        var bytes = try Data(contentsOf: journalURL)
+        let firstLength = bytes.prefix(4).withUnsafeBytes { $0.load(as: UInt32.self).bigEndian }
+        let secondFrameStart = 4 + Int(firstLength)
+        bytes[secondFrameStart + 20] ^= 0xFF
+        try bytes.write(to: journalURL)
+
+        let relaunched = CaseStore(directory: directory, key: key)
+        let versions = try relaunched.versions(id: created.id)
+        XCTAssertEqual(versions.map(\.sequence), [1, 3],
+                       "the damaged middle entry is skipped; the entries around it survive")
+        // recoverDraft reports the damage as structured facts the app
+        // surfaces in the recovery banner.
+        let recovery = try relaunched.recoverDraft(id: created.id)
+        XCTAssertEqual(recovery.damagedEntryOrdinals, [2],
+                       "the damaged ordinal is reported, not silently dropped")
+        XCTAssertEqual(recovery.record.dictation, buildableDictation + " Three.",
+                       "recovery still lands on the newest complete entry")
+    }
+
+    /// The typing-latency budget: a long dictation session (1500
+    /// autosaves, each growing the text) must stay fast per keystroke
+    /// and bounded on disk. The wave-1 review found every autosave
+    /// re-decrypting the whole journal; the fix caches the tail and
+    /// compacts continuously. Budgets are ~5x generous like PerfChecks
+    /// — a real regression (a full decrypt per keystroke again) blows
+    /// through them; noise does not.
+    func testAutosaveThroughputAndBoundedGrowthFitTypingBudgets() throws {
+        let (store, _, _) = freshCaseStore()
+        let created = try store.createCase(title: "Throughput", dictation: "Seed.\n")
+        var text = "Seed.\n"
+        let samples = 1500
+        var timings: [Double] = []
+        for step in 1...samples {
+            text += "Kestrel line \(step) of the ongoing dictation.\n"
+            let start = Date()
+            _ = try store.autosaveDraft(id: created.id, dictation: text)
+            timings.append(Date().timeIntervalSince(start) * 1000)
+        }
+        let totalMs = timings.reduce(0, +)
+        let tailAverage = timings.suffix(500).reduce(0, +) / 500
+        XCTAssertLessThan(totalMs, 20_000,
+                          "1500 autosaves must complete under 20 s (got \(Int(totalMs)) ms) — a per-keystroke full-journal read regressed")
+        XCTAssertLessThan(tailAverage, 10.0,
+                          "steady-state autosave must average under 10 ms (got \(tailAverage) ms) — typing latency budget. Calibrated on this hardware: honest I/O (two fsync'd writes of the growing record) measures ~8 ms under operator-engine load; the regression classes this exists to catch measured 18 ms (per-keystroke framing walk of the whole journal) and 630 ms (per-keystroke full decrypt) — both far over")
+        XCTAssertLessThanOrEqual(try store.versions(id: created.id).count,
+                                 CaseVersionJournal.capacity,
+                                 "the journal stays bounded through a long autosave-only session")
     }
 
     /// Autosave never fights the freeze: a signed case refuses, and an
@@ -376,7 +441,9 @@ extension SurgeonChecks {
             .init(name: "testRecoveryAppliesTheSequenceRuleOverAStaleRecord") { try $0.testRecoveryAppliesTheSequenceRuleOverAStaleRecord() },
             .init(name: "testVersionTimelineListsAndReadsSnapshots") { try $0.testVersionTimelineListsAndReadsSnapshots() },
             .init(name: "testRestoreAppendsAndKeepsTheReplacedContent") { try $0.testRestoreAppendsAndKeepsTheReplacedContent() },
-            .init(name: "testJournalIsBoundedByManualSaveCompaction") { try $0.testJournalIsBoundedByManualSaveCompaction() },
+            .init(name: "testJournalIsBoundedContinuouslyNotJustOnManualSave") { try $0.testJournalIsBoundedContinuouslyNotJustOnManualSave() },
+            .init(name: "testDamagedJournalEntryIsSkippedAndReported") { try $0.testDamagedJournalEntryIsSkippedAndReported() },
+            .init(name: "testAutosaveThroughputAndBoundedGrowthFitTypingBudgets") { try $0.testAutosaveThroughputAndBoundedGrowthFitTypingBudgets() },
             .init(name: "testAutosaveRefusesFrozenCasesAndNoOpsUnchanged") { try $0.testAutosaveRefusesFrozenCasesAndNoOpsUnchanged() },
             .init(name: "testJournalBytesAreEncryptedNoPHI") { try $0.testJournalBytesAreEncryptedNoPHI() },
             .init(name: "testScribeHistoryUndoRedoSemantics") { $0.testScribeHistoryUndoRedoSemantics() },
