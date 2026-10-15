@@ -11,7 +11,9 @@ set -e
 cd "$(dirname "$0")"
 
 VERSION=$(<VERSION)
-if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+# Optional pre-release suffix (e.g. 1.0.0-rc1) so release candidates can be
+# packaged; the release checks pin that this rule accepts the checked-in VERSION.
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]]; then
     echo "ERROR: VERSION file contents '$VERSION' are not a valid version" >&2
     exit 1
 fi
@@ -21,7 +23,9 @@ echo "version: $VERSION"
 # Universal (arm64 + x86_64): every new practice Mac is Apple Silicon, the
 # build machine is Intel — one fat binary serves both natively, no Rosetta
 # disclosure needed on either.
-swift build -c release --product KestrelSurgicalApp --arch arm64 --arch x86_64
+# -j2 under nice: the operator resource ceiling (STATUS.md) applies to
+# release builds too — the operator's foreground work always wins the CPU.
+nice -n 10 swift build -c release --product KestrelSurgicalApp --arch arm64 --arch x86_64 --jobs 2
 SWIFT_BIN=".build/apple/Products/Release/KestrelSurgicalApp"
 if [ ! -x "$SWIFT_BIN" ]; then
     echo "ERROR: release binary not found at $SWIFT_BIN" >&2
