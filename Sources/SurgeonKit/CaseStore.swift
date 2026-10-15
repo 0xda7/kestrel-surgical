@@ -1,0 +1,838 @@
+// Kestrel Surgical — the local-first surgical AI agent (Northlatch Labs)
+// Copyright (C) 2026 Northlatch Labs <opensource@northlatchlabs.com>
+// SPDX-License-Identifier: LicenseRef-Commercial
+
+import CryptoKit
+import Foundation
+
+// Mission 1.2 — case & session management. The case store is where PHI
+// first persists, so it is built to the Constitution's letter:
+//
+// - **Encrypted at rest.** Every case's content — title, dictation,
+//   approved codes, signed note — lives only inside an AES-GCM sealed
+//   box (the key never touches the store directory; the app layer keeps
+//   it in the macOS Keychain, checks inject their own).
+// - **No-PHI keys.** File names are random UUIDs; the one plaintext file
+//   (manifest.json) carries only ids, statuses, and timestamps from a
+//   pinned vocabulary. Search runs by decrypting in memory — no
+//   plaintext index is ever written.
+// - **Refuse, don't guess.** A wrong key, a tampered record, a
+//   future-schema manifest: each refuses with the exact finding. Damage
+//   is quarantined and reported, never deleted, never silently reset.
+// - **Crash-mid-write recovery (G6).** Every write is atomic (tmp +
+//   rename); the manifest is REBUILDABLE from the case files, which are
+//   self-describing once decrypted. A crash that leaves torn tmp files,
+//   a truncated manifest, or a half-written case file loses nothing it
+//   can prove and reports everything it can't.
+// - **The surgeon signs everything.** Signing requires a buildable note
+//   (the deterministic core decides, not the store), a named surgeon,
+//   and freezes the record behind a content hash. A signed case refuses
+//   edits; the lifecycle runs one way: draft → signed → archived.
+
+// MARK: - Lifecycle
+
+/// A case's position in the one-way lifecycle. The sidebar's three
+/// groups, in order.
+public enum CaseStatus: String, Codable, Sendable, CaseIterable, Hashable {
+    case draft
+    case signed
+    case archived
+
+    /// The lifecycle is one-way; this is the only legal successor.
+    public var next: CaseStatus? {
+        switch self {
+        case .draft: return .signed
+        case .signed: return .archived
+        case .archived: return nil
+        }
+    }
+}
+
+// MARK: - Records
+
+/// A case, decrypted. Everything except the identifier is content the
+/// store must never hold in the clear on disk.
+public struct CaseRecord: Codable, Sendable, Equatable {
+    public let id: String
+    public var title: String
+    public var dictation: String
+    /// The code renderings the surgeon approved (snapshots, e.g.
+    /// "19325-50" — re-derivation is display-only; the signed hash pins
+    /// what was actually approved).
+    public var approvedCodeRenderings: [String]
+    public var status: CaseStatus
+    public let createdAt: Date
+    public var updatedAt: Date
+    /// Set at signing: who signed, when, the frozen note text, and the
+    /// hash binding all of it.
+    public var signedBy: String?
+    public var signedAt: Date?
+    public var signedNote: String?
+    public var contentHash: String?
+
+    public init(id: String = UUID().uuidString,
+                title: String,
+                dictation: String,
+                approvedCodeRenderings: [String] = [],
+                status: CaseStatus = .draft,
+                createdAt: Date = Date(),
+                updatedAt: Date = Date(),
+                signedBy: String? = nil,
+                signedAt: Date? = nil,
+                signedNote: String? = nil,
+                contentHash: String? = nil) {
+        self.id = id
+        self.title = title
+        self.dictation = dictation
+        self.approvedCodeRenderings = approvedCodeRenderings
+        self.status = status
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.signedBy = signedBy
+        self.signedAt = signedAt
+        self.signedNote = signedNote
+        self.contentHash = contentHash
+    }
+
+    /// A display summary without carrying the full record around.
+    public var summary: CaseSummary {
+        CaseSummary(id: id, title: title, status: status, updatedAt: updatedAt)
+    }
+}
+
+/// What the case list and search return: identity and status, no
+/// clinical content.
+public struct CaseSummary: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let status: CaseStatus
+    public let updatedAt: Date
+
+    public init(id: String, title: String, status: CaseStatus, updatedAt: Date) {
+        self.id = id
+        self.title = title
+        self.status = status
+        self.updatedAt = updatedAt
+    }
+}
+
+// MARK: - Templates
+
+/// A case template: a name and a dictation skeleton. Built-ins ship with
+/// the product (synthetic, PHI-free by construction); custom templates
+/// are practice-authored and live in the store, encrypted like cases —
+/// a template can say anything, so it gets the same protection.
+public struct CaseTemplate: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let skeleton: String
+    public let isBuiltIn: Bool
+
+    public init(id: String, name: String, skeleton: String, isBuiltIn: Bool) {
+        self.id = id
+        self.name = name
+        self.skeleton = skeleton
+        self.isBuiltIn = isBuiltIn
+    }
+}
+
+/// The templates every install carries. Skeletons use the fictional
+/// narrator convention (Dr. Synth) so a template can never smuggle a
+/// real patient; they are the same shapes the demo kit proves.
+public enum BuiltinCaseTemplates {
+    public static let all: [CaseTemplate] = [
+        CaseTemplate(
+            id: "builtin.blank",
+            name: "Blank case",
+            skeleton: "",
+            isBuiltIn: true),
+        CaseTemplate(
+            id: "builtin.structured",
+            name: "Structured operative note",
+            skeleton: """
+                This is Dr. Synth dictating.
+                Preoperative diagnosis: .
+                Postoperative diagnosis: .
+                Procedure: .
+                Laterality: .
+                Implants: .
+                Estimated blood loss: .
+                Complications: none.
+                Dressing: .
+                Disposition: discharged home.
+                """,
+            isBuiltIn: true),
+        CaseTemplate(
+            id: "builtin.synthetic-demo",
+            name: "Synthetic demo (Dr. Synth)",
+            skeleton: SampleDictationForTemplates.verbose,
+            isBuiltIn: true),
+    ]
+
+    /// The demo skeleton, duplicated here so SurgeonKit has no
+    /// dependency on the app layer's fixture — synthetic, fictional
+    /// ranges only, exactly the string the checks pin.
+    public enum SampleDictationForTemplates {
+        public static let verbose = """
+            This is Dr. Synth dictating. Preoperative diagnosis: bilateral mammary hypoplasia. \
+            Postoperative diagnosis: same. We proceeded with bilateral breast augmentation. \
+            Three hundred fifty cc — dictated as 350 cc — high profile silicone gel implants \
+            from Mentor, lot number SY7N421, were placed in the subpectoral plane. \
+            Estimated blood loss was approximately 75 mL. There were no complications. \
+            Dressing: steri-strips and a surgical bra. The patient was discharged home.
+            """
+    }
+}
+
+// MARK: - Manifest
+
+/// The store's one plaintext index: ids, statuses, timestamps — never
+/// titles, never dictation (the no-PHI-keys invariant, pinned by check).
+/// Rebuildable from the case files themselves, so a crash mid-manifest-
+/// write costs nothing but a rebuild.
+struct CaseManifest: Codable, Equatable {
+    static let schemaVersion = 1
+    static let filename = "manifest.json"
+
+    struct Entry: Codable, Equatable {
+        let id: String
+        let status: CaseStatus
+        let updatedAt: Date
+    }
+
+    var schema: Int = CaseManifest.schemaVersion
+    var entries: [Entry] = []
+    /// The open session's case id (no PHI — an id), or nil.
+    var currentCaseID: String?
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let schema = try container.decode(Int.self, forKey: .schema)
+        guard schema == Self.schemaVersion else {
+            throw CaseStoreError.unsupportedSchema(found: schema)
+        }
+        entries = try container.decode([Entry].self, forKey: .entries)
+        currentCaseID = try container.decodeIfPresent(String.self, forKey: .currentCaseID)
+    }
+}
+
+/// What a load learned about the store's health — the crash-recovery
+/// story, reported, never hidden.
+public struct CaseRecoveryReport: Sendable, Equatable {
+    public init(recoveredEntryCount: Int, quarantinedFiles: [String], notes: [String]) {
+        self.recoveredEntryCount = recoveredEntryCount
+        self.quarantinedFiles = quarantinedFiles
+        self.notes = notes
+    }
+
+    /// Cases proven intact and indexed after this load.
+    public let recoveredEntryCount: Int
+    /// Files moved to quarantine (tampered, torn, or junk tmp): relative
+    /// names, reported verbatim. Quarantined means kept, never deleted.
+    public let quarantinedFiles: [String]
+    /// Human-readable findings, in deterministic order.
+    public let notes: [String]
+
+    public var isClean: Bool { quarantinedFiles.isEmpty && notes.isEmpty }
+}
+
+// MARK: - Errors
+
+/// How the case store refuses. Every refusal names the exact finding;
+/// none of them deletes anything.
+public enum CaseStoreError: Error, Equatable, CustomStringConvertible {
+    /// The case file failed authentication — wrong key or tampered
+    /// bytes. The file is quarantined untouched; the store stays usable.
+    case recordUnauthentic(id: String, underlying: String)
+    /// A case file exists but will not decode into a record.
+    case recordCorrupt(id: String, underlying: String)
+    /// No case carries this id.
+    case notFound(id: String)
+    /// Signed or archived cases are frozen — the lifecycle is one-way
+    /// and the surgeon's signature is not editable.
+    case refusesEditOfFrozenCase(id: String, status: CaseStatus)
+    /// Signing demands the deterministic core be willing to build the
+    /// note; the refusal is forwarded verbatim.
+    case refusesToSign(id: String, reason: String)
+    /// Signing demands a named surgeon — the signature line cannot be
+    /// blank.
+    case refusesToSignWithoutSurgeon(id: String)
+    /// The lifecycle runs one way; this transition is not legal.
+    case illegalTransition(id: String, from: CaseStatus, to: CaseStatus)
+    /// The manifest decodes but claims a schema this build does not
+    /// know. Recovery is explicit, never a silent migration.
+    case unsupportedSchema(found: Int)
+    /// Built-in templates are the product's, not the practice's to
+    /// delete or overwrite.
+    case refusesBuiltInTemplateMutation(id: String)
+    /// The store's advisory lock could not be taken — another instance
+    /// holds it or the filesystem refused.
+    case lockUnavailable(underlying: String)
+    /// An unexpected filesystem failure, reported verbatim.
+    case io(String)
+
+    public var description: String {
+        switch self {
+        case .recordUnauthentic(let id, let why):
+            return "Case \(id) failed authentication (\(why)) — it was moved to quarantine, untouched; every other case is unaffected."
+        case .recordCorrupt(let id, let why):
+            return "Case \(id) is damaged (\(why)) — it was moved to quarantine, untouched."
+        case .notFound(let id):
+            return "No case with id \(id)."
+        case .refusesEditOfFrozenCase(let id, let status):
+            return "Case \(id) is \(status.rawValue) — signed and archived cases are frozen. The surgeon's signature is not editable."
+        case .refusesToSign(let id, let reason):
+            return "Case \(id) cannot be signed: \(reason)"
+        case .refusesToSignWithoutSurgeon(let id):
+            return "Signing demands a named surgeon — the signature line on case \(id) cannot be blank."
+        case .illegalTransition(let id, let from, let to):
+            return "Case \(id) is \(from.rawValue); the lifecycle runs one way (draft → signed → archived) and '\(to.rawValue)' is not its next step."
+        case .unsupportedSchema(let found):
+            return "The case store was written by a different version (schema \(found), expected \(CaseManifest.schemaVersion)). Recovery must be explicit."
+        case .refusesBuiltInTemplateMutation(let id):
+            return "Template \(id) ships with the product; built-ins cannot be deleted or overwritten."
+        case .lockUnavailable(let why):
+            return "Another Kestrel window holds the case store (\(why))."
+        case .io(let why):
+            return "Case store filesystem error: \(why)"
+        }
+    }
+}
+
+// MARK: - Store
+
+/// The encrypted local case store. One directory, one key, one plaintext
+/// manifest (no PHI), one advisory lock. All mutations take the lock,
+/// write atomically, and keep the manifest rebuildable — the G6 shape.
+/// Not Sendable by design: the app drives it from the main actor, and
+/// in-memory state (`lastRecoveryReport`) belongs to the caller that
+/// produced it.
+public final class CaseStore {
+    /// Magic prefix of a sealed case file (version-tagged).
+    private static let caseMagic = Data("KSCASE01".utf8)
+    /// Magic prefix of a sealed template file.
+    private static let templateMagic = Data("KSTPL01".utf8)
+    private static let lockFilename = "case-store.lock"
+    private static let quarantineDirectoryName = "quarantine"
+    private static let fileExtension = "case"
+    private static let templateExtension = "tpl"
+
+    public let directory: URL
+    private let key: SymmetricKey
+
+    /// The most recent load's recovery findings (nil until load runs).
+    public private(set) var lastRecoveryReport: CaseRecoveryReport?
+
+    public init(directory: URL, key: SymmetricKey) {
+        self.directory = directory
+        self.key = key
+    }
+
+    /// The product's default location, beside the audit and workspace
+    /// stores.
+    public static func defaultDirectory() -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support
+            .appendingPathComponent("Kestrel Surgical", isDirectory: true)
+            .appendingPathComponent("cases", isDirectory: true)
+    }
+
+    /// A fresh 256-bit key — the app layer generates one, keeps it in
+    /// the Keychain, and never writes it to disk.
+    public static func generateKey() -> SymmetricKey {
+        SymmetricKey(size: .bits256)
+    }
+
+    // MARK: Files
+
+    private var manifestURL: URL {
+        directory.appendingPathComponent(CaseManifest.filename)
+    }
+
+    private var quarantineDirectory: URL {
+        directory.appendingPathComponent(Self.quarantineDirectoryName, isDirectory: true)
+    }
+
+    private func caseURL(_ id: String) -> URL {
+        directory.appendingPathComponent("\(id).\(Self.fileExtension)")
+    }
+
+    private func templateURL(_ id: String) -> URL {
+        directory.appendingPathComponent("\(id).\(Self.templateExtension)")
+    }
+
+    // MARK: Sealing
+
+    /// AES-GCM seal with a magic prefix. The combined representation
+    /// (ciphertext + tag) is the file body; the key never leaves memory.
+    private func seal(_ data: Data, magic: Data) throws -> Data {
+        let sealed = try AES.GCM.seal(data, using: key)
+        guard let combined = sealed.combined else {
+            throw CaseStoreError.io("AES.GCM produced no combined representation")
+        }
+        return magic + combined
+    }
+
+    private func unseal(_ file: Data, magic: Data) throws -> Data {
+        guard file.count > magic.count, file.prefix(magic.count) == magic else {
+            throw CaseStoreError.io("bad magic prefix")
+        }
+        let box = file.suffix(from: magic.count)
+        return try AES.GCM.open(.init(combined: Data(box)), using: key)
+    }
+
+    private func encodeJSON<T: Encodable>(_ value: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(value)
+    }
+
+    private func decodeJSON<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: data)
+    }
+
+    // MARK: Inter-process lock (the AuditLogStore lesson, same shape)
+
+    private func withStoreLock<T>(_ body: () throws -> T) throws -> T {
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        let lockURL = directory.appendingPathComponent(Self.lockFilename)
+        let descriptor = open(lockURL.path, O_RDWR | O_CREAT, 0o644)
+        guard descriptor >= 0 else {
+            throw CaseStoreError.lockUnavailable(
+                underlying: "could not open \(Self.lockFilename)")
+        }
+        guard flock(descriptor, LOCK_EX) == 0 else {
+            let reason = String(cString: strerror(errno))
+            close(descriptor)
+            throw CaseStoreError.lockUnavailable(underlying: "flock: \(reason)")
+        }
+        defer {
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+        }
+        return try body()
+    }
+
+    // MARK: Loading & recovery
+
+    /// Load the store: read (or rebuild) the manifest, decrypt every
+    /// indexable case, quarantine damage, and report. A load never
+    /// rewrites a readable manifest and never deletes anything.
+    public func load() throws -> [CaseSummary] {
+        try withStoreLock {
+            try loadUnlocked()
+        }
+    }
+
+    private func loadUnlocked() throws -> [CaseSummary] {
+        let files = FileManager.default
+        var notes: [String] = []
+        var quarantined: [String] = []
+
+        // Torn tmp files from interrupted atomic writes are junk by
+        // construction — moved to quarantine (kept, not deleted).
+        // Foundation's atomic writer names them "<name>.tmp.<random>",
+        // so match the ".tmp" marker anywhere in the name; real store
+        // files (UUID.case / UUID.tpl / manifest.json) can never carry it.
+        let tmpFiles = (try? files.contentsOfDirectory(atPath: directory.path))?.filter {
+            $0.contains(".tmp")
+        } ?? []
+        for tmp in tmpFiles.sorted() {
+            try quarantine(name: tmp)
+            quarantined.append(tmp)
+            notes.append("Interrupted temporary write '\(tmp)' moved to quarantine.")
+        }
+
+        // Manifest: readable → use it (verifying each entry's file);
+        // missing, torn, or future-schema → rebuild from the case files,
+        // which self-describe once decrypted.
+        var manifest: CaseManifest
+        let manifestData = try? Data(contentsOf: manifestURL)
+        var rebuilt = false
+        if let data = manifestData, data.count > 0 {
+            do {
+                manifest = try decodeJSON(CaseManifest.self, from: data)
+            } catch CaseStoreError.unsupportedSchema(let found) {
+                throw CaseStoreError.unsupportedSchema(found: found)
+            } catch {
+                notes.append("The case manifest was damaged (\(error)) — rebuilt from the encrypted case files; no case data lives in the manifest.")
+                manifest = try rebuildManifest(quarantiningInto: &quarantined, notes: &notes)
+                rebuilt = true
+            }
+        } else if manifestData != nil {
+            // Zero-byte manifest: the classic crash window mid-rename.
+            notes.append("The case manifest was empty (a crash mid-write) — rebuilt from the encrypted case files.")
+            manifest = try rebuildManifest(quarantiningInto: &quarantined, notes: &notes)
+            rebuilt = true
+        } else {
+            manifest = try rebuildManifest(quarantiningInto: &quarantined, notes: &notes)
+            if !manifest.entries.isEmpty {
+                notes.append("No manifest was found — rebuilt from the encrypted case files.")
+            }
+            rebuilt = !manifest.entries.isEmpty
+        }
+
+        // Entries whose file vanished: drop the stale index row, report
+        // the loss — never pretend the case exists.
+        var kept: [CaseManifest.Entry] = []
+        for entry in manifest.entries {
+            if files.fileExists(atPath: caseURL(entry.id).path) {
+                kept.append(entry)
+            } else {
+                notes.append("The manifest named case \(entry.id) but its file is gone — the index row was dropped; nothing else was touched.")
+            }
+        }
+        manifest.entries = kept
+        if manifest.currentCaseID != nil,
+           !kept.contains(where: { $0.id == manifest.currentCaseID }) {
+            manifest.currentCaseID = nil
+        }
+
+        // Decrypt everything once so a load reports the whole truth.
+        var summaries: [CaseSummary] = []
+        for entry in manifest.entries {
+            do {
+                let record = try readRecord(id: entry.id)
+                // The manifest's status is a cache; the record is the
+                // truth. Disagreement (a torn manifest rewrite) heals to
+                // the record and is reported.
+                if record.status != entry.status {
+                    notes.append("Case \(entry.id) healed: manifest said \(entry.status.rawValue), the record says \(record.status.rawValue).")
+                    if let index = manifest.entries.firstIndex(where: { $0.id == entry.id }) {
+                        manifest.entries[index] = .init(id: record.id, status: record.status, updatedAt: record.updatedAt)
+                    }
+                }
+                summaries.append(record.summary)
+            } catch CaseStoreError.recordUnauthentic {
+                try quarantine(name: "\(entry.id).\(Self.fileExtension)")
+                quarantined.append("\(entry.id).\(Self.fileExtension)")
+                notes.append("Case \(entry.id) failed authentication — moved to quarantine, untouched. Every other case is unaffected.")
+                manifest.entries.removeAll { $0.id == entry.id }
+            } catch CaseStoreError.recordCorrupt {
+                try quarantine(name: "\(entry.id).\(Self.fileExtension)")
+                quarantined.append("\(entry.id).\(Self.fileExtension)")
+                notes.append("Case \(entry.id) is damaged — moved to quarantine, untouched.")
+                manifest.entries.removeAll { $0.id == entry.id }
+            }
+        }
+
+        lastRecoveryReport = CaseRecoveryReport(
+            recoveredEntryCount: summaries.count,
+            quarantinedFiles: quarantined.sorted(),
+            notes: notes.sorted())
+
+        if rebuilt || quarantined.isEmpty == false || notes.isEmpty == false {
+            // The manifest only ever changes shape on recovery; write it
+            // back atomically so the healing sticks.
+            try writeManifest(manifest)
+        }
+        return summaries.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Rebuild the manifest from the encrypted case files on disk. Each
+    /// decryptable file self-describes (id, status, updatedAt); files
+    /// that fail to decrypt or decode are quarantined and reported.
+    private func rebuildManifest(quarantiningInto quarantined: inout [String],
+                                 notes: inout [String]) throws -> CaseManifest {
+        let files = FileManager.default
+        var manifest = CaseManifest()
+        let names = (try? files.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names.sorted() where name.hasSuffix(".\(Self.fileExtension)") {
+            let id = String(name.dropLast(Self.fileExtension.count + 1))
+            do {
+                let record = try readRecord(id: id)
+                manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
+            } catch {
+                try quarantine(name: name)
+                quarantined.append(name)
+                notes.append("Case file '\(name)' could not be read (\(error)) — moved to quarantine, untouched.")
+            }
+        }
+        manifest.entries.sort { $0.id < $1.id }
+        return manifest
+    }
+
+    /// Move a damaged or junk file into the quarantine subfolder. Move,
+    /// never delete — even garbage is the operator's until they say
+    /// otherwise. Name collisions get a suffix.
+    private func quarantine(name: String) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: quarantineDirectory, withIntermediateDirectories: true)
+        let source = directory.appendingPathComponent(name)
+        var destination = quarantineDirectory.appendingPathComponent(name)
+        var suffix = 1
+        while files.fileExists(atPath: destination.path) {
+            destination = quarantineDirectory.appendingPathComponent("\(name).\(suffix)")
+            suffix += 1
+        }
+        try files.moveItem(at: source, to: destination)
+    }
+
+    // MARK: Reading records
+
+    private func readRecord(id: String) throws -> CaseRecord {
+        let url = caseURL(id)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw CaseStoreError.notFound(id: id)
+        }
+        let file: Data
+        do {
+            file = try Data(contentsOf: url)
+        } catch {
+            throw CaseStoreError.io("\(error)")
+        }
+        let plain: Data
+        do {
+            plain = try unseal(file, magic: Self.caseMagic)
+        } catch {
+            throw CaseStoreError.recordUnauthentic(id: id, underlying: "\(error)")
+        }
+        do {
+            return try decodeJSON(CaseRecord.self, from: plain)
+        } catch {
+            throw CaseStoreError.recordCorrupt(id: id, underlying: "\(error)")
+        }
+    }
+
+    private func writeRecord(_ record: CaseRecord) throws {
+        let sealed = try seal(try encodeJSON(record), magic: Self.caseMagic)
+        try sealed.write(to: caseURL(record.id), options: .atomic)
+    }
+
+    private func readManifestForMutation() throws -> CaseManifest {
+        guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+            return CaseManifest()
+        }
+        let data = try Data(contentsOf: manifestURL)
+        guard data.count > 0 else { return CaseManifest() }
+        return try decodeJSON(CaseManifest.self, from: data)
+    }
+
+    private func writeManifest(_ manifest: CaseManifest) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let data = try encodeJSON(manifest)
+        try data.write(to: manifestURL, options: .atomic)
+    }
+
+    // MARK: Lifecycle
+
+    /// Create a draft case. Returns the stored record (id assigned).
+    @discardableResult
+    public func createCase(title: String, dictation: String) throws -> CaseRecord {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw CaseStoreError.io("a case needs a title")
+        }
+        return try withStoreLock {
+            var manifest = try readManifestForMutation()
+            let record = CaseRecord(title: title, dictation: dictation)
+            try writeRecord(record)
+            manifest.entries.removeAll { $0.id == record.id }
+            manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
+            try writeManifest(manifest)
+            return record
+        }
+    }
+
+    /// Save a draft's content. Refuses for signed or archived cases —
+    /// the surgeon's signature froze them.
+    public func saveDraft(id: String, title: String? = nil, dictation: String,
+                          approvedCodeRenderings: [String] = []) throws {
+        try withStoreLock {
+            var record = try readRecord(id: id)
+            guard record.status == .draft else {
+                throw CaseStoreError.refusesEditOfFrozenCase(id: id, status: record.status)
+            }
+            if let title { record.title = title }
+            record.dictation = dictation
+            record.approvedCodeRenderings = approvedCodeRenderings
+            record.updatedAt = Date()
+            try writeRecord(record)
+            var manifest = try readManifestForMutation()
+            manifest.entries.removeAll { $0.id == id }
+            manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
+            try writeManifest(manifest)
+        }
+    }
+
+    /// Sign a case. The deterministic core must be willing to build the
+    /// note from the dictation (refusals forward verbatim); the surgeon
+    /// must be named; the signed record freezes behind a SHA-256 content
+    /// hash of dictation + note + approved codes.
+    @discardableResult
+    public func sign(id: String, surgeon: String, now: Date = Date()) throws -> CaseRecord {
+        let name = surgeon.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            throw CaseStoreError.refusesToSignWithoutSurgeon(id: id)
+        }
+        return try withStoreLock {
+            var record = try readRecord(id: id)
+            guard record.status == .draft else {
+                throw CaseStoreError.illegalTransition(id: id, from: record.status, to: .signed)
+            }
+            let parse = ScribeEngine.begin(dictation: record.dictation)
+            let note: OpNote
+            switch ScribeEngine.note(from: parse) {
+            case .success(let built): note = built
+            case .failure(let refusal):
+                throw CaseStoreError.refusesToSign(id: id, reason: refusal)
+            }
+            let rendered = note.renderedPlainText()
+            let hash = Self.contentHash(dictation: record.dictation,
+                                        note: rendered,
+                                        approvedCodeRenderings: record.approvedCodeRenderings)
+            record.status = .signed
+            record.signedBy = name
+            record.signedAt = now
+            record.signedNote = rendered
+            record.contentHash = hash
+            record.updatedAt = now
+            try writeRecord(record)
+            var manifest = try readManifestForMutation()
+            manifest.entries.removeAll { $0.id == id }
+            manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
+            try writeManifest(manifest)
+            return record
+        }
+    }
+
+    /// Archive a signed case. Drafts must be signed first — the
+    /// lifecycle is one way.
+    @discardableResult
+    public func archive(id: String, now: Date = Date()) throws -> CaseRecord {
+        try withStoreLock {
+            var record = try readRecord(id: id)
+            guard record.status == .signed else {
+                throw CaseStoreError.illegalTransition(id: id, from: record.status, to: .archived)
+            }
+            record.status = .archived
+            record.updatedAt = now
+            try writeRecord(record)
+            var manifest = try readManifestForMutation()
+            manifest.entries.removeAll { $0.id == id }
+            manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
+            try writeManifest(manifest)
+            return record
+        }
+    }
+
+    /// One case, decrypted, for the view surface.
+    public func view(id: String) throws -> CaseRecord {
+        try withStoreLock { try readRecord(id: id) }
+    }
+
+    /// SHA-256 over the signed content, hex-formatted. Field order and
+    /// separators are part of the contract (check-pinned).
+    public static func contentHash(dictation: String, note: String,
+                                    approvedCodeRenderings: [String]) -> String {
+        let joined = approvedCodeRenderings.sorted().joined(separator: ",")
+        let data = Data("dictation:\(dictation)\nnote:\(note)\ncodes:\(joined)".utf8)
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: Session
+
+    /// The case the working session has open (an id — no PHI), or nil.
+    public func currentCaseID() throws -> String? {
+        try withStoreLock { try readManifestForMutation().currentCaseID }
+    }
+
+    /// Point the session at a case; persisted atomically. A missing case
+    /// refuses.
+    public func setCurrentCase(_ id: String?) throws {
+        try withStoreLock {
+            var manifest = try readManifestForMutation()
+            if let id {
+                guard manifest.entries.contains(where: { $0.id == id }) || FileManager.default.fileExists(atPath: caseURL(id).path) else {
+                    throw CaseStoreError.notFound(id: id)
+                }
+            }
+            manifest.currentCaseID = id
+            try writeManifest(manifest)
+        }
+    }
+
+    // MARK: Search
+
+    /// Search titles, dictations, and signed notes by decrypting in
+    /// memory. Nothing is written — there is no plaintext index, ever
+    /// (the gate byte-compares the directory to prove it). Empty query
+    /// lists everything.
+    public func search(_ query: String) throws -> [CaseSummary] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return try withStoreLock {
+            let manifest = try readManifestForMutation()
+            var hits: [CaseSummary] = []
+            for entry in manifest.entries {
+                let record = try readRecord(id: entry.id)
+                let haystack = [record.title, record.dictation, record.signedNote ?? ""]
+                    .joined(separator: "\n").lowercased()
+                if needle.isEmpty || haystack.contains(needle) {
+                    hits.append(record.summary)
+                }
+            }
+            return hits.sorted { $0.updatedAt > $1.updatedAt }
+        }
+    }
+
+    // MARK: Templates
+
+    /// Built-in templates plus the practice's own (decrypted from the
+    /// store). Built-ins list first, in catalog order.
+    public func listTemplates() throws -> [CaseTemplate] {
+        try withStoreLock {
+            var custom: [CaseTemplate] = []
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            for name in names.sorted() where name.hasSuffix(".\(Self.templateExtension)") {
+                let id = String(name.dropLast(Self.templateExtension.count + 1))
+                let file = try Data(contentsOf: templateURL(id))
+                let plain: Data
+                do {
+                    plain = try unseal(file, magic: Self.templateMagic)
+                } catch {
+                    try quarantine(name: name)
+                    continue
+                }
+                if let template = try? decodeJSON(CaseTemplate.self, from: plain) {
+                    custom.append(template)
+                }
+            }
+            return BuiltinCaseTemplates.all + custom.sorted { $0.name < $1.name }
+        }
+    }
+
+    /// Save a practice template (encrypted like a case — a template can
+    /// say anything). Built-in ids refuse.
+    @discardableResult
+    public func saveTemplate(name: String, skeleton: String, id: String = UUID().uuidString) throws -> CaseTemplate {
+        guard !BuiltinCaseTemplates.all.contains(where: { $0.id == id }) else {
+            throw CaseStoreError.refusesBuiltInTemplateMutation(id: id)
+        }
+        let template = CaseTemplate(id: id, name: name, skeleton: skeleton, isBuiltIn: false)
+        return try withStoreLock {
+            let sealed = try seal(try encodeJSON(template), magic: Self.templateMagic)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try sealed.write(to: templateURL(id), options: .atomic)
+            return template
+        }
+    }
+
+    /// Delete a practice template. Built-ins refuse.
+    public func deleteTemplate(id: String) throws {
+        guard !BuiltinCaseTemplates.all.contains(where: { $0.id == id }) else {
+            throw CaseStoreError.refusesBuiltInTemplateMutation(id: id)
+        }
+        try withStoreLock {
+            let url = templateURL(id)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw CaseStoreError.notFound(id: id)
+            }
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+}

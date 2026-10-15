@@ -74,7 +74,7 @@ extension SurgeonChecks {
     /// position. A reorder changes keys — this check makes that a
     /// deliberate, visible act.
     func testWorkspaceSectionCatalogIsStableOrderedAndNumbered() {
-        XCTAssertEqual(WorkspaceSection.allCases.map(\.rawValue), ["scribe", "knowledge", "help"],
+        XCTAssertEqual(WorkspaceSection.allCases.map(\.rawValue), ["cases", "scribe", "knowledge", "help"],
                        "the section catalog's order is the ⌘-number contract; changes must be deliberate")
         for (index, section) in WorkspaceSection.allCases.enumerated() {
             XCTAssertEqual(section.numberKey, index + 1,
@@ -99,15 +99,15 @@ extension SurgeonChecks {
     /// number keys.
     func testShortcutCatalogIsCompleteUniqueAndLocalized() throws {
         let all = WorkspaceShortcutCatalog.all
-        XCTAssertGreaterThanOrEqual(all.count, 16, "the keyboard surface is the full menu suite, not a stub")
+        XCTAssertGreaterThanOrEqual(all.count, 20, "the keyboard surface is the full menu suite, not a stub")
         XCTAssertEqual(Set(all.map(\.id)).count, all.count, "shortcut ids must be unique")
         XCTAssertEqual(Set(all.map(\.symbol)).count, all.count,
                        "two catalog rows claim the same key — one of them is lying")
-        // The pinned surface: every behavior mission 1.1 promises.
+        // The pinned surface: every behavior missions 1.1 and 1.2 promise.
         let pinned = [
-            "newNote", "exportPDF", "copyNote",
+            "newNote", "newCase", "saveDraft", "exportPDF", "copyNote",
             "advanceReturn", "advanceArrow", "backNote",
-            "toggleSidebar", "goToScribe", "goToKnowledge", "goToHelp",
+            "toggleSidebar", "goToCases", "goToScribe", "goToKnowledge", "goToHelp",
             "knowledgeWindow", "helpWindow", "shortcutsSheet",
             "settings", "closeWindow", "quit",
         ]

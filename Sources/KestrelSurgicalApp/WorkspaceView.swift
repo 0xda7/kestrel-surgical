@@ -84,6 +84,7 @@ struct WorkspaceView: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var workspace: WorkspaceController
     @ObservedObject var exporter: NoteExporter
+    @ObservedObject var cases: CasesController
     @StateObject private var firstLaunch = FirstLaunchController()
     @Environment(\.openWindow) private var openWindow
 
@@ -217,6 +218,7 @@ struct WorkspaceView: View {
     @ViewBuilder
     private var detail: some View {
         switch workspace.section {
+        case .cases: CasesView(model: model, cases: cases, workspace: workspace)
         case .scribe: MainWindow(model: model, exporter: exporter)
         case .knowledge: KnowledgeView()
         case .help: HelpView()

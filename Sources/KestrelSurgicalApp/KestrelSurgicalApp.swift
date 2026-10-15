@@ -21,13 +21,34 @@ struct KestrelSurgicalApp: App {
     @StateObject private var model = ScribeModel()
     @StateObject private var workspace = WorkspaceController()
     @StateObject private var exporter = NoteExporter()
+    @StateObject private var cases: CasesController
+
+    init() {
+        // One scribe model, shared by every window, every menu, and the
+        // cases controller — two models would mean two truths.
+        let model = ScribeModel()
+        // The case store exists only when its key can be had from the
+        // Keychain — a store that cannot protect PHI refuses to run;
+        // the cases surface then shows the refusal instead of guessing.
+        let store: CaseStore?
+        do {
+            let key = try CaseStoreKeychain.loadOrCreateKey()
+            store = CaseStore(directory: CaseStore.defaultDirectory(), key: key)
+        } catch {
+            store = nil
+        }
+        _model = StateObject(wrappedValue: model)
+        _workspace = StateObject(wrappedValue: WorkspaceController())
+        _exporter = StateObject(wrappedValue: NoteExporter())
+        _cases = StateObject(wrappedValue: CasesController(model: model, store: store))
+    }
 
     var body: some Scene {
         WindowGroup("Kestrel Surgical") {
-            WorkspaceView(model: model, workspace: workspace, exporter: exporter)
+            WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases)
         }
         .defaultSize(width: 1120, height: 700)
-        .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter) }
+        .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter, cases: cases) }
         // The clinician-facing knowledge query surface: answers rendered
         // with citations, abstention with its reason. A sidebar section
         // AND its own window — the id is pinned in SurgeonKit.
@@ -59,6 +80,7 @@ private struct WorkspaceCommands: Commands {
     @ObservedObject var model: ScribeModel
     @ObservedObject var workspace: WorkspaceController
     @ObservedObject var exporter: NoteExporter
+    @ObservedObject var cases: CasesController
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -70,6 +92,17 @@ private struct WorkspaceCommands: Commands {
             Button("New Note") { model.requestNewNote() }
                 .keyboardShortcut("n", modifiers: .command)
                 .help("Clear the scribe and start a fresh note (⌘N) — asks first when unsaved work would be discarded")
+            Button("New Case…") {
+                workspace.select(.cases)
+                cases.showNewCaseSheet = true
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .disabled(cases.storeUnavailable)
+            .help("Create an encrypted draft case, optionally from a template (⌘⇧N)")
+            Button("Save Draft") { cases.saveBoundDraft() }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(!cases.boundCaseIsDraft)
+                .help("Save the scribe's dictation and approved codes into the bound draft case (⌘S)")
             Section("Load Demo") {
                 ForEach(DemoCases.all, id: \.id) { demo in
                     Button(demo.title) { model.loadDemo(demo) }
@@ -124,15 +157,18 @@ private struct WorkspaceCommands: Commands {
                 .keyboardShortcut("\\", modifiers: .command)
                 .help("Show or hide the workspace sidebar (⌘\\)")
             Divider()
-            Button(WorkspaceChrome.sectionTitle(.scribe, language: .en)) { workspace.select(.scribe) }
+            Button(WorkspaceChrome.sectionTitle(.cases, language: .en)) { workspace.select(.cases) }
                 .keyboardShortcut("1", modifiers: .command)
-                .help("Go to the scribe flow (⌘1)")
-            Button(WorkspaceChrome.sectionTitle(.knowledge, language: .en)) { workspace.select(.knowledge) }
+                .help("Go to the encrypted case store (⌘1)")
+            Button(WorkspaceChrome.sectionTitle(.scribe, language: .en)) { workspace.select(.scribe) }
                 .keyboardShortcut("2", modifiers: .command)
-                .help("Go to the knowledge base section (⌘2)")
-            Button(WorkspaceChrome.sectionTitle(.help, language: .en)) { workspace.select(.help) }
+                .help("Go to the scribe flow (⌘2)")
+            Button(WorkspaceChrome.sectionTitle(.knowledge, language: .en)) { workspace.select(.knowledge) }
                 .keyboardShortcut("3", modifiers: .command)
-                .help("Go to the help topics section (⌘3)")
+                .help("Go to the knowledge base section (⌘3)")
+            Button(WorkspaceChrome.sectionTitle(.help, language: .en)) { workspace.select(.help) }
+                .keyboardShortcut("4", modifiers: .command)
+                .help("Go to the help topics section (⌘4)")
         }
         // Window — every window kind opens from the menu bar.
         CommandGroup(after: .windowList) {

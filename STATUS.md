@@ -1,7 +1,58 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, latest) — **Mission 1.1 (app scaffold)
+Last update: 2026-10-15 (night, mission 1.2) — **Case & session
+management landed: the encrypted local case store, lifecycle, search,
+templates, no-PHI keys — G6 in full.** `CaseStore` (SurgeonKit): every
+case's content — title, dictation, approved codes, signed note — lives
+only inside AES-GCM seals; the one plaintext file (manifest.json)
+carries only UUIDs, statuses, and timestamps from a pinned vocabulary;
+filenames are random UUIDs. The key is a 256-bit symmetric key born in
+the macOS Keychain (`CaseStoreKeychain`, app layer) — checks inject
+their own keys, and if the Keychain refuses, the store refuses (no
+plaintext-key fallback, ever; the Cases surface shows the refusal
+instead of a store that cannot protect PHI). Lifecycle is one way —
+draft → signed → archived — and signing demands the deterministic core
+be willing to build the note from the dictation (refusals forward
+verbatim), a named surgeon, and freezes the record behind a SHA-256
+content hash over dictation + rendered note + approved codes; signed
+and archived cases refuse edits. Crash-mid-write recovery (G6): every
+write atomic; the manifest is REBUILDABLE from the self-describing
+encrypted case files, so a torn tmp file, truncated/zeroed/missing
+manifest, or a manifest case-file mismatch costs no case — damage is
+quarantined (moved, never deleted) and reported on screen (recovery
+banner) and in `lastRecoveryReport`; a tampered or wrong-key case is
+quarantined byte-exact while every other case stays intact and the
+store stays usable; a future-schema manifest refuses loudly. Search
+decrypts in memory across title/dictation/signed note and writes
+nothing (the gate byte-compares the directory to prove there is no
+plaintext index). Templates: 3 built-ins (blank, structured field
+skeleton, synthetic Dr. Synth demo) + practice-custom templates stored
+encrypted like cases; built-ins refuse mutation. Session: the open
+case's id persists in the manifest and rebinds on relaunch (drafts
+only — frozen cases never reopen into an editable scribe). App
+surface: Cases is now the sidebar's front door (⌘1; scribe/knowledge/
+help shift to ⌘2-4 — a deliberate catalog reorder the 1.1 check
+forced), with New Case… ⌘⇧N (template picker seeds the dictation),
+Save Draft ⌘S (bound-case save), Sign… / Archive / read-only View
+sheets, a search field, and the recovery banner. Sheet-local
+Return/Esc bindings are cataloged as the pattern they are. New
+**CaseStoreChecks** suite (12 checks) — lifecycle one-way + freeze,
+signing preconditions, cross-instance round-trip, encrypted-at-rest,
+no-PHI keys/filenames/manifest, crash recovery (torn tmp, truncated/
+zeroed/missing manifest), tamper quarantine + wrong-key refusal
+(bytes untouched), search-writes-nothing, template CRUD + encryption,
+session persistence, future-schema refusal. Gate: **199 checks, 0
+failures** (187 + 12), run twice; drilled live ×3 (encryption
+disabled → 8 red; recovery made a silent reset → red; signed-case
+freeze removed → red) — restored green each time. Smoke-launched the
+built app: no crash, `cases/` created, Keychain item created (the
+live chain works). Not run: the interactive create→sign→archive
+walkthrough in the GUI (human demo step; every path it exercises is
+check-pinned). Known surface: the app's own chrome (Cases view
+labels) is English — mission 1.4 sweeps EN/ES chrome.
+
+Previous: 2026-10-15 (night, latest) — **Mission 1.1 (app scaffold)
 landed: full menu suite, sidebar navigation, multi-window surface, state
 restoration, shortcuts sheet.** The workspace window is now a
 NavigationSplitView whose sidebar renders one check-gated catalog
@@ -107,12 +158,18 @@ suite, EN/ES parity audit behind the gate, Help window, VoiceOver +
 keyboard surface, PDF export in Output, demo kit, PerfChecks budgets).
 
 ## Current state (2026-10-15)
-- **main: 187 checks, 0 failures** (was 179; +8 WorkspaceChecks) —
-  mission 1.1 (app scaffold) landed; wave 1 under way
+- **main: 199 checks, 0 failures** (was 187; +12 CaseStoreChecks) —
+  mission 1.2 (case & session management) landed; wave 1 under way
 - App scaffold (1.1): sidebar workspace (catalog-driven), full menu
   suite, shared NoteExporter for menu + button paths, state restoration
   (refuse-don't-guess), shortcuts sheet (⌘/) generated from the
   check-gated keyboard catalog
+- Case store (1.2): AES-GCM-encrypted local store (Keychain-held key),
+  one-way lifecycle draft → signed → archived behind the core's
+  willingness to build, SHA-256 content hashes, crash-mid-write
+  recovery with quarantine (G6), no-PHI keys, in-memory search, 3
+  built-in + encrypted custom templates, session binding across
+  restart
 - Release-gate mission landed: loopback-only endpoint validation,
   sentence-initial surname flagging + grade-C/D release acknowledgment,
   audit inter-process lock + interrupted-append recovery (history
@@ -184,6 +241,7 @@ by the supervisor.
 | (this line) 2026-10-15 | Release-gate mission: loopback-only endpoints enforced at the validation seam; sentence-initial surname review candidates + grade-C/D release acknowledgment gate; audit store inter-process flock + verified interrupted-append recovery (history preserved); export audit commits after the file write; patient-sheet/copy audit kinds; ⌘N confirmation; demo-script grade truth; universal (arm64+x86_64) bundle + LICENSE-NOTICE. 175 checks |
 | (this line) 2026-10-15 | **1.0.0-rc1**: VERSION bumped, make-app.sh pre-release + operator-ceiling fixes, ReleaseChecks suite (4), dist re-stamped and re-verified, CHANGELOG.md + RELEASE-NOTES-1.0.0-rc1.md, tagged `v1.0.0-rc1` (local). 179 checks |
 | (this line) 2026-10-15 | **Mission 1.1 — app scaffold**: catalog-driven sidebar workspace (Scribe ⌘1/Knowledge ⌘2/Help ⌘3), full menu suite (File/Note/View/Window/Help + Edit's Copy Note ⌘⇧C), multi-window surface with pinned scene ids, state restoration (atomic schema-keyed store; corrupt/future-schema refuses, stray ids normalize; no-PHI pinned + drilled), shortcuts sheet ⌘/ generated from the one keyboard catalog, NoteExporter hoist (menu + Output buttons run one audited sequence), two pre-existing shortcut collisions fixed, WorkspaceChecks suite (8). 187 checks |
+| (this line) 2026-10-15 | **Mission 1.2 — case & session management**: `CaseStore` (AES-GCM per case, Keychain-held key, no plaintext-key fallback), one-way lifecycle with deterministic-core-gated signing + SHA-256 freeze, crash-mid-write recovery with byte-exact quarantine (G6), no-PHI keys (UUID filenames, pinned manifest vocabulary), in-memory search that writes nothing, built-in + encrypted custom templates, session binding across restart; Cases sidebar section (⌘1) with New Case ⌘⇧N / Save Draft ⌘S / Sign / Archive / View, recovery banner; CaseStoreChecks suite (12). 199 checks |
 
 ## What the product does today
 

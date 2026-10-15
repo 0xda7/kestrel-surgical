@@ -15,10 +15,12 @@ import Foundation
 // MARK: - Sidebar sections
 
 /// The workspace sidebar's destinations, in stable order. The order IS the
-/// contract: `numberKey` (⌘1, ⌘2, ⌘3) derives from it, the sidebar renders
-/// it verbatim, and Wave 1.2's case list joins this catalog — sections
-/// added later take the next number key, never a reshuffle.
+/// contract: `numberKey` (⌘1, ⌘2, ⌘3, ⌘4) derives from it, the sidebar renders
+/// it verbatim, and Wave 1.2's case list is the catalog's front door —
+/// sections added later take the next number key, never a reshuffle.
 public enum WorkspaceSection: String, CaseIterable, Sendable, Hashable, Identifiable {
+    /// The case manager: the encrypted local store, lifecycle, search.
+    case cases
     /// The three-step note flow: Dictate → Review → Output.
     case scribe
     /// The patient-education knowledge base (also a standalone window).
@@ -40,6 +42,7 @@ public enum WorkspaceSection: String, CaseIterable, Sendable, Hashable, Identifi
     /// sheet, the sidebar, and any future surface agree.
     public var symbolName: String {
         switch self {
+        case .cases: return "folder.badge.person.crop"
         case .scribe: return "square.and.pencil"
         case .knowledge: return "books.vertical"
         case .help: return "questionmark.circle"
@@ -116,9 +119,10 @@ public struct WorkspaceShortcutSpec: Sendable, Equatable, Identifiable {
     public var symbol: String { modifierDisplay + keyDisplay }
 
     /// The menu-home order the shortcuts sheet groups by — the menu bar's
-    /// own left-to-right order so the sheet reads like the screen.
+    /// own left-to-right order so the sheet reads like the screen, with
+    /// sheet-local bindings (Return confirms, Escape cancels) last.
     public static let menuHomeOrder: [String] = [
-        "app", "file", "edit", "note", "view", "window", "help",
+        "app", "file", "edit", "note", "view", "window", "help", "sheets",
     ]
 }
 
@@ -132,6 +136,12 @@ public enum WorkspaceShortcutCatalog {
         .init(id: "newNote", keyDisplay: "N", modifierDisplay: "⌘",
               menuHome: "file", scope: .everywhere,
               bindingSignature: "keyboardShortcut(\"n\", modifiers: .command)"),
+        .init(id: "newCase", keyDisplay: "N", modifierDisplay: "⌘⇧",
+              menuHome: "file", scope: .everywhere,
+              bindingSignature: "keyboardShortcut(\"n\", modifiers: [.command, .shift])"),
+        .init(id: "saveDraft", keyDisplay: "S", modifierDisplay: "⌘",
+              menuHome: "file", scope: .everywhere,
+              bindingSignature: "keyboardShortcut(\"s\", modifiers: .command)"),
         .init(id: "exportPDF", keyDisplay: "E", modifierDisplay: "⌘",
               menuHome: "file", scope: .outputStep,
               bindingSignature: "keyboardShortcut(\"e\", modifiers: .command)"),
@@ -153,15 +163,18 @@ public enum WorkspaceShortcutCatalog {
         .init(id: "toggleSidebar", keyDisplay: "\\", modifierDisplay: "⌘",
               menuHome: "view", scope: .everywhere,
               bindingSignature: "keyboardShortcut(\"\\\\\", modifiers: .command)"),
-        .init(id: "goToScribe", keyDisplay: "1", modifierDisplay: "⌘",
+        .init(id: "goToCases", keyDisplay: "1", modifierDisplay: "⌘",
               menuHome: "view", scope: .everywhere,
               bindingSignature: "keyboardShortcut(\"1\", modifiers: .command)"),
-        .init(id: "goToKnowledge", keyDisplay: "2", modifierDisplay: "⌘",
+        .init(id: "goToScribe", keyDisplay: "2", modifierDisplay: "⌘",
               menuHome: "view", scope: .everywhere,
               bindingSignature: "keyboardShortcut(\"2\", modifiers: .command)"),
-        .init(id: "goToHelp", keyDisplay: "3", modifierDisplay: "⌘",
+        .init(id: "goToKnowledge", keyDisplay: "3", modifierDisplay: "⌘",
               menuHome: "view", scope: .everywhere,
               bindingSignature: "keyboardShortcut(\"3\", modifiers: .command)"),
+        .init(id: "goToHelp", keyDisplay: "4", modifierDisplay: "⌘",
+              menuHome: "view", scope: .everywhere,
+              bindingSignature: "keyboardShortcut(\"4\", modifiers: .command)"),
         // Window
         .init(id: "knowledgeWindow", keyDisplay: "K", modifierDisplay: "⌘",
               menuHome: "window", scope: .everywhere,
@@ -173,9 +186,15 @@ public enum WorkspaceShortcutCatalog {
         .init(id: "shortcutsSheet", keyDisplay: "/", modifierDisplay: "⌘",
               menuHome: "help", scope: .everywhere,
               bindingSignature: "keyboardShortcut(\"/\", modifiers: .command)"),
-        .init(id: "closeShortcutsSheet", keyDisplay: "⏎", modifierDisplay: "",
-              menuHome: "help", scope: .sheet,
+        // Sheet-local patterns — each sheet is its own key-view world; the
+        // catalog declares the pattern once (the binding appears on every
+        // sheet's default/cancel button).
+        .init(id: "sheetDefaultAction", keyDisplay: "⏎", modifierDisplay: "",
+              menuHome: "sheets", scope: .sheet,
               bindingSignature: "keyboardShortcut(.defaultAction)"),
+        .init(id: "sheetCancelAction", keyDisplay: "esc", modifierDisplay: "",
+              menuHome: "sheets", scope: .sheet,
+              bindingSignature: "keyboardShortcut(.cancelAction)"),
         // System-provided — listed for completeness, bound by macOS
         .init(id: "settings", keyDisplay: ",", modifierDisplay: "⌘",
               menuHome: "app", scope: .system, bindingSignature: nil),
@@ -207,17 +226,21 @@ public enum WorkspaceShortcutCatalog {
 /// parity check holds both languages to the same vocabulary.
 public enum WorkspaceTextKey: String, CaseIterable, Sendable {
     // Sidebar sections (also the View-menu item titles)
+    case sectionCases
     case sectionScribe
     case sectionKnowledge
     case sectionHelp
     // Shortcut titles, one per app-bound catalog id plus the system rows
     case shortcutNewNote
+    case shortcutNewCase
+    case shortcutSaveDraft
     case shortcutExportPDF
     case shortcutCopyNote
     case shortcutAdvanceReturn
     case shortcutAdvanceArrow
     case shortcutBackNote
     case shortcutToggleSidebar
+    case shortcutGoToCases
     case shortcutGoToScribe
     case shortcutGoToKnowledge
     case shortcutGoToHelp
@@ -227,7 +250,8 @@ public enum WorkspaceTextKey: String, CaseIterable, Sendable {
     case shortcutSettings
     case shortcutCloseWindow
     case shortcutQuit
-    case shortcutCloseShortcutsSheet
+    case shortcutSheetDefaultAction
+    case shortcutSheetCancelAction
     // Menu homes, in menu-bar order
     case menuApp
     case menuFile
@@ -236,6 +260,7 @@ public enum WorkspaceTextKey: String, CaseIterable, Sendable {
     case menuView
     case menuWindow
     case menuHelp
+    case menuSheets
     // Scope explanations (the sheet's "where" column)
     case scopeEverywhere
     case scopeScribeFlow
@@ -291,6 +316,7 @@ public enum WorkspaceChrome {
     public static func sectionTitle(_ section: WorkspaceSection, language: CommsLanguage) -> String {
         let key: WorkspaceTextKey
         switch section {
+        case .cases: key = .sectionCases
         case .scribe: key = .sectionScribe
         case .knowledge: key = .sectionKnowledge
         case .help: key = .sectionHelp
@@ -302,16 +328,20 @@ public enum WorkspaceChrome {
         switch language {
         case .en:
             return [
+                .sectionCases: "Cases",
                 .sectionScribe: "Scribe",
                 .sectionKnowledge: "Knowledge Base",
                 .sectionHelp: "Help",
                 .shortcutNewNote: "New Note",
+                .shortcutNewCase: "New Case",
+                .shortcutSaveDraft: "Save Draft",
                 .shortcutExportPDF: "Export PDF",
                 .shortcutCopyNote: "Copy Note",
                 .shortcutAdvanceReturn: "Continue",
                 .shortcutAdvanceArrow: "Continue",
                 .shortcutBackNote: "Back",
                 .shortcutToggleSidebar: "Toggle Sidebar",
+                .shortcutGoToCases: "Go to Cases",
                 .shortcutGoToScribe: "Go to Scribe",
                 .shortcutGoToKnowledge: "Go to Knowledge Base",
                 .shortcutGoToHelp: "Go to Help",
@@ -321,7 +351,8 @@ public enum WorkspaceChrome {
                 .shortcutSettings: "Settings",
                 .shortcutCloseWindow: "Close Window",
                 .shortcutQuit: "Quit Kestrel Surgical",
-                .shortcutCloseShortcutsSheet: "Close the shortcuts sheet",
+                .shortcutSheetDefaultAction: "Confirm the open sheet",
+                .shortcutSheetCancelAction: "Cancel the open sheet",
                 .menuApp: "Application",
                 .menuFile: "File",
                 .menuEdit: "Edit",
@@ -329,6 +360,7 @@ public enum WorkspaceChrome {
                 .menuView: "View",
                 .menuWindow: "Window",
                 .menuHelp: "Help",
+                .menuSheets: "Sheets",
                 .scopeEverywhere: "Every window",
                 .scopeScribeFlow: "Scribe flow",
                 .scopeOutputStep: "Output step",
@@ -344,16 +376,20 @@ public enum WorkspaceChrome {
             ]
         case .es:
             return [
+                .sectionCases: "Casos",
                 .sectionScribe: "Escriba",
                 .sectionKnowledge: "Base de conocimientos",
                 .sectionHelp: "Ayuda",
                 .shortcutNewNote: "Nota nueva",
+                .shortcutNewCase: "Caso nuevo",
+                .shortcutSaveDraft: "Guardar borrador",
                 .shortcutExportPDF: "Exportar PDF",
                 .shortcutCopyNote: "Copiar la nota",
                 .shortcutAdvanceReturn: "Continuar",
                 .shortcutAdvanceArrow: "Continuar",
                 .shortcutBackNote: "Atrás",
                 .shortcutToggleSidebar: "Mostrar u ocultar la barra lateral",
+                .shortcutGoToCases: "Ir a Casos",
                 .shortcutGoToScribe: "Ir a Escriba",
                 .shortcutGoToKnowledge: "Ir a la Base de conocimientos",
                 .shortcutGoToHelp: "Ir a Ayuda",
@@ -363,7 +399,8 @@ public enum WorkspaceChrome {
                 .shortcutSettings: "Ajustes",
                 .shortcutCloseWindow: "Cerrar ventana",
                 .shortcutQuit: "Salir de Kestrel Surgical",
-                .shortcutCloseShortcutsSheet: "Cerrar la hoja de atajos",
+                .shortcutSheetDefaultAction: "Confirmar la hoja abierta",
+                .shortcutSheetCancelAction: "Cancelar la hoja abierta",
                 .menuApp: "Aplicación",
                 .menuFile: "Archivo",
                 .menuEdit: "Edición",
@@ -371,6 +408,7 @@ public enum WorkspaceChrome {
                 .menuView: "Visualización",
                 .menuWindow: "Ventana",
                 .menuHelp: "Ayuda",
+                .menuSheets: "Hojas",
                 .scopeEverywhere: "Todas las ventanas",
                 .scopeScribeFlow: "Flujo del escriba",
                 .scopeOutputStep: "Paso Exportar",

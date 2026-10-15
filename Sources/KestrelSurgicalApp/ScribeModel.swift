@@ -132,6 +132,12 @@ final class ScribeModel: ObservableObject {
         dictation = demo.dictation
     }
 
+    /// The case-store case this scribe session is bound to (nil = the
+    /// free scribe). The id is the only thing held here — content lives
+    /// in the model's own fields and persists only through the encrypted
+    /// case store, when the surgeon saves.
+    @Published private(set) var boundCaseID: String?
+
     /// Start a fresh note (⌘N): back to the dictate step with everything
     /// from the previous case cleared. State clearing only — no validation
     /// lives here, so there is nothing to get wrong. The destructive entry
@@ -142,6 +148,24 @@ final class ScribeModel: ObservableObject {
         dictation = ""
         parse = nil
         approvedCodes = []
+        boundCaseID = nil
+    }
+
+    /// Open a stored case into the scribe: its dictation becomes the
+    /// working text and edits track the bound case. Called by
+    /// CasesController only for draft cases — signed and archived cases
+    /// never open into an editable scribe.
+    func openCase(id: String, dictation text: String) {
+        boundCaseID = id
+        step = .dictate
+        dictation = text
+        parse = nil
+        approvedCodes = []
+    }
+
+    /// Drop the case binding without touching the case's stored content.
+    func unbindCase() {
+        boundCaseID = nil
     }
 
     // MARK: - New-note confirmation (⌘N)
