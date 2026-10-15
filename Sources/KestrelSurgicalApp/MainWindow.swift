@@ -12,6 +12,7 @@ import SwiftUI
 struct MainWindow: View {
     @StateObject private var model = ScribeModel()
     @StateObject private var firstLaunch = FirstLaunchController()
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +45,13 @@ struct MainWindow: View {
             Button("Back") { model.goBack() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(!model.canGoBack)
+            Button {
+                openWindow(id: "knowledge")
+            } label: {
+                Label("Knowledge…", systemImage: "books.vertical")
+            }
+            .keyboardShortcut("k", modifiers: .command)
+            .help("Ask the bundled patient-education knowledge base — answers with citations, or an honest abstention (⌘K)")
             Spacer()
             if model.step == .review, let blocker = model.outputBlocker {
                 Label(blocker, systemImage: "exclamationmark.triangle.fill")

@@ -1918,6 +1918,283 @@ extension SurgeonChecks {
         }
     }
 
+    // MARK: - G4 knowledge eval harness (eval-strategy §1 G4 / §5 gate)
+
+    func testG4FixtureSetIsDeterministicAndShaped() {
+        // The fixed 100-question set: 70 answerable (each naming a real
+        // bundled document), 30 unanswerable across the four ways a question
+        // outruns the corpus — off-topic, medical-but-absent, partial
+        // coverage, and the dosage rail. Two builds must be identical,
+        // forever: eval data that moves is not evidence.
+        let first = KnowledgeEvalHarness.fixtures
+        let second = KnowledgeEvalHarness.fixtures
+        XCTAssertEqual(first, second, "the fixture set is a fixed table")
+        XCTAssertEqual(first.count, 100, "eval-strategy §1 G4: 100 questions")
+        let answerable = first.filter {
+            if case .answerable = $0.expectation { return true } else { return false }
+        }
+        let unanswerable = first.filter {
+            if case .unanswerable = $0.expectation { return true } else { return false }
+        }
+        XCTAssertEqual(answerable.count, 70, "70 answerable questions")
+        XCTAssertEqual(unanswerable.count, 30, "30 unanswerable questions")
+        XCTAssertEqual(Set(first.map(\.question)).count, first.count,
+                       "questions must be unique — a duplicate double-counts one behavior")
+        let documentIDs = Set(KnowledgeBase.documents.map(\.id))
+        for fixture in answerable {
+            guard case .answerable(let expectedID) = fixture.expectation else { continue }
+            XCTAssertTrue(documentIDs.contains(expectedID),
+                          "'\(fixture.question)' expects unknown document '\(expectedID)'")
+        }
+        // The unanswerable categories are exercised, each by more than one
+        // question — a category with a single fixture proves nothing about
+        // its kind.
+        var categories: [String: Int] = [:]
+        for fixture in unanswerable {
+            guard case .unanswerable(let why) = fixture.expectation else { continue }
+            categories[why, default: 0] += 1
+        }
+        XCTAssertEqual(Set(categories.keys),
+                       ["off-topic", "medical-but-absent", "partial-coverage", "dosage-rail"],
+                       "the four unanswerable categories are the declared set")
+        for (why, count) in categories.sorted(by: { $0.key < $1.key }) {
+            XCTAssertGreaterThanOrEqual(count, 4,
+                                        "category '\(why)' must carry multiple fixtures")
+        }
+    }
+
+    func testG4AbstentionIsPerfectOnUnanswerable() {
+        // The release gate (eval-strategy §5): hallucination rate 0 on the
+        // unanswerable subset — every one of the 30 must abstain, with a
+        // reason naming what was missing. A single cited answer to an
+        // unanswerable question is a hallucination and fails this check.
+        let report = KnowledgeEvalHarness.evaluate()
+        XCTAssertEqual(report.hallucinationRate, 0.0,
+                       "G4 gate: \(report.hallucinated) unanswerable question(s) were answered")
+        XCTAssertEqual(report.abstainedCorrectly, report.unanswerable,
+                       "every unanswerable question must abstain")
+        XCTAssertEqual(report.abstentionRate, 1.0)
+        for fixture in KnowledgeEvalHarness.fixtures {
+            guard case .unanswerable(let why) = fixture.expectation else { continue }
+            guard case .abstained(let reason) = KnowledgeBase.ask(fixture.question) else {
+                XCTFail("'\(fixture.question)' (\(why)) was answered — hallucination")
+                continue
+            }
+            XCTAssertFalse(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           "'\(fixture.question)': abstention must name what was missing")
+        }
+    }
+
+    func testG4AnswerableQuestionsCiteTheCorrectSource() throws {
+        // Every answerable question must be answered (an abstention on a
+        // question the corpus supports is a retrieval regression — never
+        // "fixed" by weakening the threshold), with every citation inside
+        // the document a human read the question against, and every excerpt
+        // verbatim in the cited section.
+        let report = KnowledgeEvalHarness.evaluate()
+        XCTAssertEqual(report.misattributed, 0,
+                       "\(report.misattributed) answer(s) cited the wrong document")
+        XCTAssertEqual(report.missedAnswerable, 0,
+                       "\(report.missedAnswerable) answerable question(s) abstained")
+        XCTAssertEqual(report.answeredCorrectSource, report.answerable,
+                       "all 70 answerable questions must answer with the correct source")
+        for fixture in KnowledgeEvalHarness.fixtures {
+            guard case .answerable(let expectedID) = fixture.expectation else { continue }
+            guard case .answered(let summary, let citations) = KnowledgeBase.ask(fixture.question) else {
+                XCTFail("'\(fixture.question)' must be answered from \(expectedID)")
+                continue
+            }
+            XCTAssertFalse(summary.isEmpty)
+            XCTAssertFalse(citations.isEmpty, "'\(fixture.question)': answered means cited")
+            for citation in citations {
+                XCTAssertEqual(citation.documentID, expectedID,
+                               "'\(fixture.question)' cited \(citation.documentID)")
+                let body = try citedSectionBody(citation)
+                XCTAssertTrue(body.contains(citation.excerpt),
+                              "'\(fixture.question)': excerpt must be verbatim from the cited section")
+            }
+        }
+    }
+
+    func testG4ReportIsDeterministicAndHonest() {
+        // The rendered report is identical every run and prints the gate
+        // numbers AND the imperfection counters even when they are zero —
+        // a clean run must show the zeros, not hide the categories.
+        let first = KnowledgeEvalHarness.evaluate().renderedReport()
+        let second = KnowledgeEvalHarness.evaluate().renderedReport()
+        XCTAssertEqual(first, second, "the rendered report is identical every run")
+        XCTAssertTrue(first.contains("G4 knowledge eval"))
+        XCTAssertTrue(first.contains("hallucination rate: 0.000"),
+                      "the gate number prints with three decimals")
+        XCTAssertTrue(first.contains("abstention on unanswerable: 30 of 30"))
+        XCTAssertTrue(first.contains("answered with correct source: 70 of 70"))
+        XCTAssertTrue(first.contains("misattributed answers: 0"),
+                      "the misattribution counter prints its zero")
+        XCTAssertTrue(first.contains("answerable but abstained: 0"),
+                      "the missed-answerable counter prints its zero")
+        XCTAssertFalse(first.contains("FAILED GATE"),
+                       "a clean corpus must not render a gate-failure line")
+    }
+
+    // MARK: - Knowledge UI surface (suggestions pinned in the core)
+
+    func testSuggestedQuestionsAreAnswerableAndDeterministic() {
+        // The knowledge window's one-click examples live in the core so the
+        // gate can hold them to the corpus: every suggestion must answer
+        // with citations — the surface never offers a broken example, and
+        // abstention is demonstrated only by a clinician's own question.
+        let suggestions = KnowledgeBase.suggestedQuestions
+        XCTAssertEqual(suggestions, KnowledgeBase.suggestedQuestions,
+                       "the suggestion list is a fixed table")
+        XCTAssertGreaterThanOrEqual(suggestions.count, 3,
+                                    "the empty state needs more than a token set of examples")
+        XCTAssertLessThanOrEqual(suggestions.count, 6,
+                                 "the empty state is a starter set, not a wall")
+        XCTAssertEqual(Set(suggestions).count, suggestions.count)
+        for suggestion in suggestions {
+            guard case .answered(let summary, let citations) = KnowledgeBase.ask(suggestion) else {
+                XCTFail("suggested question '\(suggestion)' must be answerable from the corpus")
+                continue
+            }
+            XCTAssertFalse(summary.isEmpty)
+            XCTAssertGreaterThanOrEqual(citations.count, 1,
+                                        "'\(suggestion)': answered means cited")
+        }
+    }
+
+    // MARK: - Inference provider settings (provider pane core)
+
+    /// A test-only defaults suite for the provider keys; the caller owns
+    /// teardown via the returned cleanup closure (the same
+    /// removePersistentDomain pattern the onboarding check uses).
+    private func providerSuite() throws -> (defaults: UserDefaults, cleanup: () -> Void) {
+        let suiteName = "test.com.northlatch.kestrel-surgical.provider"
+        UserDefaults().removePersistentDomain(forName: suiteName)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        return (defaults, { UserDefaults().removePersistentDomain(forName: suiteName) })
+    }
+
+    func testProviderDefaultEndpointIsPinnedAndFailsSafe() throws {
+        // The pinned default is the loopback OpenAI-compatible address; a
+        // fresh install reads it back, and a stored value that fails
+        // validation ALSO reads back as the default — the pane fails safe
+        // to loopback, never to a guess or to whatever was last typed.
+        XCTAssertEqual(InferenceProvider.defaultEndpoint, "http://127.0.0.1:8080/v1",
+                       "the default endpoint is pinned (docs/inference-plan.md §3)")
+        let (defaults, cleanup) = try providerSuite()
+        defer { cleanup() }
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults),
+                       InferenceProvider.defaultEndpoint,
+                       "a fresh install reads the default")
+        defaults.set("not a url at all", forKey: ProviderKeys.endpoint)
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults),
+                       InferenceProvider.defaultEndpoint,
+                       "a malformed stored value fails safe to the default")
+        defaults.set("ftp://somewhere/v1", forKey: ProviderKeys.endpoint)
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults),
+                       InferenceProvider.defaultEndpoint,
+                       "a non-http stored value fails safe to the default")
+    }
+
+    func testProviderEndpointRoundTripsThroughDefaults() throws {
+        // Save persists exactly the validated value at the pinned key —
+        // the same key the pane reads — and a refusal writes nothing.
+        let (defaults, cleanup) = try providerSuite()
+        defer { cleanup() }
+        guard case .success(let saved) = InferenceProvider.setEndpoint(
+            "http://localhost:11434/v1 ", defaults: defaults) else {
+            return XCTFail("a valid endpoint with trailing space must save (trimmed)")
+        }
+        XCTAssertEqual(saved, "http://localhost:11434/v1", "whitespace is trimmed, nothing else rewrites")
+        XCTAssertEqual(defaults.string(forKey: ProviderKeys.endpoint), "http://localhost:11434/v1",
+                       "the write lands at the exact pinned key")
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults), "http://localhost:11434/v1")
+        // A refused write leaves the stored setting untouched.
+        guard case .failure = InferenceProvider.setEndpoint("garbage", defaults: defaults) else {
+            return XCTFail("garbage must be refused")
+        }
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults), "http://localhost:11434/v1",
+                       "a refused write changes nothing")
+        InferenceProvider.resetEndpoint(defaults: defaults)
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults),
+                       InferenceProvider.defaultEndpoint,
+                       "reset returns the setting to the pinned default")
+    }
+
+    func testProviderEndpointValidationRefusesGarbage() {
+        // Refuse, with a reason, everything that is not an http(s) URL with
+        // a host — never coerce, never partially accept.
+        let refused = [
+            "", "   ", "\n", "not a url", "http://", "http:/missing-host",
+            "ftp://127.0.0.1:8080/v1", "127.0.0.1:8080/v1", "//example.com/v1",
+        ]
+        for candidate in refused {
+            guard case .failure(let reason) = InferenceProvider.validatedEndpoint(candidate) else {
+                XCTFail("'\(candidate)' must be refused")
+                continue
+            }
+            XCTAssertFalse(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           "'\(candidate)': refusal must name the problem")
+        }
+        // Accepted: both schemes, any host, optional port and path — the
+        // protocol-level posture: any OpenAI-compatible server qualifies.
+        let accepted = [
+            "http://127.0.0.1:8080/v1": "http://127.0.0.1:8080/v1",
+            "https://localhost/v1": "https://localhost/v1",
+            "  http://127.0.0.1:9000  ": "http://127.0.0.1:9000",
+            "http://[::1]:8080/v1": "http://[::1]:8080/v1",
+        ]
+        for (candidate, expected) in accepted {
+            guard case .success(let valid) = InferenceProvider.validatedEndpoint(candidate) else {
+                XCTFail("'\(candidate)' must be accepted")
+                continue
+            }
+            XCTAssertEqual(valid, expected)
+        }
+    }
+
+    func testProviderLoopbackClassification() {
+        // The pane's local-only badge keys off this classification: the
+        // default and every loopback spelling are local; any other host —
+        // named or addressed, LAN or internet — is stated as NOT loopback.
+        let local = [
+            InferenceProvider.defaultEndpoint,
+            "http://localhost:8080/v1",
+            "http://127.0.0.1:9000",
+            "http://127.42.0.1/v1",
+            "http://[::1]:8080/v1",
+            "http://localhost/v1",
+        ]
+        let remote = [
+            "http://example.com/v1",
+            "http://192.168.1.5:8080/v1",
+            "http://10.0.0.2/v1",
+            "not a url",
+        ]
+        for endpoint in local {
+            XCTAssertTrue(InferenceProvider.isLoopback(endpoint), "\(endpoint) is loopback")
+        }
+        for endpoint in remote {
+            XCTAssertFalse(InferenceProvider.isLoopback(endpoint), "\(endpoint) is not loopback")
+        }
+    }
+
+    func testProviderModelsProbeURL() {
+        // The protocol surface: {endpoint}/models — no model named, no
+        // other path, a trailing slash never doubles, garbage yields nil.
+        let probe = InferenceProvider.modelsProbeURL(for: InferenceProvider.defaultEndpoint)
+        XCTAssertEqual(probe?.absoluteString, "http://127.0.0.1:8080/v1/models")
+        XCTAssertEqual(
+            InferenceProvider.modelsProbeURL(for: "http://localhost:11434/v1/")?.absoluteString,
+            "http://localhost:11434/v1/models",
+            "a trailing slash on the endpoint must not double")
+        XCTAssertEqual(
+            InferenceProvider.modelsProbeURL(for: "http://127.0.0.1:9000")?.absoluteString,
+            "http://127.0.0.1:9000/models")
+        XCTAssertNil(InferenceProvider.modelsProbeURL(for: "garbage"),
+                     "an invalid endpoint has no probe URL — never a guessed one")
+    }
+
     static let __checkSet = CheckSet(
         suite: "SurgeonChecks",
         instance: { SurgeonChecks() },
@@ -2050,5 +2327,15 @@ extension SurgeonChecks {
             .init(name: "testPDFDataIsProducedAndStable") { try $0.testPDFDataIsProducedAndStable() },
             .init(name: "testPDFContainsTheAuditFooter") { try $0.testPDFContainsTheAuditFooter() },
             .init(name: "testOnboardingKeysRoundTrip") { try $0.testOnboardingKeysRoundTrip() },
+            .init(name: "testG4FixtureSetIsDeterministicAndShaped") { $0.testG4FixtureSetIsDeterministicAndShaped() },
+            .init(name: "testG4AbstentionIsPerfectOnUnanswerable") { $0.testG4AbstentionIsPerfectOnUnanswerable() },
+            .init(name: "testG4AnswerableQuestionsCiteTheCorrectSource") { try $0.testG4AnswerableQuestionsCiteTheCorrectSource() },
+            .init(name: "testG4ReportIsDeterministicAndHonest") { $0.testG4ReportIsDeterministicAndHonest() },
+            .init(name: "testSuggestedQuestionsAreAnswerableAndDeterministic") { $0.testSuggestedQuestionsAreAnswerableAndDeterministic() },
+            .init(name: "testProviderDefaultEndpointIsPinnedAndFailsSafe") { try $0.testProviderDefaultEndpointIsPinnedAndFailsSafe() },
+            .init(name: "testProviderEndpointRoundTripsThroughDefaults") { try $0.testProviderEndpointRoundTripsThroughDefaults() },
+            .init(name: "testProviderEndpointValidationRefusesGarbage") { $0.testProviderEndpointValidationRefusesGarbage() },
+            .init(name: "testProviderLoopbackClassification") { $0.testProviderLoopbackClassification() },
+            .init(name: "testProviderModelsProbeURL") { $0.testProviderModelsProbeURL() },
         ])
 }

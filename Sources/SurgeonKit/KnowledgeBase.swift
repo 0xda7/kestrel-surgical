@@ -85,6 +85,19 @@ public enum KnowledgeBase {
     /// diagnosis, no treatment recommendations — educational framing only.
     public static var documents: [KnowledgeDocument] { corpus }
 
+    /// One-click example questions the app's knowledge surface offers.
+    /// Pinned here — not in the view — so the check gate can hold them to
+    /// the corpus: every suggestion must be answerable with citations. The
+    /// surface demonstrates abstention only when a clinician's own question
+    /// demands it, never by offering a broken example.
+    public static let suggestedQuestions: [String] = [
+        "when can I lift weights after a tummy tuck",
+        "how do I care for my scar",
+        "when can I return to work after carpal tunnel release",
+        "what are warning signs after breast augmentation",
+        "how do I prepare for surgery",
+    ]
+
     // MARK: - Asking
 
     /// Answer a patient-style question from the bundled corpus, or abstain
@@ -189,12 +202,24 @@ public enum KnowledgeBase {
     /// and measured coverage lands at 0.6–1.0 ("when can I lift weights
     /// after a tummy tuck" → 0.75; "how do I care for my scar" → 1.0).
     /// Off-topic and adjacent-topic questions match at most one incidental
-    /// term ("tell me about hip replacement recovery" → 0.25) — they
-    /// never name a covered heading. 0.5 sits between the two bands, so a
-    /// question must genuinely name its topic to be answered. G4 makes
+    /// term ("tell me about hip replacement recovery" → 0.25) — they never
+    /// name a covered heading.
+    ///
+    /// Recalibrated 0.5 → 0.6 (2026-10-15) on G4 evidence: the G4 harness's
+    /// 100-question set caught "how long does cataract surgery take" being
+    /// answered at exactly 0.50 — one generic heading word ("surgery" in a
+    /// patient-safety heading) plus one incidental body word ("take") is an
+    /// incidental half-match, and answering from it quotes a section that
+    /// does not address the question: a G4 hallucination. The answerable
+    /// G4 band measures 0.6–1.0 when questions name their topic; the
+    /// incidental band measures ≤ 0.5, so 0.6 separates them. A genuinely
+    /// on-topic question diluted with many uncovered words can also land at
+    /// 0.5 and will abstain — the designed safe answer under
+    /// refuse-rather-than-guess, and the reason question wording that names
+    /// its topic is what the corpus is calibrated for. G4 makes
     /// hallucination on unanswerable questions intolerable: when in doubt
     /// v0 abstains. Recalibrate upward (never down) if the corpus grows.
-    public static let answerCoverageThreshold: Double = 0.5
+    public static let answerCoverageThreshold: Double = 0.6
 
     /// Heading hits count double: headings are authored topic labels, so a
     /// term found there is worth two body mentions.
