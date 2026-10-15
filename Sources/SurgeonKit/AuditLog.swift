@@ -13,6 +13,13 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable {
     case codesApproved
     case exportPerformed
     case teachingCopyExported
+    /// A patient instruction sheet + consent explainer left the app as a
+    /// .txt file (the patient-comms surface's own export button).
+    case patientSheetExported
+    /// PHI-bearing text moved to the system pasteboard (Copy Note or Copy
+    /// Teaching Copy) — recorded so the audit trail's coverage matches
+    /// what the product tells clinicians it records.
+    case noteCopied
 }
 
 /// One link in the audit hash chain. `detail` carries counts and labels
@@ -68,6 +75,15 @@ public struct AuditLog: Sendable, Equatable {
             detail: detail,
             previousHash: previousHash,
             entryHash: Self.hash(kind: kind, timestamp: timestamp, detail: detail, previousHash: previousHash)))
+    }
+
+    /// Append an already-hashed entry built by this module's own
+    /// construction path (`ScribeEngine.exportAuditEntry`): the export flow
+    /// prepares its entry before the artifact write and commits the exact
+    /// same bytes afterwards. Module-internal on purpose — the public
+    /// surface keeps hashing the log's own job.
+    mutating func append(preBuilt entry: AuditEntry) {
+        entries.append(entry)
     }
 
     /// Recompute the entire chain. Empty log verifies. On any mismatch —

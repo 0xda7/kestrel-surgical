@@ -488,21 +488,43 @@ struct DeIdentifier {
         return findings
     }
 
-    /// Mid-sentence isolated capitalized tokens: left in the text, surfaced
-    /// for review. Requiring lowercase words on both sides keeps sentence
-    /// starts and multiword proper phrases ("The Mayo Clinic") out.
+    /// Isolated capitalized tokens: left in the text, surfaced for review.
+    /// Mid-sentence tokens require lowercase words on both sides (multiword
+    /// proper phrases like "The Mayo Clinic" stay out via the uppercase
+    /// follower). A token that STARTS the text, or follows a sentence
+    /// terminator after an uppercase predecessor (an abbreviation like
+    /// "mL." or "ICU."), is judged against the sentence-start vocabulary
+    /// instead: ordinary narrative starters ("The", "Preoperative",
+    /// "Dressing") pass, and anything else — a bare patient surname opening
+    /// a dictation ("Vargas tolerated the procedure well…") — becomes a
+    /// review candidate rather than passing through unflagged.
     private static func reviewCandidates(text: String, excluding accepted: [DeIdFinding]) -> [DeIdFinding] {
         var findings: [DeIdFinding] = []
         for range in allMatches(capitalizedTokenPattern, in: text) {
             let token = String(text[range]).lowercased()
-            let previous = text[..<range.lowerBound].reversed().first(where: \.isLetter)
+            let prefix = text[..<range.lowerBound]
+            let previousIndex = prefix.lastIndex(where: \.isLetter)
+            let previous = previousIndex.map { prefix[$0] }
+            let gap = previousIndex
+                .map { prefix[prefix.index(after: $0)..<prefix.endIndex] }
+                ?? prefix[prefix.startIndex..<prefix.endIndex]
             let next = text[range.upperBound...].first(where: \.isLetter)
             guard !stopList.contains(token),
                   !accepted.contains(where: { $0.range.overlaps(range) }),
-                  let previous, previous.isLowercase,
                   let next, next.isLowercase
             else { continue }
-            findings.append(DeIdFinding(kind: .reviewCandidate, range: range, original: String(text[range])))
+            if let previous, previous.isLowercase {
+                findings.append(DeIdFinding(kind: .reviewCandidate, range: range, original: String(text[range])))
+            } else {
+                // Sentence-initial shape (no predecessor, or an uppercase
+                // predecessor separated by sentence punctuation): flag every
+                // capitalized token the clinical narrative does not open
+                // sentences with — the fail-safe direction for names.
+                let opensSentence = gap.contains { ".!?".contains($0) }
+                if (previous == nil || opensSentence), !sentenceStartList.contains(token) {
+                    findings.append(DeIdFinding(kind: .reviewCandidate, range: range, original: String(text[range])))
+                }
+            }
         }
         return findings
     }
@@ -512,6 +534,42 @@ struct DeIdentifier {
         "august", "september", "october", "november", "december",
         "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
         "clinic", "hospital", "medical", "health", "university", "center", "centre", "institute",
+    ]
+
+    /// Words a clinical dictation plausibly OPENS a sentence with — authored
+    /// vocabulary, applied only at sentence-initial position so mid-sentence
+    /// behavior is untouched. Anything capitalized that opens a sentence and
+    /// is not here is surfaced for human review (a bare surname is the case
+    /// that motivated the rule).
+    private static let sentenceStartList: Set<String> = [
+        // Function words and pronouns.
+        "the", "this", "that", "these", "those", "there", "then", "they",
+        "she", "his", "her", "him", "her", "its", "our", "your", "their",
+        "all", "any", "both", "each", "few", "more", "most", "other", "some",
+        "such", "only", "same", "than", "very", "just", "also", "not", "yes",
+        "and", "but", "nor", "for", "yet", "with", "without", "into", "onto",
+        "over", "under", "after", "before", "during", "between", "through",
+        "until", "upon", "about", "above", "below", "from", "when", "while",
+        "where", "which", "who", "whose", "please", "today", "now", "here",
+        // Number words (dictated quantities are deliberately distrusted, but
+        // they are not identifiers).
+        "one", "two", "three", "four", "five", "six", "seven", "eight",
+        "nine", "ten", "eleven", "twelve", "fifteen", "twenty", "thirty",
+        "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        "hundred", "thousand", "several",
+        // Clinical narrative starters this product's notes open sentences
+        // with; surnames never collide with these in practice.
+        "patient", "note", "procedure", "preoperative", "postoperative",
+        "intraoperative", "perioperative", "preop", "postop", "estimated",
+        "dressing", "tourniquet", "closure", "incision", "specimen",
+        "implant", "implants", "follow", "contact", "instruction",
+        "instructions", "warning", "anesthesia", "sedation", "position",
+        "positioned", "prepped", "draped", "timeout", "counts", "count",
+        "sponges", "instruments", "needles", "verified", "confirmed",
+        "tolerated", "remained", "resumed", "discharged", "home", "office",
+        "clinic", "vitals", "stable", "awake", "alert", "oriented",
+        "upper", "lower", "left", "right", "bilateral", "midline",
+        "total", "partial", "local", "general", "moderate",
     ]
 
     private static func isValidIPv4(_ s: String) -> Bool {
@@ -621,6 +679,16 @@ struct DeIdentifier {
 
 // MARK: - Redaction report (OpenMed-inspired auditability, v0.2)
 
+/// What a human must do before this artifact may leave the machine
+/// (release doctrine: residual-PII release is acknowledged, never ignored).
+enum DeIdReleaseRequirement: Equatable, Sendable {
+    /// Grades A and B — nothing open; release needs no extra sign-off.
+    case none
+    /// Grades C and D — the review-candidate count and grade must be
+    /// explicitly acknowledged before export or copy.
+    case acknowledgement(reviewCandidates: Int, grade: DeIdRiskGrade)
+}
+
 extension DeIdResult {
     /// Findings grouped and counted per class.
     var findingsByKind: [DeIdKind: Int] {
@@ -648,6 +716,27 @@ extension DeIdResult {
         if candidates == 0 && densest <= 5 { return .yellow }
         if candidates <= 3 && densest <= 5 { return .orange }
         return .red
+    }
+
+    /// What releasing this artifact requires from a human: the release
+    /// doctrine says residual-PII release requires the review-candidate
+    /// count to be ACKNOWLEDGED, never ignored — this turns that doctrine
+    /// into a value the export surfaces can gate on deterministically.
+    var releaseRequirement: DeIdReleaseRequirement {
+        switch riskGrade {
+        case .green, .yellow:
+            return .none
+        case .orange, .red:
+            return .acknowledgement(reviewCandidates: reviewCandidates.count, grade: riskGrade)
+        }
+    }
+
+    /// The one-line acknowledgment prompt for a gated release: names the
+    /// count, the grade, and what a review candidate is. Deterministic,
+    /// PHI-free (counts and grade labels only).
+    var releasePrompt: String {
+        guard case .acknowledgement(let count, let grade) = releaseRequirement else { return "" }
+        return "Risk grade \(grade.rawValue): \(count) capitalized term(s) were left in the teaching copy for a human to review before release. Acknowledge to continue."
     }
 
     /// One audit line for the export log: what was replaced per class, what

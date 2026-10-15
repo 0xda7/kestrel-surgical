@@ -267,23 +267,29 @@ extension SurgeonChecks {
     }
 
     func nerOnnxFindsNamesTheRulesDoNotOwn() throws {
-        // The recall gap the NER mission exists to close: sentence-initial
-        // "Vargas" has no honorific, no roster entry — the rules find
-        // NOTHING (pinned by testHighConfidenceNovelSpanIsAccepted). The
-        // real model behind the seam must close that gap, and the merged
-        // result must contain the novel span without disturbing anything.
-        let text = "Vargas tolerated the procedure well without complication."
-        XCTAssertTrue(DeIdentifier.detect(text: text).isEmpty,
-                      "the fixture must plant no rule findings of its own")
+        // The recall gap the NER mission exists to close: the FIRST word of
+        // a bare multiword name ("Bree" in "Bree Calloway") — the rules'
+        // mid-sentence heuristic needs a lowercase follower, so it flags
+        // only the name's tail, and "Patient" is a whitelisted sentence
+        // starter. The real model behind the seam must own that first word,
+        // and the merged result keeps the rules' flags beside it. (A bare
+        // sentence-initial surname used to be this gap; the rules now flag
+        // it themselves — pinned in SurgeonChecks by
+        // testSentenceInitialSurnameIsAReviewCandidate.)
+        let text = "Patient Bree Calloway called; callback (555) 011-3947."
+        let ruleFindings = DeIdentifier.detect(text: text)
+        XCTAssertTrue(ruleFindings.contains { $0.original == "Calloway" && $0.kind == .reviewCandidate },
+                      "fixture: the rules flag the name's tail")
+        XCTAssertFalse(ruleFindings.contains { $0.original == "Bree" },
+                       "fixture: the rules do not own the name's first word")
         guard let provider = loadProviderIfArtifactPresent() else { return }
         let merged = DeIdentifier.detect(text: text, augmenting: provider)
-        let nameFindings = merged.filter { $0.kind == .personName }
-        XCTAssertFalse(nameFindings.isEmpty,
-                       "the model must own unlabeled person names the rules do not (the v1 recall gap)")
-        for finding in nameFindings {
-            XCTAssertTrue(finding.original.lowercased().contains("vargas"),
-                          "novel name findings must cover the planted name, got '\(finding.original)'")
-        }
+        XCTAssertTrue(
+            merged.contains { $0.original == "Bree" && $0.kind == .personName },
+            "the model must own the name's first word — names the rules do not own (the v1 recall gap)")
+        XCTAssertTrue(
+            merged.contains { $0.original == "Calloway" && $0.kind == .reviewCandidate },
+            "the rules' flag on the tail survives the model merge (rules floor)")
         // And a rules-dense passage: every rules finding survives the merge
         // verbatim (the floor invariant, against the real model).
         let dense = try XCTUnwrap(DeIdEvalCorpus.passages.first).text

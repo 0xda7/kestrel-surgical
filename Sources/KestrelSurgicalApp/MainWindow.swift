@@ -29,6 +29,22 @@ struct MainWindow: View {
             OnboardingView(model: model, controller: firstLaunch)
                 .interactiveDismissDisabled()
         }
+        // ⌘N is a single global keystroke; the only copy of the dictated
+        // clinical text lives in memory. The scribe asks before destroying
+        // it — ScribeModel.requestNewNote raises this dialog only when
+        // ScribeEngine says there is work to lose.
+        .confirmationDialog(
+            "Discard this note and start a new one?",
+            isPresented: Binding(
+                get: { model.newNoteConfirmationNeeded },
+                set: { if !$0 { model.cancelNewNote() } }),
+            titleVisibility: .visible
+        ) {
+            Button("Discard Note & Start New", role: .destructive) { model.confirmNewNote() }
+            Button("Cancel", role: .cancel) { model.cancelNewNote() }
+        } message: {
+            Text("The dictation, parse, and code approvals on screen exist only in this window — nothing has been saved. Clearing them cannot be undone.")
+        }
     }
 
     @ViewBuilder

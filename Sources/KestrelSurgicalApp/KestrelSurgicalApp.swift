@@ -55,9 +55,9 @@ private struct ScribeCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("New Note") { model.startNewNote() }
+            Button("New Note") { model.requestNewNote() }
                 .keyboardShortcut("n", modifiers: .command)
-                .help("Clear the scribe and start a fresh note (⌘N)")
+                .help("Clear the scribe and start a fresh note (⌘N) — asks first when unsaved work would be discarded")
         }
         CommandGroup(replacing: .help) {
             Button("Kestrel Surgical Help") { openWindow(id: "help") }

@@ -134,12 +134,45 @@ final class ScribeModel: ObservableObject {
 
     /// Start a fresh note (⌘N): back to the dictate step with everything
     /// from the previous case cleared. State clearing only — no validation
-    /// lives here, so there is nothing to get wrong.
+    /// lives here, so there is nothing to get wrong. The destructive entry
+    /// point is `requestNewNote`, which confirms first when there is
+    /// unsaved work to lose.
     func startNewNote() {
         step = .dictate
         dictation = ""
         parse = nil
         approvedCodes = []
+    }
+
+    // MARK: - New-note confirmation (⌘N)
+
+    /// True when starting a fresh note would discard unsaved clinical
+    /// work. ScribeEngine owns the single definition; the confirmation
+    /// dialog keys off this so the app can never destroy a dictation on
+    /// one keystroke without asking.
+    var hasUnsavedWork: Bool {
+        ScribeEngine.newNoteWouldDiscardWork(dictation: dictation, parse: parse, approvedCodes: approvedCodes)
+    }
+
+    /// Presented when ⌘N arrives while work would be lost.
+    @Published private(set) var newNoteConfirmationNeeded = false
+
+    /// ⌘N's entry point: confirm before wiping when the scribe holds work.
+    func requestNewNote() {
+        if hasUnsavedWork {
+            newNoteConfirmationNeeded = true
+        } else {
+            startNewNote()
+        }
+    }
+
+    func confirmNewNote() {
+        newNoteConfirmationNeeded = false
+        startNewNote()
+    }
+
+    func cancelNewNote() {
+        newNoteConfirmationNeeded = false
     }
 
     // MARK: - Step transitions
@@ -274,35 +307,119 @@ final class ScribeModel: ObservableObject {
     /// blocked by it, and the trail is never silently reset.
     @Published private(set) var auditNotice: String?
 
-    /// The export the file action writes: the same document bytes as
-    /// `exportDocument`, produced through the audit overload so its
-    /// `exportPerformed` entry lands in the on-disk chain. A store that
-    /// refuses to prove its chain is reported through `auditNotice` and
-    /// receives no writes — the note still exports; the trail is never
-    /// reset, never extended while unproven.
-    func performExport() -> String {
-        guard let parse else { return "" }
-        var audit = AuditLog()
+    /// True when the trail's damage is exactly the recoverable
+    /// interrupted-append crash window — the notice then offers the
+    /// verified, history-preserving repair.
+    @Published private(set) var auditRepairAvailable = false
+
+    /// An export artifact plus its prepared (NOT yet committed) audit
+    /// entry. The `exportPerformed` record is committed only after the
+    /// file write succeeded, so a failed write is never recorded as a
+    /// performed export — the append-only trail stays truthful.
+    struct PreparedExport {
+        let document: String
+        let entry: AuditEntry?
+    }
+
+    /// Build the export document and its audit entry WITHOUT touching the
+    /// store. A store that refuses to prove its chain is reported through
+    /// `auditNotice` and receives no writes — the note still exports; the
+    /// trail is never reset, never extended while unproven.
+    func prepareExport() -> PreparedExport {
+        guard let parse else { return PreparedExport(document: "", entry: nil) }
+        var head = AuditLog.genesisPreviousHash
         var storeIsProvable = false
         switch auditStore.load() {
         case .success(let loaded):
-            audit = loaded.log
+            head = loaded.log.entries.last?.entryHash ?? AuditLog.genesisPreviousHash
             storeIsProvable = true
         case .failure(let refusal):
-            auditNotice = refusal.description
+            reportAuditRefusal(refusal)
         }
-        let seededCount = audit.entries.count
-        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes, audit: &audit)
-        guard storeIsProvable else { return document }
-        // Only the entries this export added (the engine appends exactly
-        // one) chain onto the stored head; replaying the seeded prefix
-        // would rightly be refused by the store.
+        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes)
+        guard storeIsProvable else { return PreparedExport(document: document, entry: nil) }
+        let entry = ScribeEngine.exportAuditEntry(
+            for: parse, approvedCodes: approvedCodes, previousHash: head, timestamp: Date())
+        return PreparedExport(document: document, entry: entry)
+    }
+
+    /// Commit the prepared entry — ONLY after the exported file was
+    /// written. A store that refuses (or whose head moved since prepare)
+    /// is reported; the export itself has already succeeded, so the
+    /// failure is a notice, never a lost file.
+    func commitExport(_ prepared: PreparedExport) {
+        guard let entry = prepared.entry else { return }
         do {
-            try auditStore.append(contentsOf: Array(audit.entries.dropFirst(seededCount)))
+            try auditStore.append(contentsOf: [entry])
         } catch {
-            auditNotice = (error as? AuditLogStoreError)?.description ?? "\(error)"
+            reportAuditRefusal((error as? AuditLogStoreError)
+                ?? .entryDoesNotChain(index: 0, problem: "\(error)"))
         }
-        return document
+    }
+
+    /// Audit the patient-sheet .txt export (the comms surface's own file
+    /// action) — PHI-free detail: stable procedure id and language only.
+    func recordPatientSheetExport(procedureID: String, language: CommsLanguage) {
+        recordAudit(kind: .patientSheetExported,
+                    detail: "procedure=\(procedureID);language=\(language.rawValue);sections=sheet+explainer")
+    }
+
+    /// Audit Copy Note — the full operative note moved to the pasteboard.
+    func recordNoteCopied() {
+        recordAudit(kind: .noteCopied, detail: "artifact=note")
+    }
+
+    /// Audit Copy Teaching Copy — the scrubbed teaching copy moved to the
+    /// pasteboard, with its grade and whether the release gate's
+    /// acknowledgment was given.
+    func recordTeachingCopyCopied(grade: DeIdRiskGrade, reviewCandidates: Int, acknowledged: Bool) {
+        recordAudit(kind: .teachingCopyExported,
+                    detail: "artifact=teachingCopy;grade=\(grade.rawValue);reviewCandidates=\(reviewCandidates);acknowledged=\(acknowledged)")
+    }
+
+    /// Audit the patient-sheet Copy action — a document leaving the app
+    /// through the pasteboard.
+    func recordPatientSheetCopied(language: CommsLanguage) {
+        recordAudit(kind: .noteCopied, detail: "artifact=patientSheet;language=\(language.rawValue)")
+    }
+
+    private func recordAudit(kind: AuditEventKind, detail: String) {
+        do {
+            try auditStore.append(kind: kind, timestamp: Date(), detail: detail)
+        } catch {
+            reportAuditRefusal((error as? AuditLogStoreError)
+                ?? .entryDoesNotChain(index: 0, problem: "\(error)"))
+        }
+    }
+
+    /// Surface a store refusal and detect whether the damage is the
+    /// recoverable interrupted-append shape (the notice then offers the
+    /// verified repair).
+    private func reportAuditRefusal(_ refusal: AuditLogStoreError) {
+        auditNotice = refusal.description
+        if case .success(.interruptedAppend) = auditStore.recoveryPlan() {
+            auditRepairAvailable = true
+        } else {
+            auditRepairAvailable = false
+        }
+    }
+
+    /// The operator's explicit repair of an interrupted append: re-anchor
+    /// forward over the crash window, preserving every stored entry.
+    func repairAuditTrail() {
+        switch auditStore.recoverInterruptedAppend() {
+        case .success(let recovered):
+            auditRepairAvailable = false
+            if case .verified(let count, let head) = recovered.condition {
+                auditNotice = "Audit trail repaired — \(count) entries now verified through head \(String(head.prefix(8)))…. Every entry was preserved; nothing was reset."
+            } else {
+                auditNotice = nil
+            }
+        case .failure(let refusal):
+            // The damage is not (or no longer) the recoverable shape — the
+            // refusal stands, reported with the exact finding.
+            reportAuditRefusal(refusal)
+        }
     }
 
     /// Dismiss an audit notice once read.

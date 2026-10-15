@@ -6,3 +6,8 @@ Kestrel Surgical — install (no Developer ID, ad-hoc signed)
 3. Open the app. First launch shows a 3-step setup.
 
 Nothing phones home. All processing is local.
+
+The app is universal (Apple Silicon and Intel Macs, macOS 13 or later —
+no Rosetta required). Licensing: this copy is commercial software by
+Northlatch Labs — see LICENSE-NOTICE.txt inside the app bundle
+(Contents/Resources) for the terms state.

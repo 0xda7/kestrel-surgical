@@ -1484,27 +1484,36 @@ extension SurgeonChecks {
     }
 
     func testHighConfidenceNovelSpanIsAccepted() {
-        // Sentence-initial "Vargas" is a shape the v0 rules do not own (no
-        // honorific, no roster entry, not a review candidate) — exactly the
-        // recall gap the NER mission exists to close. A confident novel
-        // span becomes a finding of the proposed kind.
-        let word = "Vargas"
-        let text = word + " tolerated the procedure well without complication."
-        let upper = word.utf8.count
-        XCTAssertTrue(DeIdentifier.detect(text: text).isEmpty,
-                      "the fixture must plant no rule findings of its own")
+        // "Bree" — the FIRST word of a bare multiword name — is a shape the
+        // v0 rules do not own: the mid-sentence heuristic requires a
+        // lowercase follower and "Calloway" follows capitalized, so the
+        // rules flag only the name's tail. (Sentence-initial bare surnames
+        // like "Vargas …" became rules review candidates when the release
+        // gate landed — pinned by testSentenceInitialSurnameIsAReviewCandidate.)
+        // A confident novel span becomes a finding of the proposed kind.
+        let word = "Bree"
+        let text = "Patient \(word) Calloway called about the result."
+        let lowerBound = text.utf8.distance(from: text.utf8.startIndex, to: text.utf8.firstIndex(of: UInt8(ascii: "B"))!)
+        let upperBound = lowerBound + word.utf8.count
+        let wordRange = text.range(of: word)!
+        XCTAssertFalse(
+            DeIdentifier.detect(text: text).contains { $0.range.overlaps(wordRange) },
+            "the fixture must plant no rule findings over the novel span")
         let provider = ScriptedNERProvider(spans: [
-            NERSpan(text: word, kind: .personName, lowerBound: 0, upperBound: upper, confidence: 0.9),
+            NERSpan(text: word, kind: .personName, lowerBound: lowerBound, upperBound: upperBound, confidence: 0.9),
         ])
         let merged = DeIdentifier.detect(text: text, augmenting: provider)
-        XCTAssertEqual(merged.count, 1, "exactly the accepted model span may appear")
-        let finding = merged[0]
-        XCTAssertEqual(finding.kind, .personName,
+        let novel = merged.filter { $0.original == word }
+        XCTAssertEqual(novel.count, 1, "exactly the accepted model span covers the novel word")
+        XCTAssertEqual(novel[0].kind, .personName,
                        "a confident novel span is accepted as the proposed kind, not routed to review")
-        XCTAssertEqual(finding.original, word, "the finding carries the text at the span")
-        XCTAssertEqual(finding.range.lowerBound, text.startIndex, "span starts at zero")
-        XCTAssertEqual(finding.range.upperBound, text.utf8.index(text.utf8.startIndex, offsetBy: upper),
-                       "span ends at the proposed offset")
+        XCTAssertEqual(novel[0].range.lowerBound, wordRange.lowerBound, "span starts at the proposed offset")
+        XCTAssertEqual(novel[0].range.upperBound, wordRange.upperBound, "span ends at the proposed offset")
+        // The rules floor survives the merge beside it: the name's TAIL
+        // stays the rules' own review candidate.
+        XCTAssertTrue(
+            merged.contains { $0.original == "Calloway" && $0.kind == .reviewCandidate },
+            "the rules' flag on the name's tail survives the model merge")
     }
 
     // MARK: - Audit log & entitlements (E7/S7.2 + E8/S8.2)
@@ -2648,10 +2657,14 @@ extension SurgeonChecks {
 
     func testProviderEndpointValidationRefusesGarbage() {
         // Refuse, with a reason, everything that is not an http(s) URL with
-        // a host — never coerce, never partially accept.
+        // a LOOPBACK host — never coerce, never partially accept. Named,
+        // LAN, and 127-prefixed look-alike hosts are all outside the
+        // local-only posture the pane enforces.
         let refused = [
             "", "   ", "\n", "not a url", "http://", "http:/missing-host",
             "ftp://127.0.0.1:8080/v1", "127.0.0.1:8080/v1", "//example.com/v1",
+            "https://api.openai.com/v1", "http://192.168.1.5:8080/v1",
+            "http://127.evil.com/v1",
         ]
         for candidate in refused {
             guard case .failure(let reason) = InferenceProvider.validatedEndpoint(candidate) else {
@@ -2718,6 +2731,344 @@ extension SurgeonChecks {
             "http://127.0.0.1:9000/models")
         XCTAssertNil(InferenceProvider.modelsProbeURL(for: "garbage"),
                      "an invalid endpoint has no probe URL — never a guessed one")
+    }
+
+    // MARK: - Privacy posture fixes (release-gate mission, 2026-10-15)
+
+    /// The local-only posture is enforced at the validation seam: any named
+    /// or non-loopback host — cloud, LAN, or a 127-prefixed look-alike —
+    /// is refused with a reason, and a legacy stored non-loopback value
+    /// fails safe to the pinned default. This is what makes "no cloud
+    /// service can be configured" a true sentence in every surface.
+    func testProviderEndpointRefusesNonLoopbackHosts() throws {
+        let refused = [
+            "https://api.openai.com/v1",
+            "http://example.com/v1",
+            "http://192.168.1.5:8080/v1",
+            "http://10.0.0.2/v1",
+            "http://127.evil.com/v1",
+            "http://127.999.0.1/v1",
+            "http://[::ffff:127.0.0.1]/v1",
+        ]
+        for candidate in refused {
+            guard case .failure(let reason) = InferenceProvider.validatedEndpoint(candidate) else {
+                XCTFail("'\(candidate)' is not a loopback address and must be refused")
+                continue
+            }
+            XCTAssertFalse(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           "'\(candidate)': refusal must name the problem")
+            XCTAssertTrue(reason.lowercased().contains("loopback") || reason.lowercased().contains("local"),
+                          "'\(candidate)': the refusal states the local-only posture: \(reason)")
+        }
+        let accepted = [
+            "http://localhost:8080/v1",
+            "http://127.0.0.1:9000",
+            "https://127.42.0.1/v1",
+            "http://[::1]:8080/v1",
+        ]
+        for candidate in accepted {
+            guard case .success = InferenceProvider.validatedEndpoint(candidate) else {
+                XCTFail("'\(candidate)' is a loopback address and must be accepted")
+                continue
+            }
+        }
+        // A stored non-loopback value (saved by an older build) fails safe
+        // to the pinned loopback default — the pane never surfaces it.
+        let (defaults, cleanup) = try providerSuite()
+        defer { cleanup() }
+        defaults.set("https://api.openai.com/v1", forKey: ProviderKeys.endpoint)
+        XCTAssertEqual(InferenceProvider.endpoint(defaults: defaults),
+                       InferenceProvider.defaultEndpoint,
+                       "a stored non-loopback endpoint reads back as the default")
+        // The badge classification is strict on its own: 127-prefixed
+        // look-alikes can never wear the local-only badge.
+        XCTAssertFalse(InferenceProvider.isLoopback("http://127.evil.com/v1"),
+                       "a 127-prefixed DNS name is not loopback")
+        XCTAssertFalse(InferenceProvider.isLoopback("http://127.999.0.1/v1"),
+                       "an out-of-range 127.x address is not loopback")
+    }
+
+    /// A bare sentence-initial patient surname ("Vargas tolerated…") must
+    /// reach the teaching copy FLAGGED (review candidate), never silently
+    /// intact: the text-initial position and the post-abbreviation
+    /// position ("…75 mL. Vargas did well.") are both owned by the rules
+    /// now, while ordinary narrative starters stay unflagged.
+    func testSentenceInitialSurnameIsAReviewCandidate() {
+        let flagged = DeIdentifier.process(
+            "Vargas tolerated the procedure well without complication.",
+            mode: .surrogate, profile: .teaching)
+        XCTAssertTrue(flagged.reviewCandidates.contains { $0.original == "Vargas" },
+                      "a sentence-initial bare surname must be a review candidate")
+        XCTAssertEqual(flagged.riskGrade, .orange,
+                       "the flagged surname grades C — the release gate fires")
+        let postAbbreviation = DeIdentifier.process(
+            "Estimated blood loss was 75 mL. Vargas did well.",
+            mode: .surrogate, profile: .teaching)
+        XCTAssertTrue(postAbbreviation.reviewCandidates.contains { $0.original == "Vargas" },
+                      "a surname after an uppercase abbreviation ending a sentence must be flagged")
+        // Ordinary narrative starters stay out at the positions the rule
+        // judges as sentence-initial — text start and after an uppercase
+        // abbreviation ("mL.") — no alarm fatigue. (Mid-sentence starters
+        // like "…hypoplasia. Estimated blood loss…" are still flagged,
+        // exactly as before this rule existed.)
+        for clean in [
+            "The patient tolerated the procedure well.",
+            "Estimated blood loss was 75 mL. There were no complications.",
+        ] {
+            let result = DeIdentifier.process(clean, mode: .surrogate, profile: .teaching)
+            XCTAssertTrue(result.reviewCandidates.isEmpty,
+                          "ordinary sentence starters must stay unflagged: \(result.reviewCandidates.map(\.original))")
+        }
+    }
+
+    /// The release gate turns the de-ID doctrine ("residual-PII release is
+    /// acknowledged, never ignored") into a value the export surfaces gate
+    /// on: grades A/B are ready, C/D carry the review-candidate count and
+    /// a prompt naming both.
+    func testTeachingReleaseGateDemandsAcknowledgement() {
+        let ready = ScribeEngine.teachingReleaseGate(
+            from: ScribeEngine.begin(dictation: "The patient tolerated the procedure well."))
+        XCTAssertEqual(ready, .ready, "a clean teaching copy releases without sign-off")
+        let gated = ScribeEngine.teachingReleaseGate(
+            from: ScribeEngine.begin(dictation: "Vargas tolerated the procedure well without complication."))
+        guard case .acknowledgementRequired(let count, let grade, let prompt) = gated else {
+            XCTFail("a grade-C teaching copy must demand acknowledgment, got \(gated)")
+            return
+        }
+        XCTAssertEqual(count, 1, "the gate names the review-candidate count")
+        XCTAssertEqual(grade, .orange, "the gate names the grade")
+        XCTAssertTrue(prompt.contains("Risk grade C"), "the prompt names the grade: \(prompt)")
+        XCTAssertTrue(prompt.contains("1"), "the prompt names the count: \(prompt)")
+    }
+
+    /// ⌘N destroys in-memory clinical work: the engine owns the single
+    /// definition of "work to lose", and any dictation, parse, or approved
+    /// code counts.
+    func testNewNoteWouldDiscardWork() {
+        XCTAssertFalse(ScribeEngine.newNoteWouldDiscardWork(dictation: "   ", parse: nil, approvedCodes: []),
+                       "an empty scribe starts fresh without asking")
+        XCTAssertTrue(ScribeEngine.newNoteWouldDiscardWork(dictation: "any dictated words", parse: nil, approvedCodes: []),
+                      "a dictation in progress is work to lose")
+        let parse = ScribeEngine.begin(dictation: DemoCases.all[0].dictation)
+        XCTAssertTrue(ScribeEngine.newNoteWouldDiscardWork(dictation: "", parse: parse, approvedCodes: []),
+                      "a live parse is work to lose even with the field cleared")
+        let codes = ScribeEngine.coding(from: parse).suggestions
+        XCTAssertTrue(ScribeEngine.newNoteWouldDiscardWork(dictation: "", parse: nil, approvedCodes: codes),
+                      "approved codes are work to lose")
+    }
+
+    /// The prepared export entry and the engine's own append produce the
+    /// IDENTICAL entry — the app's write-then-commit ordering (audit the
+    /// performed export only after the file landed) can never drift from
+    /// the engine's definition of the record.
+    func testExportAuditEntryPreparesThenCommitsAfterWrite() throws {
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        let (suggestions, _) = ScribeEngine.coding(from: parse)
+        var audit = AuditLog()
+        _ = ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions, audit: &audit)
+        let appended = try XCTUnwrap(audit.entries.last, "the engine append path produced its entry")
+
+        // Prepare against the same head: byte-identical entry.
+        let prepared = ScribeEngine.exportAuditEntry(
+            for: parse, approvedCodes: suggestions,
+            previousHash: AuditLog.genesisPreviousHash, timestamp: appended.timestamp)
+        XCTAssertEqual(prepared, appended,
+                       "the prepared entry must equal the engine's own appended entry")
+
+        // The deferred commit: the store persists exactly the prepared
+        // entry, and only when the caller commits (nothing touches disk at
+        // prepare time — the store is only written through append).
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        try store.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T16:00:00Z")!,
+                         detail: "procedures=1;codes=0;deidClasses=none")
+        guard case .success(let seeded) = store.load(),
+              let head = seeded.log.entries.last?.entryHash else {
+            XCTFail("fixture setup: the store must load with a head")
+            return
+        }
+        let entryAfterHead = ScribeEngine.exportAuditEntry(
+            for: parse, approvedCodes: suggestions,
+            previousHash: head, timestamp: isoInstant("2026-10-15T16:05:00Z")!)
+        try store.append(contentsOf: [entryAfterHead])
+        guard case .success(let committed) = store.load() else {
+            XCTFail("the committed store must load")
+            return
+        }
+        XCTAssertEqual(committed.log.entries.count, 2, "prepare wrote nothing; commit wrote exactly one")
+        XCTAssertEqual(committed.log.entries.last, entryAfterHead,
+                       "the persisted entry is the prepared bytes, unchanged")
+    }
+
+    /// THE CRASH-WINDOW DRILL: reproduce the exact interrupted-append state
+    /// (entry fsynced, anchor write lost) — load refuses, the recovery plan
+    /// names the shape, the operator's repair re-anchors forward with every
+    /// entry preserved byte-for-byte, and the trail accepts appends again.
+    /// Non-recoverable damage (truncation, a lying anchor head) refuses.
+    func testAuditStoreRecoversInterruptedAppendPreservingHistory() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        try store.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T09:00:00Z")!,
+                         detail: "procedures=1;codes=0;deidClasses=none")
+        let staleAnchor = try Data(contentsOf: directory.appendingPathComponent("anchor.json"))
+        try store.append(kind: .exportPerformed, timestamp: isoInstant("2026-10-15T09:05:00Z")!,
+                         detail: "procedures=1;codes=2;deidClasses=date")
+        // Crash window: restore the anchor as it was after entry #1.
+        try staleAnchor.write(to: directory.appendingPathComponent("anchor.json"))
+
+        // The refusal stands — nothing auto-repairs.
+        guard case .failure(.anchorMismatch(let anchorCount, _, let entryCount, _)) = store.load() else {
+            XCTFail("the interrupted-append state must refuse to load")
+            return
+        }
+        XCTAssertEqual(anchorCount, 1)
+        XCTAssertEqual(entryCount, 2)
+
+        // The plan names exactly this shape, with the verified true head.
+        let entriesBefore = try rawAuditEntries(in: directory)
+        guard case .success(.interruptedAppend(let planAnchor, let planEntries, let planHead))
+            = store.recoveryPlan() else {
+            XCTFail("the crash window must diagnose as interruptedAppend")
+            return
+        }
+        XCTAssertEqual(planAnchor, 1)
+        XCTAssertEqual(planEntries, 2)
+        XCTAssertEqual(planHead, try JSONDecoder().decode(
+            AuditEntry.self, from: Data(entriesBefore.components(separatedBy: "\n")[1].utf8)).entryHash,
+            "the recovered head is the file's actual last entry hash")
+
+        // The operator's repair: history preserved, store verified, and
+        // the trail accepts appends again.
+        guard case .success(let recovered) = store.recoverInterruptedAppend() else {
+            XCTFail("the verified repair must succeed")
+            return
+        }
+        XCTAssertEqual(recovered.condition, .verified(entryCount: 2, headHash: planHead))
+        XCTAssertEqual(try rawAuditEntries(in: directory), entriesBefore,
+                       "recovery re-anchors only — every stored entry byte survives")
+        try store.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T09:10:00Z")!,
+                         detail: "procedures=1;codes=0;deidClasses=none")
+        guard case .success(let extended) = store.load() else {
+            XCTFail("the recovered trail must accept appends")
+            return
+        }
+        XCTAssertEqual(extended.log.entries.count, 3)
+
+        // Damage that is NOT the crash window is never repaired:
+        // (a) tail truncation — the anchor is AHEAD of the file.
+        let truncated = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: truncated) }
+        let truncStore = AuditLogStore(directory: truncated)
+        for i in 0..<3 {
+            try truncStore.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T10:0\(i):00Z")!,
+                                  detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        var lines = try rawAuditEntries(in: truncated).components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        _ = lines.removeLast()
+        try writeRawAuditEntries(lines.joined(separator: "\n") + "\n", to: truncated)
+        guard case .failure(.anchorMismatch) = truncStore.recoveryPlan() else {
+            XCTFail("truncation must not be offered recovery")
+            return
+        }
+        guard case .failure = truncStore.recoverInterruptedAppend() else {
+            XCTFail("truncation must refuse the repair")
+            return
+        }
+        // (b) a lying anchor head: the count says 1, the head names nothing
+        // in the chain — not the file's own prefix, so not provable.
+        let lying = AuditStoreAnchor(entryCount: 1, headHash: String(repeating: "f", count: 64))
+        try JSONEncoder().encode(lying).write(to: truncated.appendingPathComponent("anchor.json"))
+        guard case .failure(.anchorMismatch) = truncStore.recoveryPlan() else {
+            XCTFail("a lying anchor head must not be offered recovery")
+            return
+        }
+    }
+
+    /// Two instances of the app (`open -n`) exporting concurrently must
+    /// serialize on the store's inter-process lock: after concurrent
+    /// appends the chain verifies, the anchor matches, and no line was
+    /// interleaved. Without the lock this race bricks the trail as a
+    /// permanent anchorMismatch.
+    func testAuditStoreSerializesConcurrentWriters() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        let writers = 8
+        let appendsEach = 3
+        DispatchQueue.concurrentPerform(iterations: writers) { writer in
+            for i in 0..<appendsEach {
+                _ = try? store.append(
+                    kind: .exportPerformed,
+                    timestamp: isoInstant("2026-10-15T11:00:00Z")!.addingTimeInterval(TimeInterval(writer * 100 + i)),
+                    detail: "procedures=1;codes=\(writer)-\(i);deidClasses=none")
+            }
+        }
+        guard case .success(let loaded) = store.load() else {
+            XCTFail("concurrent writers must leave a verifiable chain — the lock serialized them")
+            return
+        }
+        XCTAssertEqual(loaded.log.entries.count, writers * appendsEach,
+                       "every append landed — none lost, none duplicated")
+        guard case .verified(let count, _) = loaded.condition else {
+            XCTFail("the anchor must match the file after concurrent appends")
+            return
+        }
+        XCTAssertEqual(count, writers * appendsEach)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("audit.lock").path),
+            "the store keeps its lock file beside the entries and anchor")
+    }
+
+    /// The audit vocabulary covers every exit the product documents:
+    /// patient-sheet exports and pasteboard copies record their own kinds,
+    /// with stable raw values audit tooling can rely on.
+    func testAuditEventVocabularyCoversCopiesAndPatientSheets() throws {
+        XCTAssertEqual(AuditEventKind.patientSheetExported.rawValue, "patientSheetExported")
+        XCTAssertEqual(AuditEventKind.noteCopied.rawValue, "noteCopied")
+        XCTAssertEqual(AuditEventKind.teachingCopyExported.rawValue, "teachingCopyExported")
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        let base = try XCTUnwrap(isoInstant("2026-10-15T12:00:00Z"))
+        try store.append(kind: .patientSheetExported, timestamp: base,
+                         detail: "procedure=carpal-tunnel-release;language=en;sections=sheet+explainer")
+        try store.append(kind: .noteCopied, timestamp: base.addingTimeInterval(60), detail: "artifact=note")
+        try store.append(kind: .teachingCopyExported, timestamp: base.addingTimeInterval(120),
+                         detail: "artifact=teachingCopy;grade=D;reviewCandidates=8;acknowledged=true")
+        guard case .success(let loaded) = store.load() else {
+            XCTFail("the new kinds must round-trip through the store")
+            return
+        }
+        XCTAssertEqual(loaded.log.entries.map(\.kind),
+                       [.patientSheetExported, .noteCopied, .teachingCopyExported])
+    }
+
+    /// The demo script tells partners the truth the engine prints: every
+    /// bundled demo case grades D (supervised export) with review
+    /// candidates, so the script must acknowledge them and must never
+    /// claim the teaching copy is "fully de-identified".
+    func testDemoScriptMatchesEngineGrades() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let script = try String(
+            contentsOf: repoRoot.appendingPathComponent("docs/DESIGN-PARTNER-DEMO.md"),
+            encoding: .utf8)
+        XCTAssertFalse(script.contains("fully de-identified"),
+                       "the demo script must not claim full de-identification the engine contradicts")
+        XCTAssertTrue(script.lowercased().contains("acknowledg"),
+                      "the script walks the release acknowledgment partners will actually see")
+        for demo in DemoCases.all {
+            let result = DeIdentifier.process(demo.dictation, mode: .surrogate, profile: .teaching)
+            XCTAssertFalse(result.reviewCandidates.isEmpty,
+                           "\(demo.id): the demo teaching copy carries review candidates — the script must present them")
+            XCTAssertEqual(result.riskGrade, .red,
+                           "\(demo.id): the demo teaching copy grades D — supervised export, as the script says")
+        }
     }
 
     static let __checkSet = CheckSet(
@@ -2869,6 +3220,15 @@ extension SurgeonChecks {
             .init(name: "testProviderEndpointValidationRefusesGarbage") { $0.testProviderEndpointValidationRefusesGarbage() },
             .init(name: "testProviderLoopbackClassification") { $0.testProviderLoopbackClassification() },
             .init(name: "testProviderModelsProbeURL") { $0.testProviderModelsProbeURL() },
+            .init(name: "testProviderEndpointRefusesNonLoopbackHosts") { try $0.testProviderEndpointRefusesNonLoopbackHosts() },
+            .init(name: "testSentenceInitialSurnameIsAReviewCandidate") { $0.testSentenceInitialSurnameIsAReviewCandidate() },
+            .init(name: "testTeachingReleaseGateDemandsAcknowledgement") { $0.testTeachingReleaseGateDemandsAcknowledgement() },
+            .init(name: "testNewNoteWouldDiscardWork") { $0.testNewNoteWouldDiscardWork() },
+            .init(name: "testExportAuditEntryPreparesThenCommitsAfterWrite") { try $0.testExportAuditEntryPreparesThenCommitsAfterWrite() },
+            .init(name: "testAuditStoreRecoversInterruptedAppendPreservingHistory") { try $0.testAuditStoreRecoversInterruptedAppendPreservingHistory() },
+            .init(name: "testAuditStoreSerializesConcurrentWriters") { try $0.testAuditStoreSerializesConcurrentWriters() },
+            .init(name: "testAuditEventVocabularyCoversCopiesAndPatientSheets") { try $0.testAuditEventVocabularyCoversCopiesAndPatientSheets() },
+            .init(name: "testDemoScriptMatchesEngineGrades") { try $0.testDemoScriptMatchesEngineGrades() },
             .init(name: "testOnboardingCopyCarriesBothLanguages") { $0.testOnboardingCopyCarriesBothLanguages() },
             .init(name: "testCommsChromeCarriesBothLanguages") { $0.testCommsChromeCarriesBothLanguages() },
             .init(name: "testHelpTopicsMatchAcrossLanguages") { $0.testHelpTopicsMatchAcrossLanguages() },

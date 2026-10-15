@@ -13,7 +13,7 @@ xattr -cr "/Applications/Kestrel Surgical.app"
 
 3. Launch. First launch shows a three-screen onboarding (language, privacy, sample tour); it runs once per machine.
 
-Requirements: macOS 13 or later, microphone optional (typing always works).
+Requirements: macOS 13 or later; the app is universal (Apple Silicon and Intel both run natively — no Rosetta needed); microphone optional (typing always works).
 
 ## 2. First launch, in order
 
@@ -54,12 +54,17 @@ Claims fields: `product` must be exactly `kestrel-surgical`; `expiresAt` is ISO-
 
 Location: `~/Library/Application Support/Kestrel Surgical/audit/`
 
-- `entries.jsonl` — one JSON entry per line, append-only. Entries carry counts and labels only (procedures, codes, de-ID classes) — no PHI, by check.
+- `entries.jsonl` — one JSON entry per line, append-only. Entries carry counts and labels only (procedures, codes, de-ID classes, languages) — no PHI, by check.
 - `anchor.json` — the entry count plus the chain head hash, rewritten atomically after every append.
+- `audit.lock` — the inter-process lock; two instances of the app (someone used `open -n`) serialize their writes through it instead of corrupting the chain.
 
-One entry is appended per export (.txt and PDF both). Load re-verifies the whole chain and judges the anchor against the file; any edit, truncation, or interrupted write refuses with an exact finding, and the app **never resets or extends** a log it cannot prove. A missing directory is reported as fresh (never as verified).
+Entries are written for every artifact that leaves the app: exports (.txt and PDF both, via the Output step), patient-sheet exports and copies (Patient Sheet window), and clipboard copies of the note or teaching copy. The `exportPerformed` entry commits only after the exported file actually landed on disk. Load re-verifies the whole chain and judges the anchor against the file; any edit, truncation, or interrupted write refuses with an exact finding, and the app **never resets or extends** a log it cannot prove. A missing directory is reported as fresh (never as verified).
 
-Reading the trail (one line per export, `detail` carries the counts; the
+### The interrupted-write repair
+
+If the app ever crashed (or the disk filled) in the instant between writing an audit entry and rewriting its anchor, every later load refuses with an anchor mismatch. That one damage shape has a verified, history-preserving repair: the audit notice in the app offers **Repair Interrupted Write**, which re-anchors forward to the file's actual verified tail — every stored entry survives byte-for-byte. The repair is offered only for exactly that shape; truncation, edited entries, and foreign anchors still refuse (and should be reviewed with Northlatch).
+
+Reading the trail (one line per recorded action, `detail` carries the counts; the
 files exist after the first export from the app):
 
 ```bash
@@ -79,7 +84,7 @@ Back up both; restore by copying back. Notes are exported by the surgeon at Outp
 
 ## 6. The inference endpoint setting
 
-`com.northlatch.kestrel-surgical.inference-endpoint` in UserDefaults; default `http://127.0.0.1:8080/v1`; invalid stored values fail safe to the default. The pane's Test Connection performs one `GET {endpoint}/models` — the app's only possible network touch, fired only on click. Reset:
+`com.northlatch.kestrel-surgical.inference-endpoint` in UserDefaults; default `http://127.0.0.1:8080/v1`; invalid stored values fail safe to the default. **Only loopback addresses on the Mac (localhost, 127.x.x.x, ::1) validate** — saving a cloud or LAN address is refused outright, so the product's "nothing leaves this Mac" posture is enforced by the validation seam, not just stated. The pane's Test Connection performs one `GET {endpoint}/models` — the app's only possible network touch, fired only on click. Reset:
 
 ```bash
 defaults delete com.northlatch.kestrel-surgical inference-endpoint
@@ -124,7 +129,7 @@ the deterministic rules engine either way.
 | Dictation button refuses | mic/speech permission denied, or no on-device recognition | System Settings → Privacy → Microphone; typing always works |
 | No library match indicator | procedure not named in dictation text | name it, or pick it on the review screen |
 | Forward button disabled on review | the note refuses to build — reason shown beside the button | fix what the refusal names (usually laterality) |
-| "Audit log needs attention" alert | audit chain tampered/interrupted | read the alert text (exact finding); the log is never reset — contact Northlatch with the finding |
+| "Audit log needs attention" alert | audit chain tampered/interrupted | read the alert text (exact finding); if it offers **Repair Interrupted Write**, that is the verified recovery for a crash during an append and preserves the whole trail — otherwise contact Northlatch with the finding |
 | Test Connection unreachable | no local server running at the endpoint | expected; nothing in the product depends on it |
 | Onboarding reappears | `onboarded` default removed | complete it once; it will not return |
 
@@ -140,6 +145,6 @@ From the repo root:
 swift run surgeon-checks
 ```
 
-166 checks, exit 0. The same command runs in CI on every push; where the
+175 checks, exit 0. The same command runs in CI on every push; where the
 NER artifact (§7) is absent, the model-tier checks print an explicit SKIP
 and everything else still runs.

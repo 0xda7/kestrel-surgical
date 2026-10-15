@@ -3,9 +3,22 @@
 <plist version="1.0">
 <dict>
 	<key>files</key>
-	<dict/>
+	<dict>
+		<key>Resources/LICENSE-NOTICE.txt</key>
+		<data>
+		b1163IgrJgEdf3kx7Rds/fAlKJM=
+		</data>
+	</dict>
 	<key>files2</key>
-	<dict/>
+	<dict>
+		<key>Resources/LICENSE-NOTICE.txt</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			exg0CzgQchVu99zdODU5lkTcnZ3seoSFJLT13ZsiJQ4=
+			</data>
+		</dict>
+	</dict>
 	<key>rules</key>
 	<dict>
 		<key>^Resources/</key>

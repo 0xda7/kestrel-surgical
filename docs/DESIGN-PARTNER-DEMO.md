@@ -32,23 +32,23 @@ xattr -cr "/Applications/Kestrel Surgical.app"
 6. Under the field, the indicator reads **"Library match: Augmentation mammoplasty"** (green).
 7. Press **⌘⏎** (or Parse → Review). The Review screen shows editable fields; left pane fields, right pane refusals/coding/live note.
 8. In the **CPT suggestions** card, approve `19325-50` with the toggle (the rationale states why modifier 50 applies). The note preview (bottom right) is live.
-9. Press **⌘⏎** (Generate Note). The Output screen shows the finished operative note, the approved code, and the **teaching copy** with its risk badge (the identifiers you saw in the dictation — name, SSN, phone — are replaced with fictional surrogates; the redaction report below lists what was scrubbed).
+9. Press **⌘⏎** (Generate Note). The Output screen shows the finished operative note, the approved code, and the **teaching copy** with its risk badge. The identifiers you saw in the dictation — name, SSN, phone — are replaced with fictional surrogates (the redaction report below lists what was scrubbed). The badge reads **D · supervised export**: capitalized terms the de-identifier will not guess about ("Preoperative", "Mentor", …) are left in as **review candidates** for a human — the count is in the report line. That badge is the product refusing to promise what it cannot prove.
 10. Click **Patient Sheet** — instructions plus a consent explainer. Switch the **Español** segment: the whole sheet, headings included, changes language. Close it.
-11. Click **Export PDF…** (or **⌘E**) and save. Open the PDF: paginated, audit line on every page.
-12. Press **⌘N** — everything clears back to the Dictate step, ready for the next case.
+11. Click **Export PDF…** (or **⌘E**) and save. Because the grade is D, the app first asks you to **acknowledge** the review candidates before anything leaves the machine — click **Acknowledge & Continue**, then save. Open the PDF: paginated, audit line on every page.
+12. Press **⌘N** — the app asks before discarding (nothing has been saved yet); confirm, and everything clears back to the Dictate step, ready for the next case.
 
 ### Case 2 — laterality the app must ask about
 
 13. **Load Demo…** → **Left carpal tunnel release**. ⌘⏎. Note the **Tourniquet (minutes)** field already parsed ("45").
 14. On Review, click the **Laterality** picker (Left / Right / Bilateral) and switch to **Right** — watch the CPT suggestion change its modifier (LT → RT) and the note preview re-render.
-15. ⌘⏎ to Output. **Copy Teaching Copy** puts the scrubbed copy on the clipboard — paste anywhere to see it is fully de-identified. ⌘N.
+15. ⌘⏎ to Output. **Copy Teaching Copy** asks for the same grade-D **acknowledgment**, then puts the scrubbed copy and its redaction report on the clipboard — paste anywhere to see the scrubbed text and the review candidates the report counts (the badge said D, and the copy still carries the flagged terms for a human to clear). ⌘N, confirm.
 
 ### Case 3 — the refusal doctrine (the important one)
 
 16. **Load Demo…** → **Left carpal tunnel release** again. ⌘⏎ to Review.
 17. In the dictation spirit of ambiguity: click **Back** (⌘←), and in the dictation text change "left carpal tunnel syndrome" to "left and right carpal tunnel syndrome". Press ⌘⏎.
 18. *Expected:* Review now shows an orange refusal banner — the note refuses to build without a confirmed side — and the forward button is **disabled with the reason beside it**. This is wrong-site prevention working.
-19. Set **Bilateral** in the Laterality picker: the refusal clears and forward enables. ⌘⏎ to Output, then ⌘N.
+19. Set **Bilateral** in the Laterality picker: the refusal clears and forward enables. ⌘⏎ to Output, then ⌘N (confirm the discard) .
 
 ### Cases 4 and 5 — the rest of the kit
 
@@ -64,14 +64,14 @@ xattr -cr "/Applications/Kestrel Surgical.app"
 ## Part 4 — Help, settings, and the audit trail
 
 25. Press **⌘?** — the Help window, same topics in English and Spanish (segmented picker, top right).
-26. Press **⌘,** — Settings → Inference. One field: a local endpoint, default `http://127.0.0.1:8080/v1`, badge "Local only". Click **Test Connection**: it reports no server answered — *and says that is expected*; nothing in the product depends on it. There are no cloud options.
+26. Press **⌘,** — Settings → Inference. One field: a local endpoint, default `http://127.0.0.1:8080/v1`, badge "Local only". The field refuses to save anything that is not a loopback address on this Mac — there are no cloud options, and none can be configured. Click **Test Connection**: it reports no server answered — *and says that is expected*; nothing in the product depends on it.
 27. Optional, Terminal:
 
 ```bash
 tail -3 ~/Library/Application\ Support/Kestrel\ Surgical/audit/entries.jsonl
 ```
 
-Each line is one export you performed — counts only, no patient data. Try editing a character in that file with a text editor and exporting again: the app reports the audit log needs attention (exact finding) and refuses to extend it. Undo your edit.
+Each line is one recorded action — exports (.txt, PDF, patient sheets) and clipboard copies each write their own entry, counts only, no patient data. Try editing a character in that file with a text editor and exporting again: the app reports the audit log needs attention (exact finding) and refuses to extend it. Undo your edit.
 
 ---
 

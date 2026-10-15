@@ -12,8 +12,11 @@ import UniformTypeIdentifiers
 /// Spanish from the same fixed tables. Deterministic text in, deterministic
 /// text out — this view renders and exports, never edits. An uncovered
 /// procedure surfaces the core's refusal verbatim; a generic sheet is never
-/// shown.
+/// shown. Both exits — Export .txt and Copy — land in the audit trail
+/// after they succeed, so the trail's coverage matches what the product
+/// documents it records.
 struct CommsView: View {
+    @ObservedObject var model: ScribeModel
     let procedureID: String
 
     @State private var language: CommsLanguage = .en
@@ -105,8 +108,12 @@ struct CommsView: View {
 
     private var actionBar: some View {
         HStack(spacing: 12) {
-            Button("Copy") { copyToPasteboard(documentText) }
+            Button("Copy") {
+                copyToPasteboard(documentText)
+                model.recordPatientSheetCopied(language: language)
+            }
                 .disabled(sheetResult.isFailure)
+                .help("Copy the patient sheet and consent explainer (recorded in the audit trail)")
             Spacer()
             Button("Export .txt") { exportDocument() }
                 .buttonStyle(.borderedProminent)
@@ -120,7 +127,8 @@ struct CommsView: View {
 
     /// Export through the system save panel, the same pattern OutputView
     /// uses. Cancel is a no-op; a write failure surfaces as an alert —
-    /// never a silent loss.
+    /// never a silent loss. The audit entry lands only after the write
+    /// succeeded, so a failed save is never recorded as an export.
     private func exportDocument() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
@@ -130,7 +138,9 @@ struct CommsView: View {
             try documentText.write(to: url, atomically: true, encoding: .utf8)
         } catch {
             exportError = error.localizedDescription
+            return
         }
+        model.recordPatientSheetExport(procedureID: procedureID, language: language)
     }
 
     private func copyToPasteboard(_ text: String) {

@@ -32,9 +32,14 @@ public enum InferenceProvider {
     // MARK: - Validation
 
     /// Validate a raw endpoint string. Accepted: an http:// or https:// URL
-    /// with a non-empty host; surrounding whitespace is trimmed. Everything
-    /// else — empty, non-URL text, other schemes, hostless URLs — is refused
-    /// with a reason naming the problem, never coerced.
+    /// whose host is a LOOPBACK address on this Mac (`localhost`,
+    /// `127.x.x.x`, `::1`); surrounding whitespace is trimmed. Everything
+    /// else — empty, non-URL text, other schemes, hostless URLs, and any
+    /// named or non-loopback addressed host (LAN or internet, including
+    /// look-alikes such as `127.evil.com`) — is refused with a reason
+    /// naming the problem, never coerced. The product's privacy posture
+    /// ("no cloud service can be configured") is enforced here, at the
+    /// single validation seam every read, write, and probe goes through.
     public static func validatedEndpoint(_ raw: String) -> Result<String, String> {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -49,6 +54,9 @@ public enum InferenceProvider {
         }
         guard let host = url.host, !host.isEmpty else {
             return .failure("The endpoint is missing a host — it should name a server, for example \(defaultEndpoint).")
+        }
+        guard isLoopbackHost(host) else {
+            return .failure("'\(host)' is not a loopback address on this Mac. Only local servers (localhost, 127.x.x.x, ::1) can be configured — the product sends nothing to any other host, so no cloud or LAN endpoint is accepted.")
         }
         return .success(trimmed)
     }
@@ -86,16 +94,31 @@ public enum InferenceProvider {
 
     // MARK: - Local-only posture
 
-    /// True when the endpoint's host is loopback (`localhost`, any
-    /// 127.x.x.x address, or `::1`). The product posture is local-only —
-    /// the pane shows its "Local only" badge on loopback endpoints and
-    /// states plainly when a configured host is something else.
+    /// True when the endpoint's host is loopback (`localhost`, a real
+    /// 127.x.x.x IPv4 address, or `::1`). The product posture is local-only
+    /// and — since validation began refusing every other host — this also
+    /// describes every endpoint that can be saved; the classification stays
+    /// strict on its own so a look-alike host (`127.evil.com`, `127.999.0.1`)
+    /// can never wear the local-only badge.
     public static func isLoopback(_ endpoint: String) -> Bool {
         guard case .success(let valid) = validatedEndpoint(endpoint),
-              let host = URL(string: valid)?.host?.lowercased() else {
+              let host = URL(string: valid)?.host else {
             return false
         }
-        return host == "localhost" || host == "::1" || host.hasPrefix("127.")
+        return isLoopbackHost(host)
+    }
+
+    /// Strict loopback test on the bare host: `localhost`, `::1`, or a
+    /// well-formed IPv4 address whose first octet is 127. A host that merely
+    /// STARTS with "127." (`127.evil.com`, `127.999.0.1`) is not loopback.
+    static func isLoopbackHost(_ rawHost: String) -> Bool {
+        let host = rawHost.lowercased()
+        if host == "localhost" || host == "::1" { return true }
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard octets.count == 4 else { return false }
+        return octets.allSatisfy { octet in
+            (1...3).contains(octet.count) && octet.allSatisfy(\.isNumber) && (Int(octet) ?? 256) <= 255
+        } && Int(octets[0]) == 127
     }
 
     // MARK: - Protocol surface

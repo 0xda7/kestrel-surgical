@@ -186,7 +186,7 @@ struct ProviderPaneView: View {
     private var doctrineFooter: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("This endpoint is used only for verification passes against an OpenAI-compatible server you run locally (ADR-003 §4: protocol-level, never a build-time dependency). Operative notes, CPT suggestions, and knowledge-base answers are produced entirely by the deterministic core on this Mac — none of them call a model, and none of them change when this endpoint is unreachable.")
-            Text("There are no cloud options. Nothing is sent anywhere except to the endpoint above, and local servers need no API key — none is stored.")
+            Text("There are no cloud options, and the field enforces it: only loopback addresses on this Mac (localhost, 127.x.x.x, ::1) can be saved — anything else is refused. Local servers need no API key — none is stored.")
         }
         .font(.caption)
         .foregroundStyle(.secondary)

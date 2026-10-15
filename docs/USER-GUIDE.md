@@ -14,7 +14,7 @@ Kestrel drafts; you decide. When it is not sure, it refuses and tells you why. I
 2. **Review** — everything Kestrel parsed, editable. The note preview on the right updates live. Forward is disabled until the note can build honestly, and the reason is always shown next to the button.
 3. **Output** — the finished note, approved codes, and de-identified teaching copy. Copy to the clipboard or export as .txt or PDF.
 
-Advance with **⌘⏎** (or ⌘→), go back with **⌘←**, start a fresh note with **⌘N**, get help with **⌘?**.
+Advance with **⌘⏎** (or ⌘→), go back with **⌘←**, start a fresh note with **⌘N** (it asks before discarding unsaved work), get help with **⌘?**.
 
 ## Dictating
 
@@ -46,7 +46,7 @@ The teaching copy is your dictation scrubbed of identifiers, with a redaction re
 | C | Review needed before release |
 | D | Supervised export only |
 
-Grade C and D mean a human looks before it leaves.
+Grade C and D mean a human looks before it leaves: when you export or copy a grade C/D teaching copy, Kestrel asks you to **acknowledge the review-candidate count first** — residual terms are acknowledged, never ignored.
 
 ## Patient sheets (English / Spanish)
 
@@ -60,11 +60,11 @@ Ask the bundled patient-education corpus a question (recovery, activity, wound c
 
 **Export .txt** writes one file: the note, approved codes, teaching copy, and the de-identification report. **Export PDF (⌘E)** writes the same document as a paginated PDF with the audit line on every page.
 
-Every export is recorded in a tamper-evident audit log on this Mac (a hash chain with an anchored head). If the log is ever damaged or edited, the app tells you and refuses to extend it — it never silently resets.
+Every artifact that leaves the app is recorded in a tamper-evident audit log on this Mac (a hash chain with an anchored head): .txt and PDF exports, patient-sheet exports, and clipboard copies of the note or teaching copy each write their own entry — counts only, never patient data. If the log is ever damaged or edited, the app tells you and refuses to extend it — it never silently resets. When the damage is an interrupted write (the audit entry landed but its anchor did not — a crash or full disk during an export), the app offers a verified repair that preserves the whole trail.
 
 ## Settings (⌘,)
 
-The **Inference** pane holds one setting: the address of a local OpenAI-compatible server, used only by future verification passes. The default is a loopback address. Nothing in the product depends on it; notes, codes, and answers are produced entirely on this Mac with or without it. There are no cloud options, and none can be configured.
+The **Inference** pane holds one setting: the address of a local OpenAI-compatible server, used only by future verification passes. The default is a loopback address. Only loopback addresses on this Mac (localhost, 127.x.x.x, ::1) can be saved — the field refuses everything else, so no cloud or network endpoint can be configured. Nothing in the product depends on it; notes, codes, and answers are produced entirely on this Mac with or without it.
 
 ## Privacy, in one line
 

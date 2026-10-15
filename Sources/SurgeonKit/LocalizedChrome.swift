@@ -193,7 +193,8 @@ public enum HelpContent {
             HelpTopic(
                 key: "teaching",
                 title: "Teaching copy and risk grades",
-                body: "The teaching copy is your dictation scrubbed of identifiers, with a redaction report. Each copy carries a release-risk grade: A low risk, B replaced, C review needed, D supervised export. Grade C and D mean a human looks before it leaves."),
+                body: "The teaching copy is your dictation scrubbed of identifiers, with a redaction report. Each copy carries a release-risk grade: A low risk, B replaced, C review needed, D supervised export. Grade C and D mean a human looks before it leaves — the app asks you to acknowledge the review-candidate count before the copy is exported or copied."),
+
             HelpTopic(
                 key: "patient",
                 title: "Patient sheets in English and Spanish",
@@ -205,11 +206,11 @@ public enum HelpContent {
             HelpTopic(
                 key: "export",
                 title: "Export and the audit trail",
-                body: "Export .txt writes the note, approved codes, teaching copy, and the de-identification report as one file. Export PDF writes the same document as a paginated PDF with the audit line on every page. Each export is recorded in a hash-chained audit log stored on this Mac; the chain detects tampering and refuses to extend a log it cannot prove."),
+                body: "Export .txt writes the note, approved codes, teaching copy, and the de-identification report as one file. Export PDF writes the same document as a paginated PDF with the audit line on every page. Every artifact that leaves the app — .txt and PDF exports, patient sheets, and clipboard copies of the note or teaching copy — is recorded in a hash-chained audit log stored on this Mac; the chain detects tampering and refuses to extend a log it cannot prove."),
             HelpTopic(
                 key: "privacy",
                 title: "Privacy: nothing leaves this Mac",
-                body: "Dictation, notes, de-identification, coding suggestions, and knowledge answers are produced entirely on this machine by deterministic code. No cloud service is used, and none can be configured. The only network the app can perform is a Test Connection probe to a local endpoint you configure in Settings — and nothing in the product depends on it."),
+                body: "Dictation, notes, de-identification, coding suggestions, and knowledge answers are produced entirely on this machine by deterministic code. No cloud service is used, and none can be configured: the Settings field refuses every address that is not a loopback on this Mac. The only network the app can perform is a Test Connection probe to that endpoint — and nothing in the product depends on it."),
             HelpTopic(
                 key: "shortcuts",
                 title: "Keyboard shortcuts",
@@ -238,7 +239,7 @@ public enum HelpContent {
             HelpTopic(
                 key: "teaching",
                 title: "Copia docente y grados de riesgo",
-                body: "La copia docente es su dictado sin identificadores, acompañado de un informe de depuración. Cada copia lleva un grado de riesgo de publicación: A riesgo bajo, B reemplazado, C requiere revisión, D exportación supervisada. Los grados C y D significan que una persona revisa antes de que salga."),
+                body: "La copia docente es su dictado sin identificadores, acompañado de un informe de depuración. Cada copia lleva un grado de riesgo de publicación: A riesgo bajo, B reemplazado, C requiere revisión, D exportación supervisada. Los grados C y D significan que una persona revisa antes de que salga: la aplicación le pide reconocer el conteo de términos pendientes antes de exportar o copiar."),
             HelpTopic(
                 key: "patient",
                 title: "Hojas para el paciente en inglés y español",
@@ -250,11 +251,11 @@ public enum HelpContent {
             HelpTopic(
                 key: "export",
                 title: "Exportación y registro de auditoría",
-                body: "Exportar .txt escribe la nota, los códigos aprobados, la copia docente y el informe de desidentificación en un solo archivo. Exportar PDF escribe el mismo documento como un PDF paginado con la línea de auditoría en cada página. Cada exportación se registra en una bitácora de auditoría con cadena de hash guardada en esta Mac; la cadena detecta manipulaciones y se rehúsa a extender una bitácora que no puede probar."),
+                body: "Exportar .txt escribe la nota, los códigos aprobados, la copia docente y el informe de desidentificación en un solo archivo. Exportar PDF escribe el mismo documento como un PDF paginado con la línea de auditoría en cada página. Todo artefacto que sale de la aplicación — exportaciones .txt y PDF, hojas del paciente y copias al portapapeles de la nota o la copia docente — se registra en una bitácora de auditoría con cadena de hash guardada en esta Mac; la cadena detecta manipulaciones y se rehúsa a extender una bitácora que no puede probar."),
             HelpTopic(
                 key: "privacy",
                 title: "Privacidad: nada sale de esta Mac",
-                body: "El dictado, las notas, la desidentificación, las sugerencias de códigos y las respuestas de conocimientos se producen por completo en esta máquina con código determinista. No se usa ningún servicio en la nube y no se puede configurar ninguno. La única red que la aplicación puede realizar es una prueba de conexión a un servidor local que usted configura en Ajustes — y nada del producto depende de ello."),
+                body: "El dictado, las notas, la desidentificación, las sugerencias de códigos y las respuestas de conocimientos se producen por completo en esta máquina con código determinista. No se usa ningún servicio en la nube y no se puede configurar ninguno: el campo de Ajustes rechaza toda dirección que no sea de bucle local en esta Mac. La única red que la aplicación puede realizar es una prueba de conexión a ese servidor — y nada del producto depende de ello."),
             HelpTopic(
                 key: "shortcuts",
                 title: "Atajos de teclado",

@@ -39,7 +39,7 @@ configured endpoint or embedded artifacts.
 > rules floor intact, primary path NOT switched (G2: shipped engine 1.000,
 > augmented 1.000 — nothing to beat on the current corpus; see STATUS.md
 > for the measured numbers and what a switch decision still needs).
-| v1 verification pass (Sprint 4+) | Local OpenAI-compatible endpoint, operator-configured | protocol-level integration — no product entanglement with any engine (ADR-003 §4) |
+| v1 verification pass (Sprint 4+) | Local OpenAI-compatible endpoint, operator-configured — loopback-only, enforced at the validation seam (every non-loopback host is refused at save) | protocol-level integration — no product entanglement with any engine (ADR-003 §4) |
 
 Two deliberate divergences from OpenMed, kept as differentiators:
 **determinism** (their Faker surrogates are random; ours are hash-stable per

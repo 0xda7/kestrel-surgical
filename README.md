@@ -51,7 +51,7 @@ A complete, working Mac app (`swift run KestrelSurgicalApp`, or the built
   code crosses the product boundary), including performance budgets
   (launch-path, parse, note-generation, pipeline, de-ID) that fail when
   exceeded, and the NER model tier that degrades loudly when the artifact
-  is absent. **166 checks, green**, mutation-proven.
+  is absent. **175 checks, green**, mutation-proven.
 
 ## Docs
 
@@ -87,14 +87,18 @@ backlog/, evals/          epics and evaluation strategy (release gates)
 ## License
 
 © Northlatch Labs. Product code: commercial EULA (LicenseRef-Commercial
-headers). The de-identifier is Apache-2.0 and staged for extraction as the
-open-source `kestrel-medkit` package.
+headers) — see `LICENSE-NOTICE.md` for the terms state (the full EULA is
+drafted for legal review before 1.0-rc1, per ADR-002; a copy ships inside
+the .app bundle at `Contents/Resources/LICENSE-NOTICE.txt`). The
+de-identifier is Apache-2.0 and staged for extraction as the open-source
+`kestrel-medkit` package.
 
 ## Installing without a Developer ID account
 
-The app is ad-hoc signed (no Apple Developer account needed). After moving
-`Kestrel Surgical.app` to `/Applications` (or running from `dist/`), clear
-the quarantine flag once:
+The app is ad-hoc signed (no Apple Developer account needed) and
+universal — Apple Silicon and Intel Macs both run it natively. After
+moving `Kestrel Surgical.app` to `/Applications` (or running from
+`dist/`), clear the quarantine flag once:
 
 ```bash
 xattr -cr "/Applications/Kestrel Surgical.app"

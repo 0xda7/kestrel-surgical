@@ -13,6 +13,18 @@ public enum ScribeStep: Equatable, Sendable {
     case output
 }
 
+/// What releasing a teaching copy requires from a human before it leaves
+/// the machine (the de-ID release doctrine, surfaced for the export and
+/// copy controls).
+public enum TeachingReleaseGate: Equatable, Sendable {
+    /// Grades A and B — nothing open; release proceeds without sign-off.
+    case ready
+    /// Grades C and D — the residual review-candidate count must be
+    /// acknowledged first. `prompt` is the deterministic, PHI-free
+    /// sentence to show.
+    case acknowledgementRequired(reviewCandidates: Int, grade: DeIdRiskGrade, prompt: String)
+}
+
 /// One field edit from the review screen. Free-text cases carry the raw
 /// string; numeric cases carry the parsed value. The engine validates every
 /// edit and answers a refusal for anything it will not accept — an edit can
@@ -201,6 +213,32 @@ public enum ScribeEngine {
         DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching).riskGrade
     }
 
+    /// What releasing THIS parse's teaching copy requires from a human —
+    /// the de-ID release doctrine ("residual-PII release is acknowledged,
+    /// never ignored") as a value the export and copy surfaces gate on.
+    /// Grades A/B are ready; grades C/D demand an explicit acknowledgment
+    /// of the residual review-candidate count before the artifact leaves
+    /// the machine.
+    public static func teachingReleaseGate(from parse: ScribeParse) -> TeachingReleaseGate {
+        let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
+        switch result.releaseRequirement {
+        case .none:
+            return .ready
+        case .acknowledgement(let count, let grade):
+            return .acknowledgementRequired(reviewCandidates: count, grade: grade, prompt: result.releasePrompt)
+        }
+    }
+
+    /// True when starting a fresh note would discard unsaved work: any
+    /// dictation, a parse, or approved codes are present. New Note is a
+    /// global ⌘N keystroke — the app confirms before destroying clinical
+    /// work, and this predicate is the single definition of "work to
+    /// lose" that the confirmation keys off.
+    public static func newNoteWouldDiscardWork(dictation: String, parse: ScribeParse?, approvedCodes: [CPTSuggestion]) -> Bool {
+        let hasDictation = !dictation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasDictation || parse != nil || !approvedCodes.isEmpty
+    }
+
     /// The full export document: the rendered note, the approved codes with
     /// their rationale, the teaching copy, and the De-ID report as the audit
     /// footer — one artifact that can be filed and re-audited as a whole.
@@ -236,13 +274,36 @@ public enum ScribeEngine {
         // The audit timestamp is operational (the moment of export), unlike
         // every other engine input which is caller-supplied for determinism;
         // it lives only in the side-channel log, never in the document.
+        let previousHash = audit.entries.last?.entryHash ?? AuditLog.genesisPreviousHash
+        audit.append(preBuilt: exportAuditEntry(
+            for: parse, approvedCodes: approvedCodes,
+            previousHash: previousHash, timestamp: Date()))
+        return sections.joined(separator: "\n\n") + "\n\n" + teaching.report
+    }
+
+    /// Build — WITHOUT appending — the single `exportPerformed` entry an
+    /// export will commit to the store. Splitting construction from commit
+    /// is what keeps the on-disk chain truthful: the app prepares the
+    /// entry, writes the exported file, and only commits the entry after
+    /// the write succeeded, so a failed write is never recorded as a
+    /// performed export. `previousHash` must name the store head at
+    /// prepare time; `AuditLogStore.append(contentsOf:)` re-proves the
+    /// chain (and refuses if the head moved) at commit time.
+    public static func exportAuditEntry(
+        for parse: ScribeParse,
+        approvedCodes: [CPTSuggestion],
+        previousHash: String,
+        timestamp: Date
+    ) -> AuditEntry {
         let deid = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
         let deidClasses = Set(deid.findings.map(\.kind.rawValue)).sorted().joined(separator: "+")
-        audit.append(
+        let detail = "procedures=\(parse.procedure == nil ? 0 : 1);codes=\(approvedCodes.count);deidClasses=\(deidClasses.isEmpty ? "none" : deidClasses)"
+        return AuditEntry(
             kind: .exportPerformed,
-            timestamp: Date(),
-            detail: "procedures=\(parse.procedure == nil ? 0 : 1);codes=\(approvedCodes.count);deidClasses=\(deidClasses.isEmpty ? "none" : deidClasses)")
-        return sections.joined(separator: "\n\n") + "\n\n" + teaching.report
+            timestamp: timestamp,
+            detail: detail,
+            previousHash: previousHash,
+            entryHash: AuditLog.hash(kind: .exportPerformed, timestamp: timestamp, detail: detail, previousHash: previousHash))
     }
 
     // MARK: - Refusal derivation
