@@ -1,30 +1,36 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-14 — **FACTORY PAUSED at operator request** (operator is
-using the machine; no builds while Kestrel is in use — standing rule).
+Last update: 2026-10-15 — **knowledge-base line landed.** Gated in the
+worktree (`swift run surgeon-checks` → 125 checks, 0 failures, all 6 KB
+checks green), landed on `main` as `ed82304` (first-parent, ahead of
+1e40236), `kestrel-surgical-wt-kb` worktree and `factory/knowledge` branch
+removed. Machine verified idle before builds (no Kestrel processes, 91%
+memory free); all builds `-j2` under `nice`.
 
-## Current state (2026-10-14)
-- PDF/onboarding line: agent running in wt-pdf
+## Current state (2026-10-15)
+- **main @ 596aea3: 128 checks, 0 failures** (verified 2026-10-15, includes
+  the 6 knowledge checks and the PDF line's checks)
+- Knowledge-base line: **landed and cleaned** — see `ed82304` in the table
+  below; journal at `.agents/missions/2026-10-13-knowledge-base/journal.md`
+- PDF/onboarding line: merged as `5b00828`+`c9b9676`; the `wt-pdf` worktree
+  and its branch still exist (cleanup pending — not part of the knowledge
+  landing)
 - Enterprise-completion mission QUEUED: .agents/missions/2026-10-14-enterprise-completion/plan.md
   (docs suite, UI polish, perf checks, demo kit, provider pane) -> then 1.0.0-rc1 assembly
-- main: 125/125 checks; xattr distribution posture committed (1e40236)
 
 ## Older state
 
-- Knowledge-base mission: **finished by the factory, sitting uncommitted** in
-  `../kestrel-surgical-wt-kb` — will be gated and merged when the operator
-  frees the machine.
-- PDF/onboarding mission: **stopped mid-run** at operator request; partial
-  work is harmless in `../kestrel-surgical-wt-pdf`, will be re-run.
-- `main` = 119 checks, 0 failures; all shipped work listed below is safe and
-  committed.
+- 2026-10-14: factory paused at operator request; knowledge line waited
+  uncommitted in `../kestrel-surgical-wt-kb` until the operator freed the
+  machine — landed 2026-10-15 (above).
+- `main` before the knowledge/PDF lines: 119 checks, 0 failures.
 
 Each finished line is: gated (`swift run surgeon-checks` all green), drilled
 (deliberately broken → check must go red → restored), then merged to `main`
 by the supervisor.
 
-## Shipped and merged (main = 119 checks, 0 failures)
+## Shipped and merged (main = 128 checks, 0 failures)
 
 | Commit | What you got |
 |---|---|
@@ -38,6 +44,8 @@ by the supervisor.
 | `23897b4` | Hash-chained audit log + offline license (fail-open-to-trial) |
 | `41e3cbc`+`b126271` | G1 note eval: 45 fixtures, completeness 1.000 |
 | `fb53261`+`db64089` | Patient comms: instruction sheets + consent explainers, EN/ES, 12 procedures |
+| `ed82304` | Knowledge base v0: 8-doc bundled corpus, deterministic cited retrieval, first-class abstention, dosage safety rail (6 checks; gated 125/0 in worktree pre-merge) |
+| `5b00828`+`c9b9676` | PDF export (pinned-date, paginated, audit footer) + 3-step onboarding (commit message: 128 checks green; main re-verified 128/0 on 2026-10-15) |
 
 ## What the product does today
 
@@ -51,7 +59,7 @@ leaves the Mac.
 
 ## Remaining to 1.0 (after the two lines above)
 
-1. Knowledge-base UI wiring (the core is the line in flight)
+1. Knowledge-base UI wiring (deterministic core landed in `ed82304`)
 2. Audit-log persistence (file layer; anchors the chain head — journaled)
 3. ONNX NER v1 (needs artifact download + one package dependency; separate mission)
 4. Notarized installer — **blocked on Developer ID, an operator purchase, not code**
