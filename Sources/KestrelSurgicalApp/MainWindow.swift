@@ -5,13 +5,15 @@
 import SurgeonKit
 import SwiftUI
 
-/// Window content: the step indicator, the active step's view, and the
-/// navigation bar. The bar is where refusals bite — forward is disabled
-/// with the blocking refusal shown beside it, so navigation can never
-/// quietly outrun the core's willingness to build the note.
+/// The scribe section's content: the step indicator, the active step's
+/// view, and the navigation bar. The bar is where refusals bite — forward
+/// is disabled with the blocking refusal shown beside it, so navigation
+/// can never quietly outrun the core's willingness to build the note.
+/// The flow-level dialogs (onboarding, ⌘N confirmation) present from the
+/// workspace root, above every section.
 struct MainWindow: View {
     @ObservedObject var model: ScribeModel
-    @StateObject private var firstLaunch = FirstLaunchController()
+    @ObservedObject var exporter: NoteExporter
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -23,28 +25,6 @@ struct MainWindow: View {
             navigationBar
         }
         .frame(minWidth: 780, minHeight: 520)
-        // First launch only: the sheet's controller reads the onboarded
-        // key, so a completed onboarding never resurfaces on later runs.
-        .sheet(isPresented: $firstLaunch.showOnboarding) {
-            OnboardingView(model: model, controller: firstLaunch)
-                .interactiveDismissDisabled()
-        }
-        // ⌘N is a single global keystroke; the only copy of the dictated
-        // clinical text lives in memory. The scribe asks before destroying
-        // it — ScribeModel.requestNewNote raises this dialog only when
-        // ScribeEngine says there is work to lose.
-        .confirmationDialog(
-            "Discard this note and start a new one?",
-            isPresented: Binding(
-                get: { model.newNoteConfirmationNeeded },
-                set: { if !$0 { model.cancelNewNote() } }),
-            titleVisibility: .visible
-        ) {
-            Button("Discard Note & Start New", role: .destructive) { model.confirmNewNote() }
-            Button("Cancel", role: .cancel) { model.cancelNewNote() }
-        } message: {
-            Text("The dictation, parse, and code approvals on screen exist only in this window — nothing has been saved. Clearing them cannot be undone.")
-        }
     }
 
     @ViewBuilder
@@ -52,22 +32,20 @@ struct MainWindow: View {
         switch model.step {
         case .dictate: DictateView(model: model)
         case .review: ReviewView(model: model)
-        case .output: OutputView(model: model)
+        case .output: OutputView(model: model, exporter: exporter)
         }
     }
 
     private var navigationBar: some View {
         HStack(spacing: 12) {
             Button("Back") { model.goBack() }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(!model.canGoBack)
                 .help("Go back one step (⌘←)")
             Button {
-                openWindow(id: "knowledge")
+                openWindow(id: WorkspaceWindowID.knowledge)
             } label: {
                 Label("Knowledge…", systemImage: "books.vertical")
             }
-            .keyboardShortcut("k", modifiers: .command)
             .help("Ask the bundled patient-education knowledge base — answers with citations, or an honest abstention (⌘K)")
             Spacer()
             if model.step == .review, let blocker = model.outputBlocker {
@@ -84,10 +62,9 @@ struct MainWindow: View {
             Spacer()
             Button(model.forwardTitle) { model.advance() }
                 .keyboardShortcut(.rightArrow, modifiers: .command)
-                .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canAdvance)
-                .help("Continue to the next step (⌘→ or ⌘⏎)")
+                .help("Continue to the next step (⌘→, or ⌘⏎ from anywhere)")
                 .accessibilityHint(hintForForward)
         }
         .padding(.horizontal, 16)

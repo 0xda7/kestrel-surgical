@@ -1,7 +1,50 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, later) — **1.0.0-rc1 assembled, committed,
+Last update: 2026-10-15 (night, latest) — **Mission 1.1 (app scaffold)
+landed: full menu suite, sidebar navigation, multi-window surface, state
+restoration, shortcuts sheet.** The workspace window is now a
+NavigationSplitView whose sidebar renders one check-gated catalog
+(`WorkspaceSection`: Scribe ⌘1 · Knowledge ⌘2 · Help ⌘3 — the order IS the
+⌘-number contract). The menu suite drives the whole app: File (New Note
+⌘N, Load Demo ▸ all five synthetic cases + classic sample, Export ▸
+.txt/PDF ⌘E, Patient Sheet…), Edit (Copy Note ⌘⇧C), Note (Continue ⌘⏎,
+Back ⌘←), View (Toggle Sidebar ⌘\, the three sections), Window (Knowledge
+Base ⌘K), Help (Help ⌘?, Keyboard Shortcuts ⌘/). The export/copy actions
+were hoisted from OutputView into one shared `NoteExporter` so the menu
+item and the on-screen button run the SAME audited sequence (prepare →
+write → commit; teaching-release doctrine intact). Every keyboard
+shortcut in the product is declared in one check-gated catalog
+(`WorkspaceShortcutCatalog`, EN/ES) with its exact SwiftUI binding
+signature — the new gate check reads the app layer's sources and proves
+every cataloged binding exists and every binding that exists is
+cataloged, so the ⌘/ sheet, the help topic, and the menus cannot
+disagree about a single key. State restoration: selected section +
+sidebar visibility persist through `WorkspaceStateStore` (atomic JSON,
+schema-keyed, Application Support) — corrupt or future-schema files
+REFUSE to restore (alert shown, deterministic initial state), unknown
+section ids normalize; the snapshot is pinned to exactly three keys and
+carries no PHI (drill-proven). Window-scene ids pinned as constants
+(`WorkspaceWindowID`). Two pre-existing shortcut collisions the new gate
+surfaced were fixed: onboarding's Next no longer duplicates ⌘→ (Return
+now advances the sheet), and ⌘K/⌘E/⌘⏎ each live in exactly one place.
+New **WorkspaceChecks** suite (8 checks): section catalog order/numbering
++ EN/ES parity; catalog completeness/uniqueness/localization + pinned
+surface; source-level binding pin (two-way); shortcuts help topic
+matches the catalog; state round-trip across store instances; corrupt /
+wrong-schema / stray-section refusal semantics; no-PHI + exact-schema
+persistence; sidebar-and-windows driven by the core catalogs. Gate:
+**187 checks, 0 failures** (179 + 8), run twice; drilled live ×3
+(⌘2 binding removed → red; store made to guess on corrupt bytes → 2
+red; PHI string leaked into the snapshot → red) — restored green each
+time. Smoke-launched the built app: no launch crash. G5/G6: this
+mission adds no model calls and no case store — those gates land with
+missions 2.2 / 1.2 / 1.3; this mission's share of the local-only
+doctrine is the no-PHI snapshot invariant, drill-proven. Not run: the
+interactive menu-driving walkthrough (a human demo step — the surfaces
+are code-pinned, not driven headless here).
+
+Previous: 2026-10-15 (night) — **1.0.0-rc1 assembled, committed,
 and tagged `v1.0.0-rc1` (local only; the repo has no remote).** VERSION →
 `1.0.0-rc1`; `make-app.sh` now accepts pre-release versions (the 0.3.0-era
 rule refused `-rc1` — exactly the regression the new check pins) and
@@ -64,9 +107,12 @@ suite, EN/ES parity audit behind the gate, Help window, VoiceOver +
 keyboard surface, PDF export in Output, demo kit, PerfChecks budgets).
 
 ## Current state (2026-10-15)
-- **main: 179 checks, 0 failures** (was 175; +4 ReleaseChecks) —
-  **1.0.0-rc1 assembled, tagged `v1.0.0-rc1` (local)**; dist bundle
-  stamped, universal, ad-hoc signed; CHANGELOG + release notes written
+- **main: 187 checks, 0 failures** (was 179; +8 WorkspaceChecks) —
+  mission 1.1 (app scaffold) landed; wave 1 under way
+- App scaffold (1.1): sidebar workspace (catalog-driven), full menu
+  suite, shared NoteExporter for menu + button paths, state restoration
+  (refuse-don't-guess), shortcuts sheet (⌘/) generated from the
+  check-gated keyboard catalog
 - Release-gate mission landed: loopback-only endpoint validation,
   sentence-initial surname flagging + grade-C/D release acknowledgment,
   audit inter-process lock + interrupted-append recovery (history
@@ -137,6 +183,7 @@ by the supervisor.
 | (this line) 2026-10-15 | ONNX NER v1 behind the seam (ADR-004): MedKitNER module (ONNX Runtime 1.20.1 exact-pinned, the repo's first external dependency), in-repo Bert WordPiece tokenizer with original-text offsets, fail-closed label mapping, operator-owned hash-pinned OpenMed artifact, NERModelChecks suite, `process(augmenting:)` byte-parity overload. Primary path NOT switched. 166 checks |
 | (this line) 2026-10-15 | Release-gate mission: loopback-only endpoints enforced at the validation seam; sentence-initial surname review candidates + grade-C/D release acknowledgment gate; audit store inter-process flock + verified interrupted-append recovery (history preserved); export audit commits after the file write; patient-sheet/copy audit kinds; ⌘N confirmation; demo-script grade truth; universal (arm64+x86_64) bundle + LICENSE-NOTICE. 175 checks |
 | (this line) 2026-10-15 | **1.0.0-rc1**: VERSION bumped, make-app.sh pre-release + operator-ceiling fixes, ReleaseChecks suite (4), dist re-stamped and re-verified, CHANGELOG.md + RELEASE-NOTES-1.0.0-rc1.md, tagged `v1.0.0-rc1` (local). 179 checks |
+| (this line) 2026-10-15 | **Mission 1.1 — app scaffold**: catalog-driven sidebar workspace (Scribe ⌘1/Knowledge ⌘2/Help ⌘3), full menu suite (File/Note/View/Window/Help + Edit's Copy Note ⌘⇧C), multi-window surface with pinned scene ids, state restoration (atomic schema-keyed store; corrupt/future-schema refuses, stray ids normalize; no-PHI pinned + drilled), shortcuts sheet ⌘/ generated from the one keyboard catalog, NoteExporter hoist (menu + Output buttons run one audited sequence), two pre-existing shortcut collisions fixed, WorkspaceChecks suite (8). 187 checks |
 
 ## What the product does today
 

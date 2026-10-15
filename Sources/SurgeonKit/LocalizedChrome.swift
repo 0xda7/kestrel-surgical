@@ -214,7 +214,7 @@ public enum HelpContent {
             HelpTopic(
                 key: "shortcuts",
                 title: "Keyboard shortcuts",
-                body: "⌘N new note · ⌘⏎ advance (parse / generate) · ⌘← back · ⌘K knowledge base · ⌘E export PDF · ⌘, settings · ⌘? help. Every control is reachable by keyboard; review rows follow the visible order."),
+                body: "Every menu action has a keyboard path. ⌘N new note · ⌘⏎ continue (parse, generate) · ⌘→ continue from the scribe flow · ⌘← back · ⌘1 scribe · ⌘2 knowledge base · ⌘3 help · ⌘\\ toggle sidebar · ⌘K knowledge base window · ⌘? help window · ⌘/ the full shortcut sheet · ⌘E export PDF · ⌘⇧C copy the finished note · ⌘, settings · ⌘W close window · ⌘Q quit. Choose Help → Keyboard Shortcuts (⌘/) for the whole list with the menu each action lives in."),
         ]
     }
 
@@ -259,7 +259,7 @@ public enum HelpContent {
             HelpTopic(
                 key: "shortcuts",
                 title: "Atajos de teclado",
-                body: "⌘N nota nueva · ⌘⏎ avanzar (interpretar / generar) · ⌘← atrás · ⌘K base de conocimientos · ⌘E exportar PDF · ⌘, ajustes · ⌘? ayuda. Todos los controles son accesibles por teclado; las filas de revisión siguen el orden visible."),
+                body: "Cada acción del menú tiene su camino por teclado. ⌘N nota nueva · ⌘⏎ continuar (interpretar, generar) · ⌘→ continuar desde el flujo del escriba · ⌘← atrás · ⌘1 escriba · ⌘2 base de conocimientos · ⌘3 ayuda · ⌘\\ barra lateral · ⌘K ventana de la base de conocimientos · ⌘? ventana de ayuda · ⌘/ la hoja completa de atajos · ⌘E exportar PDF · ⌘⇧C copiar la nota terminada · ⌘, ajustes · ⌘W cerrar ventana · ⌘Q salir. Elija Ayuda → Atajos de teclado (⌘/) para la lista completa con el menú donde vive cada acción."),
         ]
     }
 }

@@ -2428,8 +2428,10 @@ extension SurgeonChecks {
     /// the pair ends in the same punctuation class (a question is a
     /// question in both), and the Spanish side reads Spanish — the common
     /// drift failure is an English string pasted into the ES table, which
-    /// the function-word scan catches.
-    private func auditLocalizedPair(_ english: String, _ spanish: String, _ what: String) {
+    /// the function-word scan catches. Internal so the other suite files
+    /// (WorkspaceChecks, and any future suite) audit against the same
+    /// rules instead of growing a private copy.
+    func auditLocalizedPair(_ english: String, _ spanish: String, _ what: String) {
         XCTAssertFalse(english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                        "\(what): EN string is empty")
         XCTAssertFalse(spanish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

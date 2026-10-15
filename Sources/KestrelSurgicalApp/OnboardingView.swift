@@ -127,7 +127,11 @@ struct OnboardingView: View {
             } else {
                 Button(copy(.next)) { controller.advance() }
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.rightArrow, modifiers: .command)
+                    // Return advances the sheet — the sheet-default pattern
+                    // (cataloged scope .sheet). ⌘→ belongs to the scribe
+                    // flow alone; two controls answering one key is the
+                    // ambiguity the shortcut catalog exists to prevent.
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(.horizontal, 16)

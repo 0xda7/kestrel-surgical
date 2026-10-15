@@ -56,7 +56,6 @@ struct DictateView: View {
                 Spacer()
                 Button("Parse → Review") { model.advance() }
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!model.hasDictation)
                     .help("Parse the dictation and open the review screen (⌘⏎)")
             }
