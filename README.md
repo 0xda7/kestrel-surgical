@@ -51,7 +51,7 @@ A complete, working Mac app (`swift run KestrelSurgicalApp`, or the built
   code crosses the product boundary), including performance budgets
   (launch-path, parse, note-generation, pipeline, de-ID) that fail when
   exceeded, and the NER model tier that degrades loudly when the artifact
-  is absent. **175 checks, green**, mutation-proven.
+  is absent. **179 checks, green**, mutation-proven.
 
 ## Docs
 

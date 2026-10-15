@@ -1,6 +1,6 @@
 # Kestrel Surgical — Security & Privacy
 
-*The architecture statements here are check-gated claims: `swift run surgeon-checks` (175 checks) fails if any of them regresses. Last verified 2026-10-15.*
+*The architecture statements here are check-gated claims: `swift run surgeon-checks` (179 checks) fails if any of them regresses. Last verified 2026-10-15.*
 
 ## Local-only, by construction
 

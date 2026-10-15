@@ -145,6 +145,6 @@ From the repo root:
 swift run surgeon-checks
 ```
 
-175 checks, exit 0. The same command runs in CI on every push; where the
+179 checks, exit 0. The same command runs in CI on every push; where the
 NER artifact (§7) is absent, the model-tier checks print an explicit SKIP
 and everything else still runs.
