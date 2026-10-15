@@ -39,10 +39,19 @@ A complete, working Mac app (`swift run KestrelSurgicalApp`, or the built
     audit line on every page (export from the Output step, ⌘E).
   - Onboarding, help (⌘?, EN/ES), demo kit (5 synthetic cases, Load Demo…
     menu), localized chrome tables — all fixed data behind the same gate.
-- **surgeon-checks** — this repo's own zero-dependency check runner
-  (clean-room; no GPL code crosses the product boundary), including
-  performance budgets (launch-path, parse, note-generation, pipeline,
-  de-ID) that fail when exceeded. **155 checks, green**, mutation-proven.
+- **MedKitNER** — ONNX NER v1 (ADR-004): OpenMed's small PII
+  token-classification artifact through ONNX Runtime's C API, behind the
+  `NERProvider` seam, in Swift 6 / strict concurrency. The repo's first —
+  and only — external dependency (exact-pinned); the model artifact is
+  operator-owned outside the repo (OPERATOR-MANUAL §7) and hash-pinned by
+  the gate. The deterministic core still never calls a model: the app runs
+  rules-only, and the model only AUGMENTS detection where the rules found
+  nothing — exercised by the check gate, not wired into the product yet.
+- **surgeon-checks** — this repo's own check runner (clean-room; no GPL
+  code crosses the product boundary), including performance budgets
+  (launch-path, parse, note-generation, pipeline, de-ID) that fail when
+  exceeded, and the NER model tier that degrades loudly when the artifact
+  is absent. **166 checks, green**, mutation-proven.
 
 ## Docs
 
@@ -65,9 +74,10 @@ Exits non-zero on any failure — the same contract CI expects.
 ## Layout
 
 ```
-Sources/SurgeonKit/       deterministic core (library)
+Sources/SurgeonKit/       deterministic core (library, Foundation/CryptoKit only)
+Sources/MedKitNER/        ONNX NER v1 (model behind the NERProvider seam)
 Sources/KestrelSurgicalApp/  the SwiftUI app (chrome only)
-Sources/surgeon-checks/   check runner + suites (incl. PerfChecks)
+Sources/surgeon-checks/   check runner + suites (incl. PerfChecks, NERModelChecks)
 Demo/                     five synthetic demo cases (check-gated)
 adr/                      architecture decision records
 docs/                     product spec, guides, demo kit, plans

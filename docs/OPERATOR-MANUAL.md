@@ -85,7 +85,38 @@ Back up both; restore by copying back. Notes are exported by the surgeon at Outp
 defaults delete com.northlatch.kestrel-surgical inference-endpoint
 ```
 
-## 7. Troubleshooting
+## 7. The NER model artifact (operator-owned, never in the repo)
+
+The de-identification NER model (ADR-004) is OpenMed's small PII
+token-classification artifact, fetched once outside the repo. The check
+gate exercises it behind the rules floor when present, and degrades with
+an explicit SKIP line when absent; a present-but-changed artifact FAILS
+the gate (hash pin). Fetch (every command executed 2026-10-15):
+
+```bash
+mkdir -p ~/KimiK3_Nvidia/models/OpenMed-PII-LiteClinical-Small-66M-v1-onnx-android
+cd ~/KimiK3_Nvidia/models/OpenMed-PII-LiteClinical-Small-66M-v1-onnx-android
+for f in model.onnx tokenizer.json tokenizer_config.json id2label.json config.json; do
+  curl -sL -o "$f" "https://huggingface.co/OpenMed/OpenMed-PII-LiteClinical-Small-66M-v1-onnx-android/resolve/main/$f"
+done
+shasum -a 256 model.onnx tokenizer.json id2label.json
+```
+
+Expected (these are the gate's pinned hashes — any other output means the
+upstream artifact moved; re-pin deliberately, with fresh eval numbers):
+
+```
+09d2eee113d30e44e8b4d8b43f53d3d93060002ea1331afd435086bf3ec81247  model.onnx
+cb374d6bc042c22455946f4e09a89d29882a199fdaf8fb25be00dc8b8857a448  tokenizer.json
+40f57c6fa3d84775c7d3cd58d6ef3c4736250261f08572cbbaef1290b577c898  id2label.json
+```
+
+~254 MB for `model.onnx` (fp32). Backup: copy the directory along with
+the items in §5; restore by copying back — or simply re-fetch by this
+recipe. The product itself does not require the artifact: the app runs
+the deterministic rules engine either way.
+
+## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -97,11 +128,11 @@ defaults delete com.northlatch.kestrel-surgical inference-endpoint
 | Test Connection unreachable | no local server running at the endpoint | expected; nothing in the product depends on it |
 | Onboarding reappears | `onboarded` default removed | complete it once; it will not return |
 
-## 8. Updating
+## 9. Updating
 
 Replace the .app bundle (same `xattr` step), launch. The audit chain, preferences, and defaults survive; the app never writes onto an audit log it cannot prove, so an update never silently repairs or resets a damaged trail — damage found after an update was there before it.
 
-## 9. Verifying a build (operator-facing)
+## 10. Verifying a build (operator-facing)
 
 From the repo root:
 
@@ -109,4 +140,6 @@ From the repo root:
 swift run surgeon-checks
 ```
 
-155 checks, exit 0. The same command runs in CI on every push.
+166 checks, exit 0. The same command runs in CI on every push; where the
+NER artifact (§7) is absent, the model-tier checks print an explicit SKIP
+and everything else still runs.

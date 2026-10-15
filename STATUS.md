@@ -1,29 +1,45 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (later) — **enterprise polish landed.** Docs suite
-(USER-GUIDE, OPERATOR-MANUAL, SECURITY, QUICKSTART, design-partner one-pager
-+ unattended demo script), README refreshed to the shipped product; the
-EN/ES chrome tables (onboarding, patient-sheet headings) moved from the app
-layer into SurgeonKit behind a parity audit that catches empty keys,
-punctuation-class drift, and English-leaked-into-Spanish; in-app Help
-window (⌘?) rendering the same fixed EN/ES topics; VoiceOver labels and
-hints on every previously unlabeled control, step strip reads as one
-sentence; full keyboard surface (⌘N new note, ⌘⏎ advance, ⌘E export,
-Escape cancels sheets); PDF export wired into Output (the recorded next
-slice from the pdf-onboarding journal — composer was landed, now shipped);
-demo kit (5 synthetic cases in the core + check-gated `Demo/` folder +
-Load Demo… menu); performance budgets as failing checks (PerfChecks suite:
-launch-path, parse, note-generation, full-pipeline, de-ID corpus). Gate:
-**155 checks, 0 failures**, drilled live (empty ES string → parity red;
-English sentence in ES help body → red; Demo/ file drift → red; corrupted
-demo laterality → red; shrunk perf budget → red; restored green). One
-honest finding recorded below (license surface). Machine verified idle
-before builds; all builds `-j 2` under `nice`.
+Last update: 2026-10-15 (evening) — **ONNX NER v1 landed behind the seam.**
+OpenMed's small PII model (OpenMed-PII-LiteClinical-Small-66M-v1, DistilBERT
+fp32, Apache-2.0) runs through ONNX Runtime's C API in a new MedKitNER
+module — Swift language mode 6, strict concurrency, Apache-2.0, MedKit-bound
+— behind the existing NERProvider seam. First external dependency ever
+(readdle/swift-onnxruntime 1.20.1, exact-pinned, universal macOS slice,
+verified on this Intel Mac first in a scratch package); the artifact is
+operator-owned outside the repo (OPERATOR-MANUAL §7 fetch recipe) and
+SHA-256-pinned by the gate: present-but-changed fails, absent degrades with
+an explicit SKIP (CI has no model). Tokenizer implemented in-repo
+(BertNormalizer/BertPreTokenizer/WordPiece with byte-exact offsets into the
+ORIGINAL text — no second dependency); OpenMed's 53 label families map onto
+the rules vocabulary with everything unmappable failing closed to review
+candidates. **The primary de-identification path is NOT switched** (the
+mission's own line): `process` gained an `augmenting:` parameter that
+defaults to nil with byte-for-byte parity, and no product call site passes a
+provider — the app still runs rules-only. Measured live, full G2 corpus:
+rules alone 0.949, shipped engine (rules+roster) 1.000, model-augmented
+1.000, residual leaks 0, ~62 ms/passage median on CPU (2 threads — the
+resource ceiling applies to inference). The model cannot BEAT 1.000 on a
+corpus the shipped engine already saturates; its demonstrated value is the
+planned gap — unlabeled names the rules do not own ("Vargas tolerated…" →
+personName 0.64; "Íñigo Ojeda" → 0.89/0.97, multibyte offsets correct). A
+future switch decision needs a harder corpus before it can be posed.
+Gate: **166 checks, 0 failures**, drilled live (corrupted artifact hash →
+pin red; accent-strip disabled in the tokenizer → multibyte check red;
+span offsets shifted by one byte → two checks red; restored green each
+time). Machine verified idle before builds; all builds `-j 2` under `nice`.
+
+Previous: 2026-10-15 (later) — enterprise polish landed at 155/0 (docs
+suite, EN/ES parity audit behind the gate, Help window, VoiceOver +
+keyboard surface, PDF export in Output, demo kit, PerfChecks budgets).
 
 ## Current state (2026-10-15)
-- **main: 155 checks, 0 failures** (was 145; +10: 3 localized-table parity,
-  2 demo, 5 perf)
+- **main: 166 checks, 0 failures** (was 155; +11 NERModelChecks: 4
+  tokenizer, 1 label mapping, 1 artifact pin, 5 model-tier)
+- **ONNX NER v1 behind the seam** (ADR-004): MedKitNER module, model
+  artifact operator-owned + hash-pinned, app untouched (rules-only),
+  `DeIdentifier.process(augmenting:)` parity-preserving
 - Docs suite in `docs/`: USER-GUIDE (surgeon, 5-minute), OPERATOR-MANUAL
   (install/license recipe/audit/backup/troubleshooting — every command
   executed, the one pass-phrase-gated step marked), SECURITY (local-only
@@ -82,6 +98,7 @@ by the supervisor.
 | (2026-10-15) | Knowledge UI (⌘K window, citations verbatim, abstention with reason) + G4 harness (70/30, hallucination 0) + provider pane (local endpoint config, fail-safe, probe). 138 checks |
 | (2026-10-15) | Audit-log persistence: `AuditLogStore` file layer + app export wiring. 145 checks |
 | (this line) 2026-10-15 | Enterprise polish: docs suite + README, EN/ES parity audit + chrome tables behind the gate, Help window (⌘?), VoiceOver labels + keyboard surface, PDF export wired into Output, demo kit (core `DemoCases` + `Demo/` + Load Demo… menu + scripts), PerfChecks budgets. 155 checks |
+| (this line) 2026-10-15 | ONNX NER v1 behind the seam (ADR-004): MedKitNER module (ONNX Runtime 1.20.1 exact-pinned, the repo's first external dependency), in-repo Bert WordPiece tokenizer with original-text offsets, fail-closed label mapping, operator-owned hash-pinned OpenMed artifact, NERModelChecks suite, `process(augmenting:)` byte-parity overload. Primary path NOT switched. 166 checks |
 
 ## What the product does today
 
@@ -100,7 +117,11 @@ Nothing ever leaves the Mac.
 1. ~~Knowledge-base UI wiring~~ — landed 2026-10-15
 2. ~~Audit-log persistence~~ — landed 2026-10-15
 3. ~~Enterprise polish (docs/UI/perf/demo)~~ — **landed 2026-10-15 (this line)**
-4. ONNX NER v1 (needs artifact download + one package dependency; separate mission)
+4. ~~ONNX NER v1~~ — **landed behind the seam 2026-10-15 (ADR-004)**;
+   remaining before any primary-path switch: a G2-hard corpus on which
+   "beats the rule engine on recall" is even computable (the shipped
+   engine already holds 1.000 on the current corpus), then the switch
+   decision per inference-plan §4
 5. Verification pass v1 — consumes the configured provider endpoint
    (docs/inference-plan.md §3); the pane and its validation are in, the
    pass itself is Sprint 4+ work

@@ -33,6 +33,12 @@ configured endpoint or embedded artifacts.
 |---|---|---|
 | v0 (now) | Deterministic rules only | shipped: 16 classes, 5 modes, 62 green checks |
 | v1 NER (Sprint 5, E4) | OpenMed ONNX artifact via **ONNX Runtime Swift** (CPU EP, x86_64) | their Android path proves artifact portability; Apache-2.0; a 33M-class PII model is CPU-light on this Mac; 434M INT8 is the recall-max option |
+
+> **Landed 2026-10-15 (ADR-004):** v1 runs behind the seam —
+> OpenMed-PII-LiteClinical-Small-66M-v1 (fp32) via ONNX Runtime 1.20.1,
+> rules floor intact, primary path NOT switched (G2: shipped engine 1.000,
+> augmented 1.000 — nothing to beat on the current corpus; see STATUS.md
+> for the measured numbers and what a switch decision still needs).
 | v1 verification pass (Sprint 4+) | Local OpenAI-compatible endpoint, operator-configured | protocol-level integration — no product entanglement with any engine (ADR-003 §4) |
 
 Two deliberate divergences from OpenMed, kept as differentiators:
