@@ -1,5 +1,8 @@
 # Kestrel Surgical — Sprint Plan & Operating Model
 
+> **2026-10-14 note:** superseded in part by ADR-003 (standalone repo) and the
+> factory run through Sprint 3. STATUS.md is the live tracker.
+
 ## Cadence & rituals (lightweight by design — two humans + agents)
 - **1-week sprints**, Monday start. Sprint review = working demo on the real
   app, no slides. Retrospective = 5 bullet points appended to this file.

@@ -1,5 +1,9 @@
 # Kestrel Surgical — Epic Backlog (Sprint 0 baseline)
 
+> **2026-10-14 note:** E1's in-tree placement was superseded by ADR-003 (standalone
+> repo, zero engine entanglement). This file is the Sprint-0 baseline; STATUS.md is
+> the live tracker.
+
 Cadence: 1-week sprints · Story points in parentheses · DoD at bottom.
 Priority order = build order. Everything runs through the existing
 `kestrel-checks` harness; no story closes without checks green.

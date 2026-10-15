@@ -12,6 +12,11 @@ surgeon approval, de-identifies PHI on-device, drafts patient communication, and
 answers specialty questions from an offline knowledge base — **all on the
 surgeon's Mac. Nothing leaves the machine.**
 
+Kestrel Surgical is a standalone enterprise B2B product (ADR-003): its own
+repository, application and release train, with zero code dependency on the
+Kestrel engine. Buyers are practices, clinics and surgery centers; users are
+their physicians, fellows and coders.
+
 ## 2. Why This Product Exists
 
 | Pain | Today's answer | Why it fails |
