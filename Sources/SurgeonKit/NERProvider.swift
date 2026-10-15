@@ -31,12 +31,23 @@ import Foundation
 /// Offsets are UTF-8 byte offsets into the input string — the coordinate
 /// system token classifiers emit — and must land on scalar boundaries to
 /// count; anything else is hostile or broken output and is dropped.
-struct NERSpan: Sendable, Equatable {
-    let text: String
-    let kind: DeIdKind
-    let lowerBound: Int      // UTF-8 offset into the input
-    let upperBound: Int
-    let confidence: Double
+///
+/// Public since the v1 NER mission (ADR-004): this is the currency of the
+/// SurgeonKit→MedKitNER seam.
+public struct NERSpan: Sendable, Equatable {
+    public let text: String
+    public let kind: DeIdKind
+    public let lowerBound: Int      // UTF-8 offset into the input
+    public let upperBound: Int
+    public let confidence: Double
+
+    public init(text: String, kind: DeIdKind, lowerBound: Int, upperBound: Int, confidence: Double) {
+        self.text = text
+        self.kind = kind
+        self.lowerBound = lowerBound
+        self.upperBound = upperBound
+        self.confidence = confidence
+    }
 }
 
 /// The plug point for neural PII detection. The rules engine is the floor;
@@ -44,7 +55,7 @@ struct NERSpan: Sendable, Equatable {
 /// text:augmenting:)` decides; see the doctrine above). A provider runs
 /// locally against embedded artifacts or a locally configured endpoint —
 /// nothing behind this protocol may touch the network on its own.
-protocol NERProvider: Sendable {
+public protocol NERProvider: Sendable {
     var name: String { get }
     func findPII(_ text: String) -> [NERSpan]
 }
@@ -79,15 +90,21 @@ extension DeIdentifier {
     /// `process` consumes (it resolves overlaps itself); model-vs-model
     /// overlaps are pre-resolved here with the same resolver the rules use.
     static func detect(text: String, augmenting provider: (any NERProvider)?) -> [DeIdFinding] {
-        let rules = detect(text: text)
-        guard let provider else { return rules }
+        merge(rules: detect(text: text), proposedBy: provider, in: text)
+    }
 
-        let proposed = provider.findPII(text).compactMap { span -> DeIdFinding? in
-            finding(from: span, in: text)
-        }
-        // RULES WIN at every overlap — including against rules review
-        // candidates: a span the rules already own, for any verdict, is
-        // not available to the model.
+    /// The one merge the seam performs: proposed spans that overlap ANY
+    /// rules finding (including rules review candidates — a span the rules
+    /// already own, for any verdict, is not available to the model) are
+    /// discarded; the novel remainder is resolved among itself and
+    /// appended. Shared by `detect(text:augmenting:)` and
+    /// `process(_:augmenting:)` so caller-level rules findings (the
+    /// known-names roster) enjoy the same floor protection.
+    static func merge(rules: [DeIdFinding],
+                      proposedBy provider: (any NERProvider)?,
+                      in text: String) -> [DeIdFinding] {
+        guard let provider else { return rules }
+        let proposed = provider.findPII(text).compactMap { finding(from: $0, in: text) }
         let novel = proposed.filter { span in
             !rules.contains(where: { span.range.overlaps($0.range) })
         }

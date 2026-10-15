@@ -43,6 +43,7 @@ func runSuite<Case: CheckCase>(_ set: CheckSet<Case>) -> (executed: Int, failed:
 let registry: [CheckSet<SurgeonChecks>] = [
     SurgeonChecks.__checkSet,
     SurgeonChecks.__perfCheckSet,
+    SurgeonChecks.__nerModelCheckSet,
 ]
 
 var totalExecuted = 0

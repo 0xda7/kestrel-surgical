@@ -1,0 +1,15 @@
+{
+  "originHash" : "85f6fb5ce0d525f2b4af562beb64345f1e6a959468c4248e08ae5c5aea70544d",
+  "pins" : [
+    {
+      "identity" : "swift-onnxruntime",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/readdle/swift-onnxruntime.git",
+      "state" : {
+        "revision" : "f5c95540cc857b797c0d61cc62e398ad8688e5de",
+        "version" : "1.20.1"
+      }
+    }
+  ],
+  "version" : 3
+}

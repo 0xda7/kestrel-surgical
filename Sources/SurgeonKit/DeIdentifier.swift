@@ -41,7 +41,12 @@ enum DeIdMode: Sendable {
 }
 
 /// Safe Harbor identifier classes handled by the v0 detector set.
-enum DeIdKind: String, Sendable {
+///
+/// Public since the v1 NER mission (ADR-004): the seam types
+/// (`NERProvider`, `NERSpan`) cross the SurgeonKit→MedKitNER module
+/// boundary and carry a `DeIdKind`; the vocabulary travels with them
+/// (this is the surface `kestrel-medkit` will export on extraction).
+public enum DeIdKind: String, Sendable {
     case ssn
     case phone
     case fax
@@ -107,8 +112,14 @@ struct DeIdResult: Sendable {
 }
 
 struct DeIdentifier {
+    /// Scrubs with an optional neural provider augmenting detection (the
+    /// v1 NER seam, ADR-004). `augmenting: nil` — every existing caller —
+    /// produces byte-for-byte today's output: the merge is a strict
+    /// superset in which rules findings (the known-names roster included)
+    /// always win their overlaps against model spans.
     static func process(_ text: String, mode: DeIdMode, profile: DeIdProfile = .strict,
-                        knownNames: Set<String> = []) -> DeIdResult {
+                        knownNames: Set<String> = [],
+                        augmenting provider: (any NERProvider)? = nil) -> DeIdResult {
         // One draw per run so every date in the document moves by the same
         // offset and relative ordering survives. Zero is excluded: a 0-day
         // shift would silently make the mode a no-op.
@@ -128,8 +139,12 @@ struct DeIdentifier {
             return 0
         }()
 
-        var candidates = detect(text: text)
-        candidates.append(contentsOf: detectKnownNames(text: text, knownNames: knownNames))
+        // The v1 NER seam: rules findings (bare rules + the roster) are the
+        // floor; model spans survive only where the rules found nothing
+        // (NERProvider.merge — same doctrine as detect(text:augmenting:)).
+        var rules = detect(text: text)
+        rules.append(contentsOf: detectKnownNames(text: text, knownNames: knownNames))
+        let candidates = merge(rules: rules, proposedBy: provider, in: text)
         let accepted = resolveOverlaps(candidates)
 
         var scrubbed = ""
