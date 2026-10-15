@@ -214,7 +214,7 @@ public enum HelpContent {
             HelpTopic(
                 key: "shortcuts",
                 title: "Keyboard shortcuts",
-                body: "Every menu action has a keyboard path. ⌘N new note · ⌘⇧N new case · ⌘S save the bound draft · ⌘⏎ continue (parse, generate) · ⌘→ continue from the scribe flow · ⌘← back · ⌘1 cases · ⌘2 scribe · ⌘3 knowledge base · ⌘4 help · ⌘\\ toggle sidebar · ⌘K knowledge base window · ⌘? help window · ⌘/ the full shortcut sheet · ⌘E export PDF · ⌘⇧C copy the finished note · ⌘, settings · ⌘W close window · ⌘Q quit · ⏎ confirms the open sheet · esc cancels it. Choose Help → Keyboard Shortcuts (⌘/) for the whole list with the menu each action lives in."),
+                body: "Every menu action has a keyboard path. ⌘N new note · ⌘⇧N new case · ⌘S save the bound draft · ⌘⏎ continue (parse, generate) · ⌘→ continue from the scribe flow · ⌘← back · ⌘1 cases · ⌘2 scribe · ⌘3 knowledge base · ⌘4 help · ⌘\\ toggle sidebar · ⌘K knowledge base window · ⌘? help window · ⌘/ the full shortcut sheet · ⌘E export PDF · ⌘⇧C copy the finished note · ⌘, settings · ⌘W close window · ⌘Q quit · ⌘Z undo · ⌘⇧Z redo · ⏎ confirms the open sheet · esc cancels it. Choose Help → Keyboard Shortcuts (⌘/) for the whole list with the menu each action lives in."),
         ]
     }
 
@@ -259,7 +259,7 @@ public enum HelpContent {
             HelpTopic(
                 key: "shortcuts",
                 title: "Atajos de teclado",
-                body: "Cada acción del menú tiene su camino por teclado. ⌘N nota nueva · ⌘⇧N caso nuevo · ⌘S guardar el borrador vinculado · ⌘⏎ continuar (interpretar, generar) · ⌘→ continuar desde el flujo del escriba · ⌘← atrás · ⌘1 casos · ⌘2 escriba · ⌘3 base de conocimientos · ⌘4 ayuda · ⌘\\ barra lateral · ⌘K ventana de la base de conocimientos · ⌘? ventana de ayuda · ⌘/ la hoja completa de atajos · ⌘E exportar PDF · ⌘⇧C copiar la nota terminada · ⌘, ajustes · ⌘W cerrar ventana · ⌘Q salir · ⏎ confirma la hoja abierta · esc la cancela. Elija Ayuda → Atajos de teclado (⌘/) para la lista completa con el menú donde vive cada acción."),
+                body: "Cada acción del menú tiene su camino por teclado. ⌘N nota nueva · ⌘⇧N caso nuevo · ⌘S guardar el borrador vinculado · ⌘⏎ continuar (interpretar, generar) · ⌘→ continuar desde el flujo del escriba · ⌘← atrás · ⌘1 casos · ⌘2 escriba · ⌘3 base de conocimientos · ⌘4 ayuda · ⌘\\ barra lateral · ⌘K ventana de la base de conocimientos · ⌘? ventana de ayuda · ⌘/ la hoja completa de atajos · ⌘E exportar PDF · ⌘⇧C copiar la nota terminada · ⌘, ajustes · ⌘W cerrar ventana · ⌘Q salir · ⌘Z deshacer · ⌘⇧Z rehacer · ⏎ confirma la hoja abierta · esc la cancela. Elija Ayuda → Atajos de teclado (⌘/) para la lista completa con el menú donde vive cada acción."),
         ]
     }
 }

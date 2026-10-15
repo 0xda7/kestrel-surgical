@@ -99,13 +99,14 @@ extension SurgeonChecks {
     /// number keys.
     func testShortcutCatalogIsCompleteUniqueAndLocalized() throws {
         let all = WorkspaceShortcutCatalog.all
-        XCTAssertGreaterThanOrEqual(all.count, 20, "the keyboard surface is the full menu suite, not a stub")
+        XCTAssertGreaterThanOrEqual(all.count, 22, "the keyboard surface is the full menu suite, not a stub")
         XCTAssertEqual(Set(all.map(\.id)).count, all.count, "shortcut ids must be unique")
         XCTAssertEqual(Set(all.map(\.symbol)).count, all.count,
                        "two catalog rows claim the same key — one of them is lying")
-        // The pinned surface: every behavior missions 1.1 and 1.2 promise.
+        // The pinned surface: every behavior missions 1.1–1.3 promise.
         let pinned = [
             "newNote", "newCase", "saveDraft", "exportPDF", "copyNote",
+            "undo", "redo",
             "advanceReturn", "advanceArrow", "backNote",
             "toggleSidebar", "goToCases", "goToScribe", "goToKnowledge", "goToHelp",
             "knowledgeWindow", "helpWindow", "shortcutsSheet",

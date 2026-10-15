@@ -87,6 +87,7 @@ struct WorkspaceView: View {
     @ObservedObject var cases: CasesController
     @StateObject private var firstLaunch = FirstLaunchController()
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undoManager
 
     /// The UI language the help and shortcuts surfaces follow — the same
     /// stored choice onboarding and the help window use.
@@ -102,6 +103,10 @@ struct WorkspaceView: View {
             detail
         }
         .frame(minWidth: 900, minHeight: 560)
+        // Structural undo (review edits, approvals, restores) rides the
+        // window's own UndoManager — the same ⌘Z/⌘⇧Z and Edit menu the
+        // text fields use, one timeline per window.
+        .onAppear { model.setUndoManager(undoManager) }
         // First launch only: the sheet's controller reads the onboarded
         // key, so a completed onboarding never resurfaces on later runs.
         .sheet(isPresented: $firstLaunch.showOnboarding) {

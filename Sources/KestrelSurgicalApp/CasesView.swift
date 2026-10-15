@@ -44,6 +44,9 @@ struct CasesView: View {
         .sheet(item: $cases.viewTarget) { record in
             CaseDetailView(record: record)
         }
+        .sheet(item: $cases.historyTarget) { target in
+            CaseHistorySheet(cases: cases, target: target)
+        }
     }
 
     private var header: some View {
@@ -182,6 +185,8 @@ private struct CaseRow: View {
                     .help("The scribe is bound to this draft (⌘S saves into it)")
             }
             Spacer()
+            Button("History…") { cases.historyTarget = summary }
+                .help("The version timeline — every autosave, save, restore, and the signature")
             switch summary.status {
             case .draft:
                 Button("Open in Scribe") { cases.openInScribe(summary) }
@@ -376,6 +381,151 @@ private struct CaseDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+        }
+    }
+}
+
+/// The version timeline: every autosave, manual save, restore, and the
+/// signature — metadata in the list, content in the preview, restore
+/// only for drafts (frozen cases refuse, like every mutation).
+private struct CaseHistorySheet: View {
+    @ObservedObject var cases: CasesController
+    let target: CaseSummary
+    @Environment(\.dismiss) private var dismiss
+    @State private var versions: [CaseVersionSummary] = []
+    @State private var selectedSequence: Int?
+    @State private var preview: CaseVersion?
+
+    private var isDraft: Bool { target.status == .draft }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version History")
+                        .font(.title2.bold())
+                    Text("“\(target.title)” — every change is a version; restoring appends, it never destroys.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+            Divider()
+            HSplitView {
+                List(selection: Binding(
+                    get: { selectedSequence },
+                    set: { select($0) })) {
+                    ForEach(versions.reversed()) { version in
+                        versionRow(version)
+                            .tag(version.sequence)
+                    }
+                }
+                .frame(minWidth: 260, idealWidth: 300)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let preview {
+                            Text(labelFor(preview.why)).font(.headline)
+                            Text(preview.savedAt, style: .time)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(preview.dictation)
+                                .font(.system(.body, design: .monospaced))
+                                .textSelection(.enabled)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+                            if !preview.approvedCodeRenderings.isEmpty {
+                                Text("Approved codes: " + preview.approvedCodeRenderings.joined(separator: ", "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("Select a version to preview its dictation.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(16)
+                }
+                .frame(minWidth: 300)
+            }
+            Divider()
+            HStack {
+                Text("\(versions.count) versions · restoring appends a new version")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Restore This Version") {
+                    if let sequence = selectedSequence {
+                        cases.restoreVersion(summary: target, sequence: sequence)
+                        if cases.storeNotice == nil { dismiss() }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selectedSequence == nil || !isDraft)
+                .help(isDraft
+                      ? "Restore this version's dictation into the draft (the replaced content stays in the timeline)"
+                      : "Signed and archived cases are frozen — restore is draft-only")
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 680, idealWidth: 800, minHeight: 420, idealHeight: 520)
+        .onAppear { versions = cases.versions(of: target) }
+    }
+
+    private func select(_ sequence: Int?) {
+        selectedSequence = sequence
+        guard let sequence else {
+            preview = nil
+            return
+        }
+        preview = cases.readVersion(summary: target, sequence: sequence)
+    }
+
+    private func versionRow(_ version: CaseVersionSummary) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: iconFor(version.why))
+                .foregroundStyle(colorFor(version.why))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(labelFor(version.why)).font(.callout.weight(.medium))
+                Text("\(version.savedAt, style: .time) · \(version.characterCount) characters · v\(version.sequence)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func labelFor(_ why: CaseVersionWhy) -> String {
+        switch why {
+        case .created: return "Case created"
+        case .autosave: return "Autosave"
+        case .manual: return "Manual save"
+        case .restore: return "Restore"
+        case .sign: return "Signed"
+        }
+    }
+
+    private func iconFor(_ why: CaseVersionWhy) -> String {
+        switch why {
+        case .created: return "sparkles"
+        case .autosave: return "arrow.triangle.2.circlepath"
+        case .manual: return "square.and.arrow.down"
+        case .restore: return "arrow.uturn.backward.circle"
+        case .sign: return "checkmark.seal"
+        }
+    }
+
+    private func colorFor(_ why: CaseVersionWhy) -> Color {
+        switch why {
+        case .created: return .secondary
+        case .autosave: return .secondary
+        case .manual: return .blue
+        case .restore: return .orange
+        case .sign: return .green
         }
     }
 }

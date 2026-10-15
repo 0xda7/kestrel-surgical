@@ -149,6 +149,12 @@ public enum WorkspaceShortcutCatalog {
         .init(id: "copyNote", keyDisplay: "C", modifierDisplay: "⌘⇧",
               menuHome: "edit", scope: .outputStep,
               bindingSignature: "keyboardShortcut(\"c\", modifiers: [.command, .shift])"),
+        // Undo/Redo ride macOS's UndoManager (the same timeline the app's
+        // structural stack registers onto) — system-provided bindings.
+        .init(id: "undo", keyDisplay: "Z", modifierDisplay: "⌘",
+              menuHome: "edit", scope: .system, bindingSignature: nil),
+        .init(id: "redo", keyDisplay: "Z", modifierDisplay: "⌘⇧",
+              menuHome: "edit", scope: .system, bindingSignature: nil),
         // Note — the flow's own motion, menu-owned so it fires from any section
         .init(id: "advanceReturn", keyDisplay: "⏎", modifierDisplay: "⌘",
               menuHome: "note", scope: .everywhere,
@@ -250,6 +256,8 @@ public enum WorkspaceTextKey: String, CaseIterable, Sendable {
     case shortcutSettings
     case shortcutCloseWindow
     case shortcutQuit
+    case shortcutUndo
+    case shortcutRedo
     case shortcutSheetDefaultAction
     case shortcutSheetCancelAction
     // Menu homes, in menu-bar order
@@ -351,6 +359,8 @@ public enum WorkspaceChrome {
                 .shortcutSettings: "Settings",
                 .shortcutCloseWindow: "Close Window",
                 .shortcutQuit: "Quit Kestrel Surgical",
+                .shortcutUndo: "Undo",
+                .shortcutRedo: "Redo",
                 .shortcutSheetDefaultAction: "Confirm the open sheet",
                 .shortcutSheetCancelAction: "Cancel the open sheet",
                 .menuApp: "Application",
@@ -399,6 +409,8 @@ public enum WorkspaceChrome {
                 .shortcutSettings: "Ajustes",
                 .shortcutCloseWindow: "Cerrar ventana",
                 .shortcutQuit: "Salir de Kestrel Surgical",
+                .shortcutUndo: "Deshacer",
+                .shortcutRedo: "Rehacer",
                 .shortcutSheetDefaultAction: "Confirmar la hoja abierta",
                 .shortcutSheetCancelAction: "Cancelar la hoja abierta",
                 .menuApp: "Aplicación",

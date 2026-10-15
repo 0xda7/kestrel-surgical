@@ -138,6 +138,92 @@ final class ScribeModel: ObservableObject {
     /// case store, when the surgeon saves.
     @Published private(set) var boundCaseID: String?
 
+    /// One structural undo state: everything a review-screen action can
+    /// change. Dictation text itself undoes natively in the editor;
+    /// this stack carries the app-level changes (edits, approvals,
+    /// version restores).
+    struct ScribeUndoState: Equatable {
+        var dictation: String
+        var parse: ScribeParse?
+        var approvedCodes: [CPTSuggestion]
+    }
+
+    /// The structural undo/redo timeline (SurgeonKit's check-gated
+    /// stack; this model drives it).
+    @Published private(set) var history = ScribeHistory<ScribeUndoState>()
+
+    /// The window's undo manager, handed over by the workspace view —
+    /// structural undo rides the SAME ⌘Z/⌘⇧Z and Edit menu the text
+    /// fields use, one timeline per window, standard macOS behavior.
+    private var undoManager: UndoManager?
+
+    func setUndoManager(_ manager: UndoManager?) {
+        undoManager = manager
+    }
+
+    /// Record the present as an undo point after a structural change.
+    /// A push that changes nothing is a no-op — the redo tail survives.
+    private func pushUndoState() {
+        let state = ScribeUndoState(dictation: dictation, parse: parse, approvedCodes: approvedCodes)
+        guard history.push(state) else { return }
+        if let manager = undoManager {
+            manager.registerUndo(withTarget: self) { model in
+                model.stepHistory(.undo, manager)
+            }
+        }
+    }
+
+    /// One step across the timeline. On macOS there is no
+    /// registerRedo — registering an undo WHILE performing one becomes
+    /// the redo automatically, which is exactly the bridge this stack
+    /// needs: each step registers its inverse.
+    private enum HistoryDirection {
+        case undo
+        case redo
+    }
+
+    private func stepHistory(_ direction: HistoryDirection, _ manager: UndoManager) {
+        let state: ScribeUndoState?
+        switch direction {
+        case .undo: state = history.undo()
+        case .redo: state = history.redo()
+        }
+        guard let state else { return }
+        dictation = state.dictation
+        parse = state.parse
+        approvedCodes = state.approvedCodes
+        manager.registerUndo(withTarget: self) { model in
+            model.stepHistory(direction == .undo ? .redo : .undo, manager)
+        }
+    }
+
+    var canUndo: Bool { history.canUndo }
+    var canRedo: Bool { history.canRedo }
+
+    /// The present as an undo state (what a restore must remember).
+    var currentUndoState: ScribeUndoState {
+        ScribeUndoState(dictation: dictation, parse: parse, approvedCodes: approvedCodes)
+    }
+
+    /// A version restore: the scribe opens the restored content with the
+    /// PRE-restore state seeded as the first undo point — ⌘Z walks back
+    /// to exactly what was replaced.
+    func applyRestoredCase(id: String, dictation text: String, previous: ScribeUndoState) {
+        boundCaseID = id
+        step = .dictate
+        dictation = text
+        parse = nil
+        approvedCodes = []
+        history.reset()
+        _ = history.push(previous)
+        _ = history.push(ScribeUndoState(dictation: text, parse: nil, approvedCodes: []))
+        if let manager = undoManager {
+            manager.registerUndo(withTarget: self) { model in
+                model.stepHistory(.undo, manager)
+            }
+        }
+    }
+
     /// Start a fresh note (⌘N): back to the dictate step with everything
     /// from the previous case cleared. State clearing only — no validation
     /// lives here, so there is nothing to get wrong. The destructive entry
@@ -149,6 +235,7 @@ final class ScribeModel: ObservableObject {
         parse = nil
         approvedCodes = []
         boundCaseID = nil
+        history.reset()
     }
 
     /// Open a stored case into the scribe: its dictation becomes the
@@ -161,6 +248,7 @@ final class ScribeModel: ObservableObject {
         dictation = text
         parse = nil
         approvedCodes = []
+        history.reset()
     }
 
     /// Drop the case binding without touching the case's stored content.
@@ -265,6 +353,7 @@ final class ScribeModel: ObservableObject {
         // one the edited parse still suggests.
         let live = ScribeEngine.coding(from: updated).suggestions
         approvedCodes = approvedCodes.filter { live.contains($0) }
+        pushUndoState()
     }
 
     func toggleApproval(_ suggestion: CPTSuggestion) {
@@ -273,6 +362,7 @@ final class ScribeModel: ObservableObject {
         } else {
             approvedCodes.append(suggestion)
         }
+        pushUndoState()
     }
 
     func isApproved(_ suggestion: CPTSuggestion) -> Bool {

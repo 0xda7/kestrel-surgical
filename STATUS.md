@@ -1,7 +1,54 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, mission 1.2) — **Case & session
+Last update: 2026-10-15 (night, mission 1.3) — **Draft safety landed:
+autosave, crash recovery, versioned note history, undo/redo.** The exit
+demo — kill -9 mid-dictation, relaunch loses nothing — is now the
+store's architecture, not a hope: every save (created, autosave, manual,
+restore, sign) appends one self-contained AES-GCM-sealed snapshot to a
+per-case version journal (`<uuid>.history`, length-framed records,
+fsync'd before the call returns — a change the UI showed is durable
+before the next one begins, NO debounce). The case record carries the
+sequence it has applied; recovery is a sequence rule, never a guess:
+the journal's newest COMPLETE entry wins over a stale record,
+deterministically, idempotently. A kill mid-append leaves one torn
+trailing frame — dropped, reported (`tornTailDropped`), and discarded
+at the complete boundary so the stream continues (both recovery paths
+clear it; a drill proved appends bury themselves without that fix).
+Autosave fires on every scribe change into the bound draft (store-side
+unchanged no-op; frozen cases refuse — the signature is not editable),
+plus a will-terminate flush for polite quits. Version history: every
+case carries its full timeline (why-labeled: created/autosave/manual/
+restore/sign); the History… sheet lists metadata (sequence, time, why,
+characters — no content), previews any version byte-exact, and Restore
+APPENDS a .restore version — restoring never destroys; frozen cases
+refuse. Journals are bounded (compaction to the newest 500 on manual
+save). Undo/redo: `ScribeHistory` (SurgeonKit, check-gated) holds the
+fork rule (a new change truncates the redo tail) and oldest-first
+capacity eviction; the app bridges it onto macOS's UndoManager
+(register-while-undoing = the redo), so structural changes — review
+edits, code approvals, version restores — ride the same ⌘Z/⌘⇧Z and
+Edit menu as text editing; ⌘Z/⌘⇧Z are cataloged (system rows) and the
+help topic teaches them. Two crash-era bugs found and fixed by the
+checks themselves: journal appends crashed on first write (missing
+file) and a torn frame's garbage length trapped Data's range check
+(validated before indexing now). New **DraftSafetyChecks** suite (11
+checks): per-change durability across a fresh store instance; the
+kill-9-mid-append torn tail (dropped + reported + stream continues,
+including append-without-recovery); the sequence rule over a stale
+record (plus idempotence); timeline labels/sizes/content byte-exact;
+restore appends and keeps the replaced content; bounded compaction;
+autosave freeze/no-op semantics; journal bytes encrypted no-PHI;
+undo/redo fork rule; capacity eviction + determinism; the app-layer
+UndoManager bridge source-pinned. Gate: **210 checks, 0 failures**
+(199 + 11), run twice; drilled ×3 (torn-tail discard removed → red;
+sequence rule removed → red; fork rule removed → red) — restored green
+each time. Smoke launch: no crash. G5: still no model calls in this
+mission (Wave 2 brings the endpoint); nothing to gate. Not run: the
+live kill -9 GUI walkthrough (the check suite replays its exact crash
+windows against real sealed bytes on disk).
+
+Previous: 2026-10-15 (night, mission 1.2) — **Case & session
 management landed: the encrypted local case store, lifecycle, search,
 templates, no-PHI keys — G6 in full.** `CaseStore` (SurgeonKit): every
 case's content — title, dictation, approved codes, signed note — lives
@@ -158,8 +205,8 @@ suite, EN/ES parity audit behind the gate, Help window, VoiceOver +
 keyboard surface, PDF export in Output, demo kit, PerfChecks budgets).
 
 ## Current state (2026-10-15)
-- **main: 199 checks, 0 failures** (was 187; +12 CaseStoreChecks) —
-  mission 1.2 (case & session management) landed; wave 1 under way
+- **main: 210 checks, 0 failures** (was 199; +11 DraftSafetyChecks) —
+  mission 1.3 (draft safety) landed; wave 1 under way
 - App scaffold (1.1): sidebar workspace (catalog-driven), full menu
   suite, shared NoteExporter for menu + button paths, state restoration
   (refuse-don't-guess), shortcuts sheet (⌘/) generated from the
@@ -242,6 +289,7 @@ by the supervisor.
 | (this line) 2026-10-15 | **1.0.0-rc1**: VERSION bumped, make-app.sh pre-release + operator-ceiling fixes, ReleaseChecks suite (4), dist re-stamped and re-verified, CHANGELOG.md + RELEASE-NOTES-1.0.0-rc1.md, tagged `v1.0.0-rc1` (local). 179 checks |
 | (this line) 2026-10-15 | **Mission 1.1 — app scaffold**: catalog-driven sidebar workspace (Scribe ⌘1/Knowledge ⌘2/Help ⌘3), full menu suite (File/Note/View/Window/Help + Edit's Copy Note ⌘⇧C), multi-window surface with pinned scene ids, state restoration (atomic schema-keyed store; corrupt/future-schema refuses, stray ids normalize; no-PHI pinned + drilled), shortcuts sheet ⌘/ generated from the one keyboard catalog, NoteExporter hoist (menu + Output buttons run one audited sequence), two pre-existing shortcut collisions fixed, WorkspaceChecks suite (8). 187 checks |
 | (this line) 2026-10-15 | **Mission 1.2 — case & session management**: `CaseStore` (AES-GCM per case, Keychain-held key, no plaintext-key fallback), one-way lifecycle with deterministic-core-gated signing + SHA-256 freeze, crash-mid-write recovery with byte-exact quarantine (G6), no-PHI keys (UUID filenames, pinned manifest vocabulary), in-memory search that writes nothing, built-in + encrypted custom templates, session binding across restart; Cases sidebar section (⌘1) with New Case ⌘⇧N / Save Draft ⌘S / Sign / Archive / View, recovery banner; CaseStoreChecks suite (12). 199 checks |
+| (this line) 2026-10-15 | **Mission 1.3 — draft safety**: fsync'd per-change autosave into a per-case encrypted version journal (kill -9 mid-dictation loses nothing acknowledged), sequence-rule recovery (idempotent, torn tails dropped + reported + cleared so the stream continues), versioned note history with the History… sheet (restore appends, never destroys; frozen refuse), bounded journals (500, compacted on manual save), `ScribeHistory` undo/redo (fork rule, oldest-first eviction) bridged onto macOS UndoManager (⌘Z/⌘⇧Z structural + native text undo); DraftSafetyChecks suite (11). 210 checks |
 
 ## What the product does today
 

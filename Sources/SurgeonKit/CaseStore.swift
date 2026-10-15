@@ -69,6 +69,11 @@ public struct CaseRecord: Codable, Sendable, Equatable {
     public var signedAt: Date?
     public var signedNote: String?
     public var contentHash: String?
+    /// The version-journal sequence this record has applied (mission
+    /// 1.3). The journal's last complete entry wins when it is higher —
+    /// the crash rule. Absent in records from before 1.3: decodes as 0,
+    /// meaning "no journal linkage yet".
+    public var appliedSequence: Int
 
     public init(id: String = UUID().uuidString,
                 title: String,
@@ -80,7 +85,8 @@ public struct CaseRecord: Codable, Sendable, Equatable {
                 signedBy: String? = nil,
                 signedAt: Date? = nil,
                 signedNote: String? = nil,
-                contentHash: String? = nil) {
+                contentHash: String? = nil,
+                appliedSequence: Int = 0) {
         self.id = id
         self.title = title
         self.dictation = dictation
@@ -92,11 +98,35 @@ public struct CaseRecord: Codable, Sendable, Equatable {
         self.signedAt = signedAt
         self.signedNote = signedNote
         self.contentHash = contentHash
+        self.appliedSequence = appliedSequence
     }
 
     /// A display summary without carrying the full record around.
     public var summary: CaseSummary {
         CaseSummary(id: id, title: title, status: status, updatedAt: updatedAt)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, dictation, approvedCodeRenderings, status
+        case createdAt, updatedAt, signedBy, signedAt, signedNote, contentHash
+        case appliedSequence
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        dictation = try container.decode(String.self, forKey: .dictation)
+        approvedCodeRenderings = try container.decode([String].self, forKey: .approvedCodeRenderings)
+        status = try container.decode(CaseStatus.self, forKey: .status)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        signedBy = try container.decodeIfPresent(String.self, forKey: .signedBy)
+        signedAt = try container.decodeIfPresent(Date.self, forKey: .signedAt)
+        signedNote = try container.decodeIfPresent(String.self, forKey: .signedNote)
+        contentHash = try container.decodeIfPresent(String.self, forKey: .contentHash)
+        // Records from before 1.3 carry no sequence: 0, no linkage.
+        appliedSequence = try container.decodeIfPresent(Int.self, forKey: .appliedSequence) ?? 0
     }
 }
 
@@ -622,7 +652,12 @@ public final class CaseStore {
 
     // MARK: Lifecycle
 
-    /// Create a draft case. Returns the stored record (id assigned).
+    private func journal(for id: String) -> CaseVersionJournal {
+        CaseVersionJournal(directory: directory, caseID: id, key: key)
+    }
+
+    /// Create a draft case and its timeline's first version (sequence
+    /// 1, why .created). Returns the stored record (id assigned).
     @discardableResult
     public func createCase(title: String, dictation: String) throws -> CaseRecord {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -630,7 +665,12 @@ public final class CaseStore {
         }
         return try withStoreLock {
             var manifest = try readManifestForMutation()
-            let record = CaseRecord(title: title, dictation: dictation)
+            var record = CaseRecord(title: title, dictation: dictation)
+            let journal = journal(for: record.id)
+            try journal.append(CaseVersion(
+                sequence: 1, savedAt: record.createdAt, why: .created,
+                dictation: dictation, approvedCodeRenderings: []))
+            record.appliedSequence = 1
             try writeRecord(record)
             manifest.entries.removeAll { $0.id == record.id }
             manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
@@ -639,24 +679,82 @@ public final class CaseStore {
         }
     }
 
-    /// Save a draft's content. Refuses for signed or archived cases —
-    /// the surgeon's signature froze them.
+    /// The one draft-mutation path: freeze check, journal append, record
+    /// rewrite, manifest touch. Autosaves skip the no-op; manual saves
+    /// compact the journal. Ordering is the crash contract: the journal
+    /// entry lands BEFORE the record points at it — a crash between the
+    /// two leaves the journal ahead, which recovery resolves by the
+    /// sequence rule (never ambiguity).
+    private func mutateDraft(id: String, title: String?, dictation: String,
+                             approvedCodeRenderings: [String], why: CaseVersionWhy,
+                             now: Date = Date(), compact: Bool) throws -> CaseRecord {
+        var record = try readRecord(id: id)
+        guard record.status == .draft else {
+            throw CaseStoreError.refusesEditOfFrozenCase(id: id, status: record.status)
+        }
+        let nextTitle = title ?? record.title
+        // The unchanged check: an autosave that changes nothing appends
+        // nothing (open-bind loops and re-renders never spam the
+        // timeline).
+        if why == .autosave,
+           nextTitle == record.title,
+           dictation == record.dictation,
+           approvedCodeRenderings == record.approvedCodeRenderings {
+            return record
+        }
+        let journal = journal(for: id)
+        let report = try journal.read()
+        // A torn trailing frame (a kill -9-mid-append leftover) is
+        // discarded BEFORE the next append — otherwise every future
+        // entry lands behind the junk and becomes unreadable.
+        if report.tornTail {
+            try journal.discardTornTail(from: report)
+        }
+        let lastSequence = report.entries.last?.sequence ?? 0
+        let sequence = max(record.appliedSequence, lastSequence) + 1
+        try journal.append(CaseVersion(
+            sequence: sequence, savedAt: now, why: why,
+            dictation: dictation, approvedCodeRenderings: approvedCodeRenderings))
+        record.title = nextTitle
+        record.dictation = dictation
+        record.approvedCodeRenderings = approvedCodeRenderings
+        record.updatedAt = now
+        record.appliedSequence = sequence
+        try writeRecord(record)
+        if compact {
+            try journal.compact(keeping: CaseVersionJournal.capacity)
+        }
+        var manifest = try readManifestForMutation()
+        manifest.entries.removeAll { $0.id == id }
+        manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
+        try writeManifest(manifest)
+        return record
+    }
+
+    /// Save a draft's content (⌘S — the surgeon asked). Refuses for
+    /// signed or archived cases — the surgeon's signature froze them.
+    /// Manual saves also compact the journal to its bounded newest tail.
     public func saveDraft(id: String, title: String? = nil, dictation: String,
                           approvedCodeRenderings: [String] = []) throws {
         try withStoreLock {
-            var record = try readRecord(id: id)
-            guard record.status == .draft else {
-                throw CaseStoreError.refusesEditOfFrozenCase(id: id, status: record.status)
-            }
-            if let title { record.title = title }
-            record.dictation = dictation
-            record.approvedCodeRenderings = approvedCodeRenderings
-            record.updatedAt = Date()
-            try writeRecord(record)
-            var manifest = try readManifestForMutation()
-            manifest.entries.removeAll { $0.id == id }
-            manifest.entries.append(.init(id: record.id, status: record.status, updatedAt: record.updatedAt))
-            try writeManifest(manifest)
+            _ = try mutateDraft(id: id, title: title, dictation: dictation,
+                                approvedCodeRenderings: approvedCodeRenderings,
+                                why: .manual, compact: true)
+        }
+    }
+
+    /// Autosave a draft (the surgeon did not ask): append the change the
+    /// moment the UI showed it — fsync'd before returning. This is the
+    /// kill -9 guarantee: nothing acknowledged on screen is ever only
+    /// in memory. No-ops (nothing changed) append nothing and do not
+    /// compact.
+    @discardableResult
+    public func autosaveDraft(id: String, dictation: String,
+                              approvedCodeRenderings: [String] = []) throws -> CaseRecord {
+        try withStoreLock {
+            try mutateDraft(id: id, title: nil, dictation: dictation,
+                            approvedCodeRenderings: approvedCodeRenderings,
+                            why: .autosave, compact: false)
         }
     }
 
@@ -686,12 +784,23 @@ public final class CaseStore {
             let hash = Self.contentHash(dictation: record.dictation,
                                         note: rendered,
                                         approvedCodeRenderings: record.approvedCodeRenderings)
+            // The timeline records the freeze point: one .sign version
+            // carrying exactly what was signed.
+            let journal = journal(for: id)
+            let journalReport = try journal.read()
+            let lastSequence = journalReport.entries.last?.sequence ?? 0
+            let sequence = max(record.appliedSequence, lastSequence) + 1
+            try journal.append(CaseVersion(
+                sequence: sequence, savedAt: now, why: .sign,
+                dictation: record.dictation,
+                approvedCodeRenderings: record.approvedCodeRenderings))
             record.status = .signed
             record.signedBy = name
             record.signedAt = now
             record.signedNote = rendered
             record.contentHash = hash
             record.updatedAt = now
+            record.appliedSequence = sequence
             try writeRecord(record)
             var manifest = try readManifestForMutation()
             manifest.entries.removeAll { $0.id == id }
@@ -733,6 +842,111 @@ public final class CaseStore {
         let joined = approvedCodeRenderings.sorted().joined(separator: ",")
         let data = Data("dictation:\(dictation)\nnote:\(note)\ncodes:\(joined)".utf8)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Draft safety (mission 1.3)
+
+    /// What a draft recovery learned.
+    public struct DraftRecovery: Sendable, Equatable {
+        /// The case, replayed to the newest complete journal entry.
+        public let record: CaseRecord
+        /// Journal entries newer than the record had applied (a crash
+        /// between append and record-rewrite leaves them; they are the
+        /// recovered work).
+        public let replayedEntries: Int
+        /// A torn trailing journal record was dropped (the crash window
+        /// itself — reported, never hidden).
+        public let tornTailDropped: Bool
+        /// Journal entries that exist but will not authenticate (their
+        /// file ordinals).
+        public let damagedEntryOrdinals: [Int]
+    }
+
+    /// Recover a case's current state after any crash: read the record,
+    /// read the journal, and apply the sequence rule — the newest
+    /// COMPLETE journal entry wins when its sequence exceeds the
+    /// record's appliedSequence. The recovery rewrites the record to
+    /// the recovered point (so it happens exactly once) and reports
+    /// everything it found. Never a guess: a torn tail is dropped, not
+    /// half-read; damaged entries are skipped, not patched.
+    public func recoverDraft(id: String) throws -> DraftRecovery {
+        try withStoreLock {
+            var record = try readRecord(id: id)
+            let journal = journal(for: id)
+            let report = try journal.read()
+            // The crash window's fragment goes first — the recovered
+            // stream must continue cleanly for the next writer.
+            if report.tornTail {
+                try journal.discardTornTail(from: report)
+            }
+            let last = report.entries.last
+            let originalApplied = record.appliedSequence
+            var replayed = 0
+            if let last, last.sequence > originalApplied {
+                // The journal is ahead: the append landed but the record
+                // rewrite did not. For a DRAFT the snapshot's content is
+                // the recovered work. For a .sign entry the record is
+                // still the pre-sign draft — the sign never completed,
+                // so the case honestly remains a draft carrying the
+                // latest content; the surgeon signs again.
+                if record.status == .draft {
+                    record.dictation = last.dictation
+                    record.approvedCodeRenderings = last.approvedCodeRenderings
+                }
+                record.updatedAt = last.savedAt
+                record.appliedSequence = last.sequence
+                replayed = report.entries.filter { $0.sequence > originalApplied }.count
+                try writeRecord(record)
+            }
+            return DraftRecovery(
+                record: record,
+                replayedEntries: replayed,
+                tornTailDropped: report.tornTail,
+                damagedEntryOrdinals: report.damagedEntries)
+        }
+    }
+
+    /// The version timeline's metadata (sequence, moment, why, size —
+    /// no content), oldest first.
+    public func versions(id: String) throws -> [CaseVersionSummary] {
+        try withStoreLock {
+            let report = try journal(for: id).read()
+            return report.entries.map(\.summary)
+        }
+    }
+
+    /// One version's full snapshot, decrypted.
+    public func readVersion(id: String, sequence: Int) throws -> CaseVersion {
+        try withStoreLock {
+            let report = try journal(for: id).read()
+            guard let version = report.entries.first(where: { $0.sequence == sequence }) else {
+                throw CaseStoreError.notFound(id: "\(id)#\(sequence)")
+            }
+            return version
+        }
+    }
+
+    /// Restore an older version's content. Drafts only (frozen cases
+    /// refuse); the restore APPENDS a .restore version — the timeline
+    /// never loses what was replaced, so restoring is undoable by
+    /// restoring back.
+    @discardableResult
+    public func restoreVersion(id: String, sequence: Int, now: Date = Date()) throws -> CaseRecord {
+        try withStoreLock {
+            let version = try readVersionUnlocked(id: id, sequence: sequence)
+            return try mutateDraft(id: id, title: nil,
+                                   dictation: version.dictation,
+                                   approvedCodeRenderings: version.approvedCodeRenderings,
+                                   why: .restore, now: now, compact: false)
+        }
+    }
+
+    private func readVersionUnlocked(id: String, sequence: Int) throws -> CaseVersion {
+        let report = try journal(for: id).read()
+        guard let version = report.entries.first(where: { $0.sequence == sequence }) else {
+            throw CaseStoreError.notFound(id: "\(id)#\(sequence)")
+        }
+        return version
     }
 
     // MARK: Session

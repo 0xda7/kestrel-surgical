@@ -8,6 +8,7 @@
 // refusals verbatim — a store that refuses is a message on screen, never
 // a silent no-op and never a guessed fallback.
 
+import AppKit
 import Combine
 import Foundation
 import SurgeonKit
@@ -31,6 +32,8 @@ final class CasesController: ObservableObject {
     @Published var signTarget: CaseSummary?
     /// The decrypted record on view.
     @Published var viewTarget: CaseRecord?
+    /// The case whose version timeline is on screen.
+    @Published var historyTarget: CaseSummary?
     /// Templates for the new-case sheet.
     @Published private(set) var templates: [CaseTemplate] = []
 
@@ -40,6 +43,7 @@ final class CasesController: ObservableObject {
     /// The session's case binding, restored on launch.
     private let model: ScribeModel
     private let store: CaseStore?
+    private var cancellables: Set<AnyCancellable> = []
 
     /// Designated entry: give it a store built on the Keychain key. If
     /// the key cannot be had, pass nil — the cases surface then shows
@@ -47,6 +51,27 @@ final class CasesController: ObservableObject {
     init(model: ScribeModel, store: CaseStore?) {
         self.model = model
         self.store = store
+        // Draft safety: every change the scribe shows is durable before
+        // the next one begins — NO debounce, because the exit demo is
+        // kill -9 mid-dictation loses nothing. The store's unchanged
+        // check makes re-renders and bind-resets append nothing, so the
+        // journal grows only with real edits.
+        model.$dictation
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.autosaveNow() }
+            .store(in: &cancellables)
+        model.$approvedCodes
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.autosaveNow() }
+            .store(in: &cancellables)
+        // A graceful quit gets one final flush too (kill -9 is covered
+        // by the per-change appends above; this closes the last gap on
+        // the way out the polite way).
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in self?.autosaveNow() }
+            .store(in: &cancellables)
         refresh()
         restoreSession()
     }
@@ -145,6 +170,66 @@ final class CasesController: ObservableObject {
         }
     }
 
+    /// Autosave: the scribe changed something — make it durable NOW.
+    /// Refusals surface (a frozen case cannot autosave); no-ops (nothing
+    /// changed) cost nothing.
+    func autosaveNow() {
+        guard let store, let id = model.boundCaseID else { return }
+        do {
+            _ = try store.autosaveDraft(
+                id: id,
+                dictation: model.dictation,
+                approvedCodeRenderings: model.approvedCodes.map(\.rendered))
+        } catch {
+            report(error)
+        }
+    }
+
+    // MARK: - Version history
+
+    /// The version timeline for the history sheet (metadata only).
+    func versions(of summary: CaseSummary) -> [CaseVersionSummary] {
+        guard let store else { return [] }
+        do {
+            return try store.versions(id: summary.id)
+        } catch {
+            report(error)
+            return []
+        }
+    }
+
+    /// One version's content, decrypted for the preview pane.
+    func readVersion(summary: CaseSummary, sequence: Int) -> CaseVersion? {
+        guard let store else { return nil }
+        do {
+            return try store.readVersion(id: summary.id, sequence: sequence)
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
+    /// Restore an older version: appends a .restore version (never
+    /// destructive), rebinds the scribe to the restored content, and
+    /// seeds undo with the replaced state — ⌘Z walks back to it.
+    func restoreVersion(summary: CaseSummary, sequence: Int) {
+        guard let store else { return }
+        let previous = model.currentUndoState
+        do {
+            let record = try store.restoreVersion(id: summary.id, sequence: sequence)
+            if record.status == .draft {
+                try store.setCurrentCase(record.id)
+                model.applyRestoredCase(
+                    id: record.id,
+                    dictation: record.dictation,
+                    previous: previous)
+            }
+            refresh()
+        } catch {
+            report(error)
+        }
+    }
+
     /// The sign sheet's commit. Refusals (note won't build, blank
     /// surgeon) arrive verbatim from the core.
     func sign(surgeon: String) {
@@ -189,20 +274,30 @@ final class CasesController: ObservableObject {
 
     // MARK: - Session restore
 
-    /// On launch, rebind the session's case when it is still a draft —
-    /// the "across restart" half of session management. Signed or
-    /// archived bindings are dropped (frozen cases do not reopen into
-    /// an editable scribe).
+    /// On launch, recover and rebind the session's case when it is
+    /// still a draft — the "kill -9 mid-dictation, relaunch loses
+    /// nothing" path. Recovery replays the journal tail over the record
+    /// (sequence rule) and surfaces what it found; signed or archived
+    /// bindings are dropped (frozen cases do not reopen into an
+    /// editable scribe).
     private func restoreSession() {
         guard let store else { return }
         do {
             guard let id = try store.currentCaseID() else { return }
-            let record = try store.view(id: id)
-            guard record.status == .draft else {
+            let recovery = try store.recoverDraft(id: id)
+            if recovery.replayedEntries > 0 || recovery.tornTailDropped {
+                recoveryNotes = [
+                    "Case \(id.prefix(8))… recovered \(recovery.replayedEntries) journal entr\(recovery.replayedEntries == 1 ? "y" : "ies") after the last crash."
+                ]
+                if recovery.tornTailDropped {
+                    recoveryNotes.append("One interrupted save was dropped mid-write (the crash window); everything before it was recovered.")
+                }
+            }
+            guard recovery.record.status == .draft else {
                 try store.setCurrentCase(nil)
                 return
             }
-            bindScribe(to: record)
+            bindScribe(to: recovery.record)
         } catch {
             report(error)
         }
