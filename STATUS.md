@@ -1,7 +1,30 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (late, WAVE 1 REVIEW) — **all nine Wave-1 review
+Last update: 2026-10-15 (later, WAVE 1 REVIEW residuals) — **both
+residuals of the review fix closed.** (1) The store's recovery report
+now carries STRUCTURED manifest facts — `manifestRebuilt`,
+`healedCaseIDs`, `droppedIndexRowIDs` — populated by `loadUnlocked()`
+and absorbed by the controller into the banner (localized lines:
+index rebuilt / statuses healed / stale rows dropped), so a silent
+manifest rebuild (one that quarantines nothing and replays no journal
+entries) is no longer invisible; `recoveryFindings` includes them, and
+load findings MERGE into the banner instead of being wiped by the
+clean follow-up loads of the launch sequence (a latent clobber fixed
+by the same change). (2) The duplicated quarantined-files line is
+gone — the banner renders `recoveryLines` only; the render-once pin
+counts the key's occurrences in the app layer (exactly one, in the
+composer). New checks:
+`CaseStoreChecks.testRecoveryReportCarriesStructuredManifestFacts`
+(zero-byte manifest → rebuilt flagged; stale status → healed ids
+named; phantom row → dropped ids named) and
+`Wave1ReviewChecks.testRecoveryBannerRendersEachFactOnce`. Gate:
+**228 checks, 0 failures** (226 + 2), run twice; drilled ×3 (manifest
+facts ignored by the findings flag → red; duplicate line re-added →
+red; store stops flagging the rebuild → red) — restored green each
+time. Smoke launch clean.
+
+Previous: 2026-10-15 (late, WAVE 1 REVIEW) — **all nine Wave-1 review
 defects fixed, gated, and drilled.** (1, HIGH) G6 recovery is wired: the
 cases controller runs the store's full `load()` on launch — the only
 path that rebuilds a damaged manifest, quarantines tampered files, heals

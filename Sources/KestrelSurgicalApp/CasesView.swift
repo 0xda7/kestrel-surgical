@@ -99,11 +99,6 @@ struct CasesView: View {
             ForEach(cases.recoveryLines, id: \.self) { note in
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
-            if !cases.recoveryQuarantined.isEmpty {
-                Text("\(chrome.s(.recoveryQuarantinedPrefix)): \(cases.recoveryQuarantined.joined(separator: ", "))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

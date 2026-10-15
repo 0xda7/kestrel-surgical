@@ -379,6 +379,58 @@ extension SurgeonChecks {
         XCTAssertEqual(try CaseStore(directory: directory, key: key).currentCaseID(), keeper.id)
     }
 
+    /// The recovery report carries STRUCTURED manifest facts — rebuilt,
+    /// healed statuses, dropped stale rows — so the app can render them
+    /// in the surgeon's language instead of parsing English notes (the
+    /// wave-1 residual: a silent manifest rebuild that quarantined
+    /// nothing was never surfaced).
+    func testRecoveryReportCarriesStructuredManifestFacts() throws {
+        // (a) A zero-byte manifest (the crash window) is rebuilt — and
+        // the report says so structurally.
+        let (store, directory, key) = freshCaseStore()
+        _ = try store.createCase(title: "Fact carrier", dictation: buildableDictation)
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        try Data().write(to: manifestURL)
+        _ = try store.load()
+        var report = try XCTUnwrap(store.lastRecoveryReport)
+        XCTAssertTrue(report.manifestRebuilt,
+                      "a rebuilt manifest is a structured fact, not just an English note")
+
+        // (b) A stale manifest status heals — and names the case.
+        _ = try store.sign(id: try XCTUnwrap(try store.load().first).id, surgeon: "Dr. A. Synth")
+        let manifestData = try Data(contentsOf: manifestURL)
+        var manifestObject = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
+        var entries = try XCTUnwrap(manifestObject["entries"] as? [[String: Any]])
+        for (index, entry) in entries.enumerated() {
+            entries[index]["status"] = "draft"  // stale: the record says signed
+            _ = entry
+        }
+        manifestObject["entries"] = entries
+        try JSONSerialization.data(withJSONObject: manifestObject, options: [.sortedKeys])
+            .write(to: manifestURL)
+        let summaries = try store.load()
+        report = try XCTUnwrap(store.lastRecoveryReport)
+        XCTAssertEqual(report.healedCaseIDs, summaries.map(\.id),
+                       "healed rows are named in the structured facts")
+
+        // (c) A manifest row naming a missing file is dropped — and named.
+        let staleID = "00000000-0000-0000-0000-00000000DEAD"
+        manifestObject = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: try Data(contentsOf: manifestURL)) as? [String: Any])
+        entries = try XCTUnwrap(manifestObject["entries"] as? [[String: Any]])
+        entries.append(["id": staleID, "status": "draft",
+                        "updatedAt": "2026-10-15T00:00:00Z"])
+        manifestObject["entries"] = entries
+        try JSONSerialization.data(withJSONObject: manifestObject, options: [.sortedKeys])
+            .write(to: manifestURL)
+        _ = try store.load()
+        report = try XCTUnwrap(store.lastRecoveryReport)
+        XCTAssertEqual(report.droppedIndexRowIDs, [staleID],
+                       "dropped stale rows are named in the structured facts")
+        _ = key
+    }
+
     // MARK: - Search
 
     /// Search decrypts in memory and finds terms across title,
@@ -507,6 +559,7 @@ extension SurgeonChecks {
             .init(name: "testCaseStoreTamperDetectionAndQuarantine") { try $0.testCaseStoreTamperDetectionAndQuarantine() },
             .init(name: "testCaseStoreRefusesWrongKeyWithoutReshapingTheStore") { try $0.testCaseStoreRefusesWrongKeyWithoutReshapingTheStore() },
             .init(name: "testOneDamagedCaseDoesNotRefuseTheSearchList") { try $0.testOneDamagedCaseDoesNotRefuseTheSearchList() },
+            .init(name: "testRecoveryReportCarriesStructuredManifestFacts") { try $0.testRecoveryReportCarriesStructuredManifestFacts() },
             .init(name: "testCaseSearchFindsTermsWithoutWritingAnIndex") { try $0.testCaseSearchFindsTermsWithoutWritingAnIndex() },
             .init(name: "testCaseTemplatesShipDefaultsAndSupportCustomCRUD") { try $0.testCaseTemplatesShipDefaultsAndSupportCustomCRUD() },
             .init(name: "testCaseSessionPersistsCurrentCaseAcrossInstances") { try $0.testCaseSessionPersistsCurrentCaseAcrossInstances() },

@@ -113,6 +113,9 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case recoveryReplayedNote
     case recoveryTornNote
     case recoveryDamagedNote
+    case recoveryManifestRebuiltNote
+    case recoveryHealedNote
+    case recoveryDroppedNote
     case recoveryQuarantinedPrefix
     case storeUnavailableTitle
     case storeUnavailableBody
@@ -318,6 +321,9 @@ public enum AppChrome {
             .recoveryReplayedNote: "Recovered {n} journal entries after the last crash.",
             .recoveryTornNote: "One interrupted save was dropped mid-write (the crash window); everything before it was recovered.",
             .recoveryDamagedNote: "{n} damaged journal entries were skipped — they remain on disk, untouched.",
+            .recoveryManifestRebuiltNote: "The case index was rebuilt from the encrypted case files.",
+            .recoveryHealedNote: "{n} case statuses were healed to the records' truth.",
+            .recoveryDroppedNote: "{n} index rows named missing files and were dropped; nothing else was touched.",
             .recoveryQuarantinedPrefix: "Quarantined (kept, not deleted)",
             .storeUnavailableTitle: "The case store is unavailable",
             .storeUnavailableBody: "The case-store encryption key could not be read from this Mac's Keychain, so no case data can be protected. Nothing was written.\n\nQuit and relaunch, or contact your operator — the store will not run unprotected.",
@@ -506,6 +512,9 @@ public enum AppChrome {
             .recoveryReplayedNote: "Se recuperaron {n} entradas del registro tras el último fallo.",
             .recoveryTornNote: "Se descartó un guardado interrumpido a mitad de escritura (la ventana del fallo); todo lo anterior fue recuperado.",
             .recoveryDamagedNote: "Se omitieron {n} entradas dañadas del registro — permanecen en disco, intactas.",
+            .recoveryManifestRebuiltNote: "El índice de casos fue reconstruido a partir de los archivos cifrados.",
+            .recoveryHealedNote: "Se corrigieron {n} estados de casos según la verdad de los registros.",
+            .recoveryDroppedNote: "{n} filas del índice nombraban archivos inexistentes y fueron descartadas; nada más se tocó.",
             .recoveryQuarantinedPrefix: "En cuarentena (conservado, no borrado)",
             .storeUnavailableTitle: "El almacén de casos no está disponible",
             .storeUnavailableBody: "La clave de cifrado del almacén no pudo leerse del Llavero de esta Mac, así que ningún dato de casos puede protegerse. No se escribió nada.\n\nSalga y vuelva a abrir, o contacte a su operador — el almacén no funciona sin protección.",

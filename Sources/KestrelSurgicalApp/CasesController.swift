@@ -29,6 +29,10 @@ final class CasesController: ObservableObject {
     @Published private(set) var recoveryTornDropped = false
     @Published private(set) var recoveryDamagedCount = 0
     @Published private(set) var recoveryQuarantined: [String] = []
+    /// The manifest was rebuilt from the case files (load-time G6 fact).
+    @Published private(set) var recoveryManifestRebuilt = false
+    @Published private(set) var recoveryHealedCount = 0
+    @Published private(set) var recoveryDroppedRowCount = 0
     /// True when any recovery finding exists (drives the banner).
     @Published private(set) var recoveryFindings = false
 
@@ -94,9 +98,9 @@ final class CasesController: ObservableObject {
         guard let store else { return }
         do {
             // search() runs the same recovery pipeline as load(): damage
-            // found mid-session is quarantined and reported here too.
+            // found mid-session is absorbed and reported here too.
             summaries = try store.search(searchQuery)
-            surfaceRecovery(quarantined: store.lastRecoveryReport?.quarantinedFiles ?? [])
+            absorbRecovery(store.lastRecoveryReport)
             currentCaseID = try store.currentCaseID()
             templates = try store.listTemplates()
             refreshBoundCaseStatus()
@@ -113,17 +117,29 @@ final class CasesController: ObservableObject {
         guard let store else { return }
         do {
             summaries = try store.load()
-            surfaceRecovery(quarantined: store.lastRecoveryReport?.quarantinedFiles ?? [])
+            absorbRecovery(store.lastRecoveryReport)
             refreshBoundCaseStatus()
         } catch {
             report(error)
         }
     }
 
-    private func surfaceRecovery(quarantined: [String]) {
-        recoveryQuarantined = quarantined
+    /// Absorb a load's recovery findings. MERGE, never replace: a clean
+    /// follow-up load (the launch sequence runs load → recoverDraft →
+    /// search, each reporting on an already-healed store) must not wipe
+    /// what the first load found — findings accumulate until the surgeon
+    /// dismisses the banner.
+    private func absorbRecovery(_ report: CaseRecoveryReport?) {
+        guard let report else { return }
+        if report.manifestRebuilt { recoveryManifestRebuilt = true }
+        recoveryHealedCount += report.healedCaseIDs.count
+        recoveryDroppedRowCount += report.droppedIndexRowIDs.count
+        if !report.quarantinedFiles.isEmpty {
+            recoveryQuarantined = Array(Set(recoveryQuarantined + report.quarantinedFiles)).sorted()
+        }
         recoveryFindings = recoveryReplayed > 0 || recoveryTornDropped
-            || recoveryDamagedCount > 0 || !quarantined.isEmpty
+            || recoveryDamagedCount > 0 || !recoveryQuarantined.isEmpty
+            || recoveryManifestRebuilt || recoveryHealedCount > 0 || recoveryDroppedRowCount > 0
     }
 
     /// ⌘S's enable state comes from the STORE, never from the filtered
@@ -325,6 +341,9 @@ final class CasesController: ObservableObject {
             recoveryReplayed = recovery.replayedEntries
             recoveryTornDropped = recovery.tornTailDropped
             recoveryDamagedCount = recovery.damagedEntryOrdinals.count
+            recoveryFindings = recoveryReplayed > 0 || recoveryTornDropped
+                || recoveryDamagedCount > 0 || !recoveryQuarantined.isEmpty
+                || recoveryManifestRebuilt || recoveryHealedCount > 0 || recoveryDroppedRowCount > 0
             guard recovery.record.status == .draft else {
                 try store.setCurrentCase(nil)
                 return
@@ -352,6 +371,9 @@ final class CasesController: ObservableObject {
         recoveryTornDropped = false
         recoveryDamagedCount = 0
         recoveryQuarantined = []
+        recoveryManifestRebuilt = false
+        recoveryHealedCount = 0
+        recoveryDroppedRowCount = 0
         recoveryFindings = false
     }
 
@@ -368,6 +390,17 @@ final class CasesController: ObservableObject {
         if recoveryDamagedCount > 0 {
             lines.append(chrome.s(.recoveryDamagedNote)
                 .replacingOccurrences(of: "{n}", with: "\(recoveryDamagedCount)"))
+        }
+        if recoveryManifestRebuilt {
+            lines.append(chrome.s(.recoveryManifestRebuiltNote))
+        }
+        if recoveryHealedCount > 0 {
+            lines.append(chrome.s(.recoveryHealedNote)
+                .replacingOccurrences(of: "{n}", with: "\(recoveryHealedCount)"))
+        }
+        if recoveryDroppedRowCount > 0 {
+            lines.append(chrome.s(.recoveryDroppedNote)
+                .replacingOccurrences(of: "{n}", with: "\(recoveryDroppedRowCount)"))
         }
         if !recoveryQuarantined.isEmpty {
             lines.append("\(chrome.s(.recoveryQuarantinedPrefix)): \(recoveryQuarantined.joined(separator: ", "))")

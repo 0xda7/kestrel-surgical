@@ -251,10 +251,15 @@ struct CaseManifest: Codable, Equatable {
 /// What a load learned about the store's health — the crash-recovery
 /// story, reported, never hidden.
 public struct CaseRecoveryReport: Sendable, Equatable {
-    public init(recoveredEntryCount: Int, quarantinedFiles: [String], notes: [String]) {
+    public init(recoveredEntryCount: Int, quarantinedFiles: [String], notes: [String],
+                manifestRebuilt: Bool = false, healedCaseIDs: [String] = [],
+                droppedIndexRowIDs: [String] = []) {
         self.recoveredEntryCount = recoveredEntryCount
         self.quarantinedFiles = quarantinedFiles
         self.notes = notes
+        self.manifestRebuilt = manifestRebuilt
+        self.healedCaseIDs = healedCaseIDs
+        self.droppedIndexRowIDs = droppedIndexRowIDs
     }
 
     /// Cases proven intact and indexed after this load.
@@ -264,8 +269,20 @@ public struct CaseRecoveryReport: Sendable, Equatable {
     public let quarantinedFiles: [String]
     /// Human-readable findings, in deterministic order.
     public let notes: [String]
+    /// The manifest was missing/empty/torn and was rebuilt from the
+    /// self-describing case files — the surgeon is told, not left to
+    /// wonder why the index changed shape.
+    public let manifestRebuilt: Bool
+    /// Cases whose stored status healed a stale manifest row.
+    public let healedCaseIDs: [String]
+    /// Manifest rows that named files that no longer exist (dropped,
+    /// reported — never silently).
+    public let droppedIndexRowIDs: [String]
 
-    public var isClean: Bool { quarantinedFiles.isEmpty && notes.isEmpty }
+    public var isClean: Bool {
+        quarantinedFiles.isEmpty && notes.isEmpty && !manifestRebuilt
+            && healedCaseIDs.isEmpty && droppedIndexRowIDs.isEmpty
+    }
 }
 
 // MARK: - Errors
@@ -529,10 +546,12 @@ public final class CaseStore {
         // Entries whose file vanished: drop the stale index row, report
         // the loss — never pretend the case exists.
         var kept: [CaseManifest.Entry] = []
+        var droppedIndexRowIDs: [String] = []
         for entry in manifest.entries {
             if files.fileExists(atPath: caseURL(entry.id).path) {
                 kept.append(entry)
             } else {
+                droppedIndexRowIDs.append(entry.id)
                 notes.append("The manifest named case \(entry.id) but its file is gone — the index row was dropped; nothing else was touched.")
             }
         }
@@ -551,6 +570,7 @@ public final class CaseStore {
         var records: [CaseRecord] = []
         var unauthentic: [String] = []
         var corrupt: [String] = []
+        var healedCaseIDs: [String] = []
         for entry in manifest.entries {
             do {
                 records.append(try readRecord(id: entry.id))
@@ -571,6 +591,7 @@ public final class CaseStore {
             // the record and is reported.
             if let index = manifest.entries.firstIndex(where: { $0.id == record.id }),
                manifest.entries[index].status != record.status {
+                healedCaseIDs.append(record.id)
                 notes.append("Case \(record.id) healed: manifest said \(manifest.entries[index].status.rawValue), the record says \(record.status.rawValue).")
                 manifest.entries[index] = .init(id: record.id, status: record.status, updatedAt: record.updatedAt)
             }
@@ -585,7 +606,10 @@ public final class CaseStore {
         lastRecoveryReport = CaseRecoveryReport(
             recoveredEntryCount: summaries.count,
             quarantinedFiles: quarantined.sorted(),
-            notes: notes.sorted())
+            notes: notes.sorted(),
+            manifestRebuilt: rebuilt,
+            healedCaseIDs: healedCaseIDs.sorted(),
+            droppedIndexRowIDs: droppedIndexRowIDs.sorted())
 
         if rebuilt || quarantined.isEmpty == false || notes.isEmpty == false {
             // The manifest only ever changes shape on recovery; write it

@@ -98,6 +98,24 @@ extension SurgeonChecks {
                       "the launch recovery reads the structured damaged-ordinal facts")
         XCTAssertTrue(source.contains("var recoveryLines: [String]"),
                       "the banner's lines compose from the structured facts in the live language")
+        XCTAssertTrue(source.contains("recoveryManifestRebuiltNote"),
+                      "a rebuilt manifest surfaces through the EN/ES table — never silent")
+        XCTAssertTrue(source.contains("recoveryManifestRebuilt = true"),
+                      "the structured manifest facts are absorbed into the banner's state")
+        XCTAssertTrue(source.contains("|| recoveryManifestRebuilt || recoveryHealedCount > 0 || recoveryDroppedRowCount > 0"),
+                      "the findings flag must include the manifest facts (the silent-rebuild residual)")
+        XCTAssertTrue(source.contains("absorbRecovery"),
+                      "load findings MERGE into the banner — a clean follow-up load must not wipe them")
+    }
+
+    /// The banner renders each fact exactly once: the quarantined-files
+    /// line lives in `recoveryLines` and NOWHERE else — the localization
+    /// fix had rendered it twice (list + the view's own block).
+    func testRecoveryBannerRendersEachFactOnce() throws {
+        let source = try appSources()
+        let occurrences = source.components(separatedBy: "recoveryQuarantinedPrefix").count - 1
+        XCTAssertEqual(occurrences, 1,
+                       "the quarantined-files line must be composed exactly once (recoveryLines); found \(occurrences) renderings of the key")
     }
 
     /// The ⌘N menu slot is REPLACED: SwiftUI's system New Window item
@@ -122,6 +140,7 @@ extension SurgeonChecks {
             .init(name: "testOnboardingChoiceSwitchesTheLiveLanguage") { try $0.testOnboardingChoiceSwitchesTheLiveLanguage() },
             .init(name: "testSaveDraftEnableComesFromTheStoreNotTheFilter") { try $0.testSaveDraftEnableComesFromTheStoreNotTheFilter() },
             .init(name: "testRecoveryBannerSurfacesAllFindingsLocalized") { try $0.testRecoveryBannerSurfacesAllFindingsLocalized() },
+            .init(name: "testRecoveryBannerRendersEachFactOnce") { try $0.testRecoveryBannerRendersEachFactOnce() },
             .init(name: "testNewNoteOwnsTheNewItemSlot") { try $0.testNewNoteOwnsTheNewItemSlot() },
         ])
 }
