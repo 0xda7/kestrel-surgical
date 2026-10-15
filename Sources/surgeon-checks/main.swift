@@ -44,6 +44,7 @@ let registry: [CheckSet<SurgeonChecks>] = [
     SurgeonChecks.__checkSet,
     SurgeonChecks.__perfCheckSet,
     SurgeonChecks.__nerModelCheckSet,
+    SurgeonChecks.__releaseCheckSet,
 ]
 
 var totalExecuted = 0
