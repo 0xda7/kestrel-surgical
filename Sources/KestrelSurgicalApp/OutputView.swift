@@ -16,6 +16,7 @@ import SwiftUI
 struct OutputView: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var exporter: NoteExporter
+    @EnvironmentObject var chrome: ChromeLanguage
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,21 +46,16 @@ struct OutputView: View {
 
     private var actionBar: some View {
         HStack(spacing: 12) {
-            Button("Copy Note") { exporter.copyNote(model: model) }
+            Button(chrome.s(.outputCopyNote)) { exporter.copyNote(model: model) }
                 .disabled(model.notePlainText == nil)
-                .help("Copy the operative note to the clipboard (⌘⇧C) — recorded in the audit trail")
-            Button("Copy Teaching Copy") { exporter.requestTeachingRelease(.copyTeaching, model: model) }
-                .help("Copy the de-identified teaching copy and its redaction report (grade C/D asks you to acknowledge the residual review candidates first)")
-            Button("Patient Sheet") { exporter.showPatientSheet = true }
+            Button(chrome.s(.outputCopyTeaching)) { exporter.requestTeachingRelease(.copyTeaching, model: model) }
+            Button(chrome.s(.outputPatientSheet)) { exporter.showPatientSheet = true }
                 .disabled(model.parse?.procedure == nil)
-                .help("Show the patient instruction sheet and consent explainer for this procedure")
             Spacer()
-            Button("Export .txt") { exporter.requestTeachingRelease(.exportText, model: model) }
-                .help("Export the note, approved codes, and teaching copy with the De-ID report as the audit footer")
+            Button(chrome.s(.outputExportText)) { exporter.requestTeachingRelease(.exportText, model: model) }
                 .disabled(model.exportDocument.isEmpty)
-            Button("Export PDF…") { exporter.requestTeachingRelease(.exportPDF, model: model) }
+            Button(chrome.s(.outputExportPDF)) { exporter.requestTeachingRelease(.exportPDF, model: model) }
                 .buttonStyle(.borderedProminent)
-                .help("Export the same document as a paginated PDF with the audit line on every page (⌘E)")
                 .disabled(model.exportDocument.isEmpty)
         }
         .padding(.horizontal, 16)
@@ -70,7 +66,7 @@ struct OutputView: View {
 
     private var noteSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Operative note")
+            Text(chrome.s(.outputNoteHeading))
                 .font(.headline)
             if let text = model.notePlainText {
                 Text(text)
@@ -81,9 +77,7 @@ struct OutputView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.03)))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.25)))
             } else {
-                Label(
-                    "The note refused to build — go back to Review.",
-                    systemImage: "exclamationmark.octagon.fill")
+                Label(chrome.s(.outputNoteRefused), systemImage: "exclamationmark.octagon.fill")
                     .foregroundStyle(.orange)
             }
         }
@@ -91,10 +85,10 @@ struct OutputView: View {
 
     private var approvedCodesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Approved CPT codes")
+            Text(chrome.s(.outputCodesHeading))
                 .font(.headline)
             if model.approvedCodes.isEmpty {
-                Text("None approved — codes are advisory and attach only when approved.")
+                Text(chrome.s(.outputNoCodes))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
@@ -115,7 +109,7 @@ struct OutputView: View {
     private var teachingSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Teaching copy")
+                Text(chrome.s(.outputTeachingHeading))
                     .font(.headline)
                 Spacer()
                 if let grade = model.teachingRiskGrade {
@@ -144,10 +138,10 @@ struct OutputView: View {
         let name: String
         let color: Color
         switch grade {
-        case .green: name = "A · low risk"; color = .green
-        case .yellow: name = "B · replaced"; color = .yellow
-        case .orange: name = "C · review needed"; color = .orange
-        case .red: name = "D · supervised export"; color = .red
+        case .green: name = chrome.s(.outputRiskGreen); color = .green
+        case .yellow: name = chrome.s(.outputRiskYellow); color = .yellow
+        case .orange: name = chrome.s(.outputRiskOrange); color = .orange
+        case .red: name = chrome.s(.outputRiskRed); color = .red
         }
         return Text(name)
             .font(.caption.bold())

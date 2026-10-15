@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 /// after they succeed, so the trail's coverage matches what the product
 /// documents it records.
 struct CommsView: View {
+    @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var model: ScribeModel
     let procedureID: String
 
@@ -63,7 +64,7 @@ struct CommsView: View {
         }
         .frame(minWidth: 480, idealWidth: 560, minHeight: 480, idealHeight: 640)
         .alert(
-            "Export failed",
+            chrome.s(.commsExportFailed),
             isPresented: Binding(
                 get: { exportError != nil },
                 set: { if !$0 { exportError = nil } })
@@ -79,14 +80,14 @@ struct CommsView: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Patient sheet")
+                Text(chrome.s(.outputPatientSheet))
                     .font(.headline)
                 Text(headerSubtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Picker("Language", selection: $language) {
+            Picker(chrome.s(.commsLanguage), selection: $language) {
                 Text("English").tag(CommsLanguage.en)
                 Text("Español").tag(CommsLanguage.es)
             }
@@ -108,18 +109,18 @@ struct CommsView: View {
 
     private var actionBar: some View {
         HStack(spacing: 12) {
-            Button("Copy") {
+            Button(chrome.s(.commsCopy)) {
                 copyToPasteboard(documentText)
                 model.recordPatientSheetCopied(language: language)
             }
                 .disabled(sheetResult.isFailure)
                 .help("Copy the patient sheet and consent explainer (recorded in the audit trail)")
             Spacer()
-            Button("Export .txt") { exportDocument() }
+            Button(chrome.s(.commsExport)) { exportDocument() }
                 .buttonStyle(.borderedProminent)
                 .disabled(sheetResult.isFailure)
                 .help("Export the patient sheet and consent explainer as a text file")
-            Button("Done") { dismiss() }
+            Button(chrome.s(.commsDone)) { dismiss() }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

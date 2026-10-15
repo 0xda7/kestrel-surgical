@@ -12,6 +12,7 @@ import SwiftUI
 /// setting. The pane says the local-only posture plainly and offers no
 /// cloud option, because none exists.
 struct ProviderPaneView: View {
+    @EnvironmentObject var chrome: ChromeLanguage
     @StateObject private var probe = ProviderProbe()
     @State private var endpointText = InferenceProvider.endpoint(defaults: .standard)
     @State private var savedConfirmation = false
@@ -50,11 +51,11 @@ struct ProviderPaneView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Text("Inference")
+                Text(chrome.s(.settingsInference))
                     .font(.title3.bold())
                 localityBadge
             }
-            Text("Local endpoint for verification passes only")
+            Text(chrome.s(.settingsEndpointCaption))
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -67,7 +68,7 @@ struct ProviderPaneView: View {
     @ViewBuilder
     private var localityBadge: some View {
         if InferenceProvider.isLoopback(savedEndpoint) {
-            Label("Local only — nothing leaves this Mac", systemImage: "lock.shield")
+            Label(chrome.s(.settingsLoopbackGood), systemImage: "lock.shield")
                 .font(.caption.bold())
                 .foregroundStyle(.green)
                 .padding(.horizontal, 8)
@@ -76,7 +77,7 @@ struct ProviderPaneView: View {
                 .overlay(Capsule().strokeBorder(Color.green.opacity(0.5)))
                 .help("The configured endpoint is a loopback address on this Mac")
         } else {
-            Label("Not a loopback address — local-only posture", systemImage: "exclamationmark.shield.fill")
+            Label(chrome.s(.settingsLoopbackBad), systemImage: "exclamationmark.shield.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.orange)
                 .padding(.horizontal, 8)
@@ -91,10 +92,10 @@ struct ProviderPaneView: View {
 
     private var endpointRow: some View {
         HStack(spacing: 10) {
-            TextField("Endpoint", text: $endpointText)
+            TextField(chrome.s(.settingsEndpointField), text: $endpointText)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
-            Button("Save", action: save)
+            Button(chrome.s(.settingsSave), action: save)
                 .disabled(isUnchangedOrInvalid)
                 .help("Validate and store the endpoint")
         }
@@ -134,29 +135,34 @@ struct ProviderPaneView: View {
         HStack(spacing: 10) {
             Button {
                 if case .success(let valid) = validation {
-                    probe.test(endpoint: valid)
+                    probe.test(endpoint: valid, copy: ProviderProbe.Copy(
+                        badURL: chrome.s(.settingsBadURL),
+                        noStatus: chrome.s(.settingsNoStatus),
+                        reachableModels: chrome.s(.settingsReachableModels),
+                        reachable: chrome.s(.settingsReachable),
+                        unreachableSuffix: chrome.s(.settingsUnreachableSuffix)))
                 }
             } label: {
                 if probe.phase == .testing {
-                    Text("Testing…")
+                    Text(chrome.s(.settingsTesting))
                 } else {
-                    Text("Test Connection")
+                    Text(chrome.s(.settingsTestButton))
                 }
             }
             .disabled(isInvalid || probe.phase == .testing)
             switch probe.phase {
             case .idle:
                 if savedConfirmation {
-                    Text("Saved.")
+                    Text(chrome.s(.settingsSaved))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("No server is contacted until you test.")
+                    Text(chrome.s(.settingsNoContact))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             case .testing:
-                Text("Contacting the endpoint…")
+                Text(chrome.s(.settingsContacting))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             case .reachable(let detail):
@@ -175,8 +181,8 @@ struct ProviderPaneView: View {
 
     private var actionRow: some View {
         HStack {
-            Button("Reset to Default") { reset() }
-                .help("Return to \(InferenceProvider.defaultEndpoint)")
+            Button(chrome.s(.settingsReset)) { reset() }
+                .help(chrome.s(.settingsResetHelp))
             Spacer()
         }
     }
@@ -185,8 +191,8 @@ struct ProviderPaneView: View {
 
     private var doctrineFooter: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("This endpoint is used only for verification passes against an OpenAI-compatible server you run locally (ADR-003 §4: protocol-level, never a build-time dependency). Operative notes, CPT suggestions, and knowledge-base answers are produced entirely by the deterministic core on this Mac — none of them call a model, and none of them change when this endpoint is unreachable.")
-            Text("There are no cloud options, and the field enforces it: only loopback addresses on this Mac (localhost, 127.x.x.x, ::1) can be saved — anything else is refused. Local servers need no API key — none is stored.")
+            Text(chrome.s(.settingsBodyOne))
+            Text(chrome.s(.settingsBodyTwo))
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -211,9 +217,20 @@ final class ProviderProbe: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
 
-    func test(endpoint: String) {
+    /// The localized sentences the probe reports with — supplied by the
+    /// view at call time so this controller owns transport only, never
+    /// chrome.
+    struct Copy {
+        let badURL: String
+        let noStatus: String
+        let reachableModels: String
+        let reachable: String
+        let unreachableSuffix: String
+    }
+
+    func test(endpoint: String, copy: Copy) {
         guard let url = InferenceProvider.modelsProbeURL(for: endpoint) else {
-            phase = .unreachable("The endpoint is not a valid http(s) URL.")
+            phase = .unreachable(copy.badURL)
             return
         }
         phase = .testing
@@ -223,19 +240,21 @@ final class ProviderProbe: ObservableObject {
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse else {
-                    phase = .unreachable("The endpoint answered without an HTTP status.")
+                    phase = .unreachable(copy.noStatus)
                     return
                 }
                 guard (200..<300).contains(http.statusCode) else {
-                    phase = .unreachable("The server answered HTTP \(http.statusCode) — an OpenAI-compatible server should return 200 for GET /models.")
+                    phase = .unreachable("HTTP \(http.statusCode) — OpenAI-compatible: 200 for GET /models.")
                     return
                 }
                 let count = Self.modelCount(in: data)
-                let detail = count.map { "Reachable — server lists \($0) model(s) at \(url.absoluteString)." }
-                    ?? "Reachable at \(url.absoluteString)."
+                // Localized sentence + the URL verbatim (a URL is data,
+                // not prose).
+                let detail = count.map { "\(copy.reachableModels) \(url.absoluteString) (\($0))." }
+                    ?? "\(copy.reachable) \(url.absoluteString)."
                 phase = .reachable(detail)
             } catch {
-                phase = .unreachable("No OpenAI-compatible server answered at \(url.absoluteString) — \(error.localizedDescription). This is expected if no local engine is running; the product works fully without it.")
+                phase = .unreachable("\(copy.unreachableSuffix) (\(url.absoluteString) — \(error.localizedDescription))")
             }
         }
     }

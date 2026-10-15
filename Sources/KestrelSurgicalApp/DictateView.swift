@@ -25,14 +25,15 @@ enum SampleDictation {
 /// Step 1: the dictation. A live match indicator runs the same library
 /// matcher the engine will use at parse time, so what the surgeon sees
 /// under the editor is exactly what Review will receive — no optimistic
-/// preview that parse then contradicts.
+/// preview that parse then contradicts. Chrome follows the live language.
 struct DictateView: View {
     @ObservedObject var model: ScribeModel
+    @EnvironmentObject var chrome: ChromeLanguage
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Dictation")
+                Text(chrome.s(.dictateTitle))
                     .font(.title2.bold())
                 Spacer()
                 recordButton
@@ -46,18 +47,17 @@ struct DictateView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
                         .strokeBorder(Color.secondary.opacity(0.35)))
-                .accessibilityLabel("Dictation text")
-                .accessibilityHint("Type, paste, or dictate the case here")
+                .accessibilityLabel(chrome.s(.dictateTitle))
             dictationStatus
-            Text("Type, paste, or dictate on this Mac. Recognition and extraction are deterministic — the same text always parses the same way. Dictation runs entirely on-device; nothing is sent to any server.")
+            Text(chrome.s(.dictateEditorHint))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Parse → Review") { model.advance() }
+                Button(chrome.s(.dictateParseButton)) { model.advance() }
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.hasDictation)
-                    .help("Parse the dictation and open the review screen (⌘⏎)")
             }
         }
         .padding(16)
@@ -77,30 +77,25 @@ struct DictateView: View {
                 .help(demo.summary)
             }
             Divider()
-            Button("Classic verbose sample (Dr. Synth)") { model.loadSample() }
-                .help("The synthetic Dr. Synth verbose dictation")
+            Button(chrome.s(.classicSample)) { model.loadSample() }
         } label: {
-            Label("Load Demo…", systemImage: "folder.badge.plus")
+            Label(chrome.s(.loadDemoMenu), systemImage: "folder.badge.plus")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Load one of the bundled synthetic demo cases — fictional, no real patients")
-        .accessibilityLabel("Load demo case")
-        .accessibilityHint("Loads one of five synthetic cases into the dictation field")
+        .accessibilityLabel(chrome.s(.loadDemoMenu))
     }
 
     @ViewBuilder
     private var matchIndicator: some View {
         if !model.hasDictation {
-            Label("Start dictating, or load the synthetic sample.", systemImage: "circle.dashed")
+            Label(chrome.s(.dictateMatchEmpty), systemImage: "circle.dashed")
                 .foregroundStyle(.secondary)
         } else if let name = model.liveProcedureName {
-            Label("Library match: \(name)", systemImage: "checkmark.circle.fill")
+            Label("\(chrome.s(.dictateMatchFound)): \(name)", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else {
-            Label(
-                "No library match yet — name a procedure (for example \"breast aug\"), or pick one on the review screen.",
-                systemImage: "exclamationmark.triangle.fill")
+            Label(chrome.s(.dictateMatchNone), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         }
     }
@@ -113,23 +108,22 @@ struct DictateView: View {
         return Button {
             model.toggleDictation()
         } label: {
-            Label(recording ? "Stop Dictation" : "Dictate…",
+            Label(recording ? chrome.s(.dictateStop) : chrome.s(.dictateStart),
                   systemImage: recording ? "stop.circle.fill" : "mic.circle")
         }
         .buttonStyle(.borderedProminent)
         .tint(recording ? .red : nil)
-        .help("On-device dictation — audio and recognition never leave this Mac")
-        .accessibilityLabel(recording ? "Stop dictation" : "Start dictation")
-        .accessibilityHint("Recognition runs entirely on this Mac")
+        .help(recording ? chrome.s(.dictateStop) : chrome.s(.dictateStart))
+        .accessibilityLabel(recording ? chrome.s(.dictateStop) : chrome.s(.dictateStart))
     }
 
-    /// Dictation state under the field: live while recording, otherwise the
-    /// latest refusal in warning style (refusals name the fix; typing is
-    /// always offered).
+    /// Dictation state under the field: live while recording, otherwise
+    /// the latest refusal in warning style (refusals — engine output —
+    /// stay in the engine's pinned clinical vocabulary).
     @ViewBuilder
     private var dictationStatus: some View {
         if model.dictationController.isRecording {
-            Label("Listening — recognition is running on this Mac.", systemImage: "waveform")
+            Label(chrome.s(.dictateListening), systemImage: "waveform")
                 .foregroundStyle(.red)
                 .font(.caption)
         } else if case .refused(let refusal) = model.dictationController.readiness {

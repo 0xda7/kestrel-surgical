@@ -1,7 +1,51 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, mission 1.3) — **Draft safety landed:
+Last update: 2026-10-15 (night, mission 1.4 — wave 1 complete) — **Chrome
+parity landed: dynamic type, dark mode, VoiceOver, full EN/ES chrome —
+killing the "language choice ignored" finding.** The entire UI now
+follows one live language choice: App menu ▸ Language (English/Español)
+switches sidebar, menus, scribe flow (dictate/review/output), cases
+surface and every sheet, knowledge, help, patient-comms chrome,
+settings, and all dialogs IMMEDIATELY (ChromeLanguage controller,
+reactive, persisted through the same FirstLaunchStore key onboarding
+wrote — a relaunch comes back in the same language). Every user-facing
+string lives in one keyed table (`AppChrome`, SurgeonKit, ~160 keys,
+EN/ES) under the same parity audit as onboarding/comms/help (per-key
+non-empty, punctuation-class parity, ES-not-English scan) plus verbatim
+spot pins; WorkspaceChrome (sections/shortcuts) was already tabled and
+now renders in the live language everywhere (sidebar included). A new
+source-scan check refuses any bare string literal in a user-facing
+SwiftUI position (Text/Button/Label/TextField/Toggle/Picker/Menu/
+Section with a letter-start literal; universal exceptions: OK, native
+language names, the product name) — a string pasted outside the table
+is a string that drifts, and now it fails the gate. Dynamic type: only
+semantic font styles (scan pins no `.system(size:)`/`Font.custom`).
+Dark mode: only semantic colors (scan pins no Color.black/RGB
+paints/white backgrounds). VoiceOver: every action-first control must
+self-describe (text label, accessibilityLabel, or help within reach —
+scan-pinned); the step indicator's accessibility sentence and the
+shortcuts sheet's row labels render in the live language. Stated
+boundary, honestly: engine refusal messages are the deterministic
+core's check-pinned clinical vocabulary and remain English — chrome is
+bilingual, core logic output is not chrome (translating the engine's
+refusals is a core decision for a later mission, with its own checks).
+Provider-pane probe results now localize their sentences while the URL
+stays verbatim data. New **ChromeParityChecks** suite (7 checks): table
+parity + determinism; no bare literals (the drift gate); the live
+switch (persisted round-trip on a real defaults suite + source pins on
+the menu, the controller, the environment injection, and the sidebar's
+live-language titles); dynamic type; dark mode; VoiceOver describability;
+verbatim spot pins. Gate: **217 checks, 0 failures** (210 + 7), run
+twice; drilled ×3 (ES string emptied → 2 red; bare literal added to a
+view → red; Language menu unwired → 2 red) — restored green each time.
+Smoke launch: no crash. Not run: the interactive click-through of
+switching language in the GUI (the wiring is source-pinned and the
+table is parity-gated; the human demo is the wave drill). G5/G6: no
+model calls or store changes in this mission — both gates re-ran green
+as part of the full suite.
+
+Previous: 2026-10-15 (night, mission 1.3) — **Draft safety landed:
 autosave, crash recovery, versioned note history, undo/redo.** The exit
 demo — kill -9 mid-dictation, relaunch loses nothing — is now the
 store's architecture, not a hope: every save (created, autosave, manual,
@@ -205,8 +249,9 @@ suite, EN/ES parity audit behind the gate, Help window, VoiceOver +
 keyboard surface, PDF export in Output, demo kit, PerfChecks budgets).
 
 ## Current state (2026-10-15)
-- **main: 210 checks, 0 failures** (was 199; +11 DraftSafetyChecks) —
-  mission 1.3 (draft safety) landed; wave 1 under way
+- **main: 217 checks, 0 failures** (was 210; +7 ChromeParityChecks) —
+  mission 1.4 (chrome parity) landed; **wave 1 complete** (1.1 scaffold,
+  1.2 cases, 1.3 draft safety, 1.4 parity)
 - App scaffold (1.1): sidebar workspace (catalog-driven), full menu
   suite, shared NoteExporter for menu + button paths, state restoration
   (refuse-don't-guess), shortcuts sheet (⌘/) generated from the
@@ -290,6 +335,7 @@ by the supervisor.
 | (this line) 2026-10-15 | **Mission 1.1 — app scaffold**: catalog-driven sidebar workspace (Scribe ⌘1/Knowledge ⌘2/Help ⌘3), full menu suite (File/Note/View/Window/Help + Edit's Copy Note ⌘⇧C), multi-window surface with pinned scene ids, state restoration (atomic schema-keyed store; corrupt/future-schema refuses, stray ids normalize; no-PHI pinned + drilled), shortcuts sheet ⌘/ generated from the one keyboard catalog, NoteExporter hoist (menu + Output buttons run one audited sequence), two pre-existing shortcut collisions fixed, WorkspaceChecks suite (8). 187 checks |
 | (this line) 2026-10-15 | **Mission 1.2 — case & session management**: `CaseStore` (AES-GCM per case, Keychain-held key, no plaintext-key fallback), one-way lifecycle with deterministic-core-gated signing + SHA-256 freeze, crash-mid-write recovery with byte-exact quarantine (G6), no-PHI keys (UUID filenames, pinned manifest vocabulary), in-memory search that writes nothing, built-in + encrypted custom templates, session binding across restart; Cases sidebar section (⌘1) with New Case ⌘⇧N / Save Draft ⌘S / Sign / Archive / View, recovery banner; CaseStoreChecks suite (12). 199 checks |
 | (this line) 2026-10-15 | **Mission 1.3 — draft safety**: fsync'd per-change autosave into a per-case encrypted version journal (kill -9 mid-dictation loses nothing acknowledged), sequence-rule recovery (idempotent, torn tails dropped + reported + cleared so the stream continues), versioned note history with the History… sheet (restore appends, never destroys; frozen refuse), bounded journals (500, compacted on manual save), `ScribeHistory` undo/redo (fork rule, oldest-first eviction) bridged onto macOS UndoManager (⌘Z/⌘⇧Z structural + native text undo); DraftSafetyChecks suite (11). 210 checks |
+| (this line) 2026-10-15 | **Mission 1.4 — chrome parity (wave 1 complete)**: `AppChrome` EN/ES table (~160 keys, parity-audited + spot-pinned), live language switch (App ▸ Language; ChromeLanguage controller, persisted, entire UI follows immediately), no-bare-literals drift gate on the app sources, dynamic type (semantic fonts only, pinned), dark mode (semantic colors only, pinned), VoiceOver describability (every action-first control self-describes, pinned); provider probe sentences localized; ChromeParityChecks suite (7). 217 checks |
 
 ## What the product does today
 

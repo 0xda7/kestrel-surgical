@@ -10,11 +10,21 @@ import SwiftUI
 /// is disabled with the blocking refusal shown beside it, so navigation
 /// can never quietly outrun the core's willingness to build the note.
 /// The flow-level dialogs (onboarding, ⌘N confirmation) present from the
-/// workspace root, above every section.
+/// workspace root, above every section. All chrome follows the live
+/// language (ChromeLanguage).
 struct MainWindow: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var exporter: NoteExporter
+    @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.openWindow) private var openWindow
+
+    private var forwardTitle: String {
+        switch model.step {
+        case .dictate: return chrome.s(.forwardParse)
+        case .review: return chrome.s(.forwardGenerate)
+        case .output: return chrome.s(.forwardDone)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,15 +48,14 @@ struct MainWindow: View {
 
     private var navigationBar: some View {
         HStack(spacing: 12) {
-            Button("Back") { model.goBack() }
+            Button(chrome.s(.navBack)) { model.goBack() }
                 .disabled(!model.canGoBack)
-                .help("Go back one step (⌘←)")
             Button {
                 openWindow(id: WorkspaceWindowID.knowledge)
             } label: {
-                Label("Knowledge…", systemImage: "books.vertical")
+                Label(chrome.s(.navKnowledge), systemImage: "books.vertical")
             }
-            .help("Ask the bundled patient-education knowledge base — answers with citations, or an honest abstention (⌘K)")
+            .help(chrome.s(.navKnowledge))
             Spacer()
             if model.step == .review, let blocker = model.outputBlocker {
                 Label(blocker, systemImage: "exclamationmark.triangle.fill")
@@ -57,14 +66,13 @@ struct MainWindow: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: 420)
                     .help(blocker)
-                    .accessibilityLabel("Note blocked. \(blocker)")
+                    .accessibilityLabel("\(chrome.s(.blockedPrefix)) \(blocker)")
             }
             Spacer()
-            Button(model.forwardTitle) { model.advance() }
+            Button(forwardTitle) { model.advance() }
                 .keyboardShortcut(.rightArrow, modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canAdvance)
-                .help("Continue to the next step (⌘→, or ⌘⏎ from anywhere)")
                 .accessibilityHint(hintForForward)
         }
         .padding(.horizontal, 16)
@@ -75,9 +83,9 @@ struct MainWindow: View {
     /// the same sentence-sighted surgeons read on the button.
     private var hintForForward: String {
         switch model.step {
-        case .dictate: return "Parses the dictation and opens the review screen"
-        case .review: return "Builds the operative note and opens the output screen"
-        case .output: return "The note is finished"
+        case .dictate: return chrome.s(.forwardParse)
+        case .review: return chrome.s(.forwardGenerate)
+        case .output: return chrome.s(.forwardDone)
         }
     }
 }
@@ -90,15 +98,18 @@ private struct IndicatorStage: Identifiable {
     var id: Int { number }
 }
 
-/// 1 Dictate · 2 Review · 3 Output — where the surgeon is, and what is done.
+/// 1 Dictate · 2 Review · 3 Output — where the surgeon is, and what is
+/// done. The strip reads as one progress sentence, not a dozen
+/// decorative shapes.
 private struct StepIndicator: View {
     let step: ScribeStep
+    @EnvironmentObject var chrome: ChromeLanguage
 
     private var stages: [IndicatorStage] {
         [
-            IndicatorStage(number: 1, label: "Dictate", value: .dictate),
-            IndicatorStage(number: 2, label: "Review", value: .review),
-            IndicatorStage(number: 3, label: "Output", value: .output),
+            IndicatorStage(number: 1, label: chrome.s(.stepDictate), value: .dictate),
+            IndicatorStage(number: 2, label: chrome.s(.stepReview), value: .review),
+            IndicatorStage(number: 3, label: chrome.s(.stepOutput), value: .output),
         ]
     }
 
@@ -117,22 +128,21 @@ private struct StepIndicator: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
         .padding(.bottom, 8)
-        // The strip reads as one progress sentence, not a dozen decorative
-        // shapes: the separator lines and badges collapse into a single
-        // label that names where the surgeon is.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
-        .accessibilityValue("Step \(stageRank(step) + 1) of 3")
+        .accessibilityValue("\(stageRank(step) + 1) / 3")
     }
 
-    /// "Dictate, step 1 of 3. Review done. Output not started." — the
-    /// same information the colors carry, in words.
+    /// "Dictate, current. Review, not started." — the same information
+    /// the colors carry, in words, in the app's language.
     private var accessibilitySummary: String {
         stages
             .map { stage in
                 let name = stage.label
-                if stage.value == step { return "\(name), current" }
-                return stageRank(stage.value) < stageRank(step) ? "\(name), done" : "\(name), not started"
+                if stage.value == step { return "\(name), \(chrome.s(.indicatorCurrent))" }
+                return stageRank(stage.value) < stageRank(step)
+                    ? "\(name), \(chrome.s(.indicatorDone))"
+                    : "\(name), \(chrome.s(.indicatorNotStarted))"
             }
             .joined(separator: ". ")
     }

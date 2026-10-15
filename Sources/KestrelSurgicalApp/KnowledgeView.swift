@@ -12,6 +12,7 @@ import SwiftUI
 /// unchanged, so the surface can never answer more (or less) honestly than
 /// the check-gated core behind it.
 struct KnowledgeView: View {
+    @EnvironmentObject var chrome: ChromeLanguage
     @State private var question = ""
     /// The answer on screen, paired with the question that produced it so
     /// the header can echo exactly what was asked.
@@ -40,9 +41,9 @@ struct KnowledgeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Knowledge base")
+            Text(chrome.s(.knowledgeTitle))
                 .font(.title2.bold())
-            Text("Patient-education answers quoted verbatim from \(KnowledgeBase.documents.count) bundled documents. When the corpus cannot support an answer, Kestrel says so instead of guessing.")
+            Text(chrome.s(.knowledgeSubtitle))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -55,10 +56,10 @@ struct KnowledgeView: View {
 
     private var questionBar: some View {
         HStack(spacing: 12) {
-            TextField("Ask a recovery, activity, wound-care, or warning-sign question…", text: $question)
+            TextField(chrome.s(.knowledgeAskPlaceholder), text: $question)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(ask)
-            Button("Ask", action: ask)
+            Button(chrome.s(.knowledgeAsk), action: ask)
                 .buttonStyle(.borderedProminent)
                 .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .help("Answer from the bundled corpus with citations, or abstain")
@@ -121,7 +122,7 @@ struct KnowledgeView: View {
 
     private func citationsSection(_ citations: [Citation]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Citations — quoted verbatim")
+            Text(chrome.s(.knowledgeCitations))
                 .font(.headline)
             ForEach(Array(citations.enumerated()), id: \.offset) { index, citation in
                 VStack(alignment: .leading, spacing: 3) {
@@ -145,14 +146,14 @@ struct KnowledgeView: View {
     /// verbatim, in warning style — never an empty result pane.
     private func abstentionCard(_ reason: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("No cited answer — Kestrel abstains", systemImage: "exclamationmark.octagon.fill")
+            Label(chrome.s(.knowledgeAbstained), systemImage: "exclamationmark.octagon.fill")
                 .foregroundStyle(.orange)
                 .font(.headline)
             Text(reason)
                 .font(.body)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Abstention is the designed answer for questions the bundled corpus cannot support with citations.")
+            Text(chrome.s(.knowledgeAbstainCaption))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -167,10 +168,10 @@ struct KnowledgeView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label(
-                "Ask a question above — answers quote the bundled patient-education corpus word for word, with citations.",
+                chrome.s(.knowledgeSelectHint),
                 systemImage: "text.quote")
                 .foregroundStyle(.secondary)
-            Text("Try one of these")
+            Text(chrome.s(.knowledgeTryThese))
                 .font(.headline)
             ForEach(KnowledgeBase.suggestedQuestions, id: \.self) { suggested in
                 Button {
@@ -181,7 +182,7 @@ struct KnowledgeView: View {
                 }
                 .buttonStyle(.bordered)
             }
-            Text("Deterministic and offline: the same question yields the same answer every time. Educational content only — it never replaces your surgical team's guidance.")
+            Text(chrome.s(.knowledgeFooter))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

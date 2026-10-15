@@ -85,15 +85,13 @@ struct WorkspaceView: View {
     @ObservedObject var workspace: WorkspaceController
     @ObservedObject var exporter: NoteExporter
     @ObservedObject var cases: CasesController
+    @EnvironmentObject var chrome: ChromeLanguage
     @StateObject private var firstLaunch = FirstLaunchController()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.undoManager) private var undoManager
 
-    /// The UI language the help and shortcuts surfaces follow — the same
-    /// stored choice onboarding and the help window use.
-    private var language: CommsLanguage {
-        FirstLaunchStore.state(defaults: .standard).language ?? .en
-    }
+    /// The UI language the whole workspace renders in — live.
+    private var language: CommsLanguage { chrome.language }
 
     var body: some View {
         NavigationSplitView(columnVisibility: visibility) {
@@ -118,21 +116,21 @@ struct WorkspaceView: View {
         // it — ScribeModel.requestNewNote raises this dialog only when
         // ScribeEngine says there is work to lose.
         .confirmationDialog(
-            "Discard this note and start a new one?",
+            chrome.s(.dialogDiscardTitle),
             isPresented: Binding(
                 get: { model.newNoteConfirmationNeeded },
                 set: { if !$0 { model.cancelNewNote() } }),
             titleVisibility: .visible
         ) {
-            Button("Discard Note & Start New", role: .destructive) { model.confirmNewNote() }
-            Button("Cancel", role: .cancel) { model.cancelNewNote() }
+            Button(chrome.s(.dialogDiscardConfirm), role: .destructive) { model.confirmNewNote() }
+            Button(chrome.s(.cancel), role: .cancel) { model.cancelNewNote() }
         } message: {
-            Text("The dictation, parse, and code approvals on screen exist only in this window — nothing has been saved. Clearing them cannot be undone.")
+            Text(chrome.s(.dialogDiscardBody))
         }
         // A refused restore is told, not silently ignored — the workspace
         // still opens, from the deterministic initial state.
         .alert(
-            "Workspace state not restored",
+            chrome.s(.dialogWorkspaceNotRestored),
             isPresented: Binding(
                 get: { workspace.restoreNotice != nil },
                 set: { if !$0 { workspace.dismissRestoreNotice() } })
@@ -146,20 +144,20 @@ struct WorkspaceView: View {
         // too). Repair is offered exactly when the store proved the damage
         // is the recoverable interrupted-append shape.
         .alert(
-            "Audit log needs attention",
+            chrome.s(.dialogAuditTitle),
             isPresented: Binding(
                 get: { model.auditNotice != nil },
                 set: { if !$0 { model.clearAuditNotice() } })
         ) {
             if model.auditRepairAvailable {
-                Button("Repair Interrupted Write") { model.repairAuditTrail() }
+                Button(chrome.s(.dialogAuditRepair)) { model.repairAuditTrail() }
             }
             Button("OK") { model.clearAuditNotice() }
         } message: {
             Text(model.auditNotice ?? "")
         }
         .alert(
-            "Export failed",
+            chrome.s(.dialogExportFailed),
             isPresented: Binding(
                 get: { exporter.exportError != nil },
                 set: { if !$0 { exporter.clearExportError() } })
@@ -174,16 +172,16 @@ struct WorkspaceView: View {
             }
         }
         .confirmationDialog(
-            "Release teaching copy?",
+            chrome.s(.dialogReleaseTitle),
             isPresented: Binding(
                 get: { exporter.pendingRelease != nil },
                 set: { if !$0 { exporter.cancelPendingRelease() } }),
             titleVisibility: .visible
         ) {
-            Button("Acknowledge & Continue", role: .destructive) {
+            Button(chrome.s(.dialogReleaseConfirm), role: .destructive) {
                 exporter.acknowledgePendingRelease(model: model)
             }
-            Button("Cancel", role: .cancel) { exporter.cancelPendingRelease() }
+            Button(chrome.s(.cancel), role: .cancel) { exporter.cancelPendingRelease() }
         } message: {
             Text(exporter.pendingReleasePrompt)
         }
@@ -204,6 +202,7 @@ struct WorkspaceView: View {
 
     /// The sidebar renders the catalog verbatim — sections appear here
     /// because they are in `WorkspaceSection.allCases`, nothing else.
+    /// Titles follow the live language (WorkspaceChrome's tables).
     private var sidebar: some View {
         List(selection: Binding(
             get: { workspace.section },
@@ -211,13 +210,13 @@ struct WorkspaceView: View {
             ForEach(WorkspaceSection.allCases) { section in
                 NavigationLink(value: section) {
                     Label(
-                        WorkspaceChrome.sectionTitle(section, language: .en),
+                        WorkspaceChrome.sectionTitle(section, language: language),
                         systemImage: section.symbolName)
                 }
             }
         }
         .listStyle(.sidebar)
-        .accessibilityLabel(Text("Workspace"))
+        .accessibilityLabel(Text(WorkspaceChrome.string(.sidebarLabel, language: language)))
     }
 
     @ViewBuilder

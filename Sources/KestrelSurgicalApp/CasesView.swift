@@ -16,6 +16,7 @@ struct CasesView: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var cases: CasesController
     @ObservedObject var workspace: WorkspaceController
+    @EnvironmentObject var chrome: ChromeLanguage
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +27,7 @@ struct CasesView: View {
         }
         .frame(minWidth: 560, minHeight: 480)
         .alert(
-            "Case store refused",
+            chrome.s(.dialogCaseStoreRefused),
             isPresented: Binding(
                 get: { cases.storeNotice != nil },
                 set: { if !$0 { cases.clearNotice() } })
@@ -52,31 +53,31 @@ struct CasesView: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Cases")
+                Text(chrome.s(.casesTitle))
                     .font(.title2.bold())
-                Text("Encrypted on this Mac. Draft → Signed → Archived — the surgeon signs everything.")
+                Text(chrome.s(.casesSubtitle))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             if let id = model.boundCaseID {
-                Label("Scribe bound to this case's draft", systemImage: "link")
+                Label(chrome.s(.casesBound), systemImage: "link")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("The scribe is editing this case's draft — ⌘S saves into it")
+                    .help(chrome.s(.casesBound))
                     .onTapGesture { workspace.select(.scribe) }
             }
             Button {
                 cases.showNewCaseSheet = true
             } label: {
-                Label("New Case…", systemImage: "plus")
+                Label(chrome.s(.casesNewCase), systemImage: "plus")
             }
             .disabled(cases.storeUnavailable)
-            .help("Create a draft case, optionally seeded from a template (⌘⇧N)")
-            TextField("Search cases…", text: $cases.searchQuery)
+            .help(chrome.s(.casesNewCase))
+            TextField(chrome.s(.casesSearchPlaceholder), text: $cases.searchQuery)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
-                .help("Search titles, dictations, and signed notes — decrypted in memory, nothing written to disk")
+                .help(chrome.s(.casesSearchPlaceholder))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -88,18 +89,18 @@ struct CasesView: View {
     private var recoveryBanner: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Label("Case store recovered", systemImage: "checkmark.shield")
+                Label(chrome.s(.recoveryHeading), systemImage: "checkmark.shield")
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(.orange)
                 Spacer()
-                Button("Dismiss") { cases.clearRecoveryNotes() }
+                Button(chrome.s(.recoveryDismiss)) { cases.clearRecoveryNotes() }
                     .font(.caption)
             }
             ForEach(cases.recoveryNotes, id: \.self) { note in
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
             if !cases.recoveryQuarantined.isEmpty {
-                Text("Quarantined (kept, not deleted): \(cases.recoveryQuarantined.joined(separator: ", "))")
+                Text("\(chrome.s(.recoveryQuarantinedPrefix)): \(cases.recoveryQuarantined.joined(separator: ", "))")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -113,9 +114,9 @@ struct CasesView: View {
         Group {
             if cases.storeUnavailable {
                 VStack(spacing: 10) {
-                    Label("The case store is unavailable", systemImage: "lock.shield")
+                    Label(chrome.s(.storeUnavailableTitle), systemImage: "lock.shield")
                         .font(.headline)
-                    Text("The case-store encryption key could not be read from this Mac's Keychain, so no case data can be protected. Nothing was written.\n\nQuit and relaunch, or contact your operator — the store will not run unprotected.")
+                    Text(chrome.s(.storeUnavailableBody))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -123,10 +124,10 @@ struct CasesView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if cases.summaries.isEmpty {
                 VStack(spacing: 8) {
-                    Text(cases.searchQuery.isEmpty ? "No cases yet." : "No cases match this search.")
+                    Text(cases.searchQuery.isEmpty ? chrome.s(.casesEmpty) : chrome.s(.casesNoMatch))
                         .foregroundStyle(.secondary)
                     if cases.searchQuery.isEmpty {
-                        Button("Create the first case…") { cases.showNewCaseSheet = true }
+                        Button(chrome.s(.casesCreateFirst)) { cases.showNewCaseSheet = true }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -135,7 +136,7 @@ struct CasesView: View {
                     ForEach(CaseStatus.allCases, id: \.self) { status in
                         let rows = cases.summaries.filter { $0.status == status }
                         if !rows.isEmpty {
-                            Section(String(statusTitle(status))) {
+                            Section(statusTitle(status)) {
                                 ForEach(rows) { summary in
                                     CaseRow(
                                         summary: summary,
@@ -152,9 +153,9 @@ struct CasesView: View {
 
     private func statusTitle(_ status: CaseStatus) -> String {
         switch status {
-        case .draft: return "Draft"
-        case .signed: return "Signed"
-        case .archived: return "Archived"
+        case .draft: return chrome.s(.statusDraft)
+        case .signed: return chrome.s(.statusSigned)
+        case .archived: return chrome.s(.statusArchived)
         }
     }
 }
@@ -166,6 +167,7 @@ private struct CaseRow: View {
     let summary: CaseSummary
     let isCurrent: Bool
     @EnvironmentObject var cases: CasesController
+    @EnvironmentObject var chrome: ChromeLanguage
 
     var body: some View {
         HStack(spacing: 10) {
@@ -182,25 +184,25 @@ private struct CaseRow: View {
             if isCurrent {
                 Image(systemName: "pencil.and.list.clipboard")
                     .foregroundStyle(.tint)
-                    .help("The scribe is bound to this draft (⌘S saves into it)")
+                    .help(chrome.s(.casesBound))
             }
             Spacer()
-            Button("History…") { cases.historyTarget = summary }
-                .help("The version timeline — every autosave, save, restore, and the signature")
+            Button(chrome.s(.actionHistory)) { cases.historyTarget = summary }
+                .help(chrome.s(.actionHistory))
             switch summary.status {
             case .draft:
-                Button("Open in Scribe") { cases.openInScribe(summary) }
-                    .help("Bind the scribe to this draft and load its dictation")
-                Button("Sign…") { cases.signTarget = summary }
-                    .help("Sign this case — requires the note to build and a named surgeon")
+                Button(chrome.s(.actionOpenInScribe)) { cases.openInScribe(summary) }
+                    .help(chrome.s(.actionOpenInScribe))
+                Button(chrome.s(.actionSign)) { cases.signTarget = summary }
+                    .help(chrome.s(.actionSign))
             case .signed:
-                Button("View") { showDetail(summary) }
-                    .help("Read the signed case — frozen behind its content hash")
-                Button("Archive") { cases.archive(summary) }
-                    .help("Archive the signed case (read-only history)")
+                Button(chrome.s(.actionView)) { showDetail(summary) }
+                    .help(chrome.s(.actionView))
+                Button(chrome.s(.actionArchive)) { cases.archive(summary) }
+                    .help(chrome.s(.actionArchive))
             case .archived:
-                Button("View") { showDetail(summary) }
-                    .help("Read the archived case")
+                Button(chrome.s(.actionView)) { showDetail(summary) }
+                    .help(chrome.s(.actionView))
             }
         }
         .padding(.vertical, 2)
@@ -232,6 +234,7 @@ private struct CaseRow: View {
 private struct NewCaseSheet: View {
     @ObservedObject var cases: CasesController
     @ObservedObject var workspace: WorkspaceController
+    @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var templateID = BuiltinCaseTemplates.all.first?.id ?? ""
@@ -242,17 +245,17 @@ private struct NewCaseSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New Case")
+            Text(chrome.s(.newCaseTitle))
                 .font(.title2.bold())
-            TextField("Case title (e.g. \"Augmentation — room 2\")", text: $title)
+            TextField(chrome.s(.newCaseTitlePlaceholder), text: $title)
                 .textFieldStyle(.roundedBorder)
-            Picker("Start from", selection: $templateID) {
+            Picker(chrome.s(.newCaseStartFrom), selection: $templateID) {
                 ForEach(cases.templates) { template in
                     Text(template.name).tag(template.id)
                 }
             }
             if let skeleton = selectedTemplate?.skeleton, !skeleton.isEmpty {
-                Text("Template preview:")
+                Text(chrome.s(.newCaseTemplatePreview))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ScrollView {
@@ -264,14 +267,14 @@ private struct NewCaseSheet: View {
                 }
                 .frame(maxHeight: 120)
             }
-            Text("The case is created as a draft, encrypted on this Mac, and the scribe opens bound to it.")
+            Text(chrome.s(.newCaseCaption))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button(chrome.s(.cancel)) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create & Open Scribe") {
+                Button(chrome.s(.newCaseCreate)) {
                     cases.createCase(title: title, template: selectedTemplate)
                     dismiss()
                     workspace.select(.scribe)
@@ -292,25 +295,26 @@ private struct NewCaseSheet: View {
 private struct SignCaseSheet: View {
     @ObservedObject var cases: CasesController
     let target: CaseSummary
+    @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.dismiss) private var dismiss
     @State private var surgeon = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Sign Case")
+            Text(chrome.s(.signTitle))
                 .font(.title2.bold())
-            Text("“\(target.title)” will be frozen: the note is built by the deterministic core, your name and the content hash are recorded, and the case can no longer be edited.")
+            Text("“\(target.title)” \(chrome.s(.signBody))")
                 .font(.callout)
-            TextField("Signing surgeon (required)", text: $surgeon)
+            TextField(chrome.s(.signSurgeonField), text: $surgeon)
                 .textFieldStyle(.roundedBorder)
-            Text("If the note refuses to build from this case's dictation, signing is refused with the reason — the store never signs what the core will not stand behind.")
+            Text(chrome.s(.signCaption))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button(chrome.s(.cancel)) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Sign & Freeze") {
+                Button(chrome.s(.signButton)) {
                     cases.sign(surgeon: surgeon)
                     if cases.storeNotice == nil { dismiss() }
                 }
@@ -326,8 +330,19 @@ private struct SignCaseSheet: View {
 
 /// Read-only view of a frozen or draft case: dictation, signed note when
 /// present, and the signature line with its hash.
+private extension CaseDetailView {
+    func statusTitle(_ status: CaseStatus) -> String {
+        switch status {
+        case .draft: return chrome.s(.statusDraft)
+        case .signed: return chrome.s(.statusSigned)
+        case .archived: return chrome.s(.statusArchived)
+        }
+    }
+}
+
 private struct CaseDetailView: View {
     let record: CaseRecord
+    @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -335,28 +350,28 @@ private struct CaseDetailView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(record.title).font(.title2.bold())
-                    Text(record.status.rawValue.capitalized)
+                    Text(statusTitle(record.status))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(record.status == .signed ? .green : record.status == .archived ? .orange : .secondary)
                         .textCase(.uppercase)
                 }
                 Spacer()
-                Button("Close") { dismiss() }
+                Button(chrome.s(.close)) { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    section("Dictation", record.dictation)
+                    section(chrome.s(.detailDictation), record.dictation)
                     if let note = record.signedNote {
-                        section("Signed note", note)
+                        section(chrome.s(.detailSignedNote), note)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Signature").font(.headline)
-                            Text("Signed by \(record.signedBy ?? "—") on \(record.signedAt ?? record.updatedAt, style: .date)")
+                            Text(chrome.s(.detailSignature)).font(.headline)
+                            Text("\(chrome.s(.detailSignedBy)) \(record.signedBy ?? "—") · \(record.signedAt ?? record.updatedAt, style: .date)")
                                 .font(.callout)
                             if let hash = record.contentHash {
-                                Text("Content SHA-256 \(hash.prefix(16))…")
+                                Text("\(chrome.s(.detailContentHash)) \(hash.prefix(16))…")
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
@@ -391,6 +406,7 @@ private struct CaseDetailView: View {
 private struct CaseHistorySheet: View {
     @ObservedObject var cases: CasesController
     let target: CaseSummary
+    @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.dismiss) private var dismiss
     @State private var versions: [CaseVersionSummary] = []
     @State private var selectedSequence: Int?
@@ -402,14 +418,14 @@ private struct CaseHistorySheet: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Version History")
+                    Text(chrome.s(.historyTitle))
                         .font(.title2.bold())
-                    Text("“\(target.title)” — every change is a version; restoring appends, it never destroys.")
+                    Text("“\(target.title)” — \(chrome.s(.historyCaption))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Close") { dismiss() }
+                Button(chrome.s(.close)) { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
@@ -438,12 +454,12 @@ private struct CaseHistorySheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
                             if !preview.approvedCodeRenderings.isEmpty {
-                                Text("Approved codes: " + preview.approvedCodeRenderings.joined(separator: ", "))
+                                Text(preview.approvedCodeRenderings.joined(separator: ", "))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         } else {
-                            Text("Select a version to preview its dictation.")
+                            Text(chrome.s(.historySelectHint))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -453,11 +469,11 @@ private struct CaseHistorySheet: View {
             }
             Divider()
             HStack {
-                Text("\(versions.count) versions · restoring appends a new version")
+                Text("\(versions.count) \(chrome.s(.historyVersionsSuffix))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Restore This Version") {
+                Button(chrome.s(.historyRestore)) {
                     if let sequence = selectedSequence {
                         cases.restoreVersion(summary: target, sequence: sequence)
                         if cases.storeNotice == nil { dismiss() }
@@ -465,9 +481,7 @@ private struct CaseHistorySheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selectedSequence == nil || !isDraft)
-                .help(isDraft
-                      ? "Restore this version's dictation into the draft (the replaced content stays in the timeline)"
-                      : "Signed and archived cases are frozen — restore is draft-only")
+                .help(isDraft ? chrome.s(.historyRestore) : chrome.s(.historyRestoreFrozenHelp))
             }
             .padding(12)
         }
@@ -490,7 +504,7 @@ private struct CaseHistorySheet: View {
                 .foregroundStyle(colorFor(version.why))
             VStack(alignment: .leading, spacing: 1) {
                 Text(labelFor(version.why)).font(.callout.weight(.medium))
-                Text("\(version.savedAt, style: .time) · \(version.characterCount) characters · v\(version.sequence)")
+                Text("\(version.savedAt, style: .time) · \(version.characterCount) \(chrome.s(.historyCharacters)) · v\(version.sequence)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -501,11 +515,11 @@ private struct CaseHistorySheet: View {
 
     private func labelFor(_ why: CaseVersionWhy) -> String {
         switch why {
-        case .created: return "Case created"
-        case .autosave: return "Autosave"
-        case .manual: return "Manual save"
-        case .restore: return "Restore"
-        case .sign: return "Signed"
+        case .created: return chrome.s(.whyCreated)
+        case .autosave: return chrome.s(.whyAutosave)
+        case .manual: return chrome.s(.whyManual)
+        case .restore: return chrome.s(.whyRestore)
+        case .sign: return chrome.s(.whySign)
         }
     }
 

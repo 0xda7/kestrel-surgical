@@ -1,0 +1,596 @@
+// Kestrel Surgical — the local-first surgical AI agent (Northlatch Labs)
+// Copyright (C) 2026 Northlatch Labs <opensource@northlatchlabs.com>
+// SPDX-License-Identifier: LicenseRef-Commercial
+
+import Foundation
+
+// Mission 1.4 — the full EN/ES product chrome. Until now the app's own
+// surface (scribe flow, cases, knowledge, settings, menus, dialogs) was
+// English-only while onboarding, help, patient comms, and the shortcuts
+// sheet followed the stored language — the "language choice ignored"
+// finding. Every user-facing string in the app layer now lives in this
+// one keyed table; the parity check holds both languages to the same
+// vocabulary, and a source-scan check refuses any new bare string
+// literal in a user-facing SwiftUI position — a string that lives
+// outside this table is a string that drifts.
+//
+// Boundary, stated honestly: engine refusal messages (the deterministic
+// core's clinical vocabulary) remain English — they are check-pinned
+// logic output, not chrome, and translating them is a core-mission
+// decision, not a chrome sweep. Everything the surgeon reads as UI
+// follows the language choice, live, immediately.
+
+/// Every user-facing string in the app chrome, EN/ES. CaseIterable so
+/// the parity check can prove per key that both languages carry a
+/// non-empty string.
+public enum AppChromeKey: String, CaseIterable, Sendable {
+    // Sidebar & workspace (beyond WorkspaceChrome's sections/shortcuts)
+    case sidebarWorkspaceLabel
+    // Scribe flow
+    case stepDictate
+    case stepReview
+    case stepOutput
+    case indicatorCurrent
+    case indicatorDone
+    case indicatorNotStarted
+    case navBack
+    case navKnowledge
+    case forwardParse
+    case forwardGenerate
+    case forwardDone
+    case blockedPrefix
+    // Dictate
+    case dictateTitle
+    case dictateStart
+    case dictateStop
+    case dictateMatchEmpty
+    case dictateMatchFound
+    case dictateMatchNone
+    case dictateListening
+    case dictateEditorHint
+    case dictateParseButton
+    case loadDemoMenu
+    case classicSample
+    // Review
+    case reviewNothingParsed
+    case fieldPreop
+    case fieldPostop
+    case fieldEBL
+    case fieldTourniquet
+    case fieldComplications
+    case fieldDressing
+    case fieldDisposition
+    case fieldProcedure
+    case fieldChoose
+    case fieldLaterality
+    case sideLeft
+    case sideRight
+    case sideBilateral
+    case lateralityRequiredNote
+    case lateralityOptionalNote
+    case lateralityNoneNote
+    case lateralityNoProcedureNote
+    case procedurePickerHint
+    case reviewCPTHeading
+    case reviewNoSuggestions
+    case reviewApprove
+    case reviewApproveHelp
+    case reviewNotePreview
+    // Output
+    case outputNoteHeading
+    case outputNoteRefused
+    case outputCodesHeading
+    case outputNoCodes
+    case outputTeachingHeading
+    case outputRiskGreen
+    case outputRiskYellow
+    case outputRiskOrange
+    case outputRiskRed
+    case outputCopyNote
+    case outputCopyTeaching
+    case outputPatientSheet
+    case outputExportText
+    case outputExportPDF
+    // Cases
+    case casesTitle
+    case casesSubtitle
+    case casesBound
+    case casesNewCase
+    case casesSearchPlaceholder
+    case casesEmpty
+    case casesNoMatch
+    case casesCreateFirst
+    case statusDraft
+    case statusSigned
+    case statusArchived
+    case actionOpenInScribe
+    case actionSign
+    case actionView
+    case actionArchive
+    case actionHistory
+    case recoveryHeading
+    case recoveryDismiss
+    case recoveryQuarantinedPrefix
+    case storeUnavailableTitle
+    case storeUnavailableBody
+    case newCaseTitle
+    case newCaseTitlePlaceholder
+    case newCaseStartFrom
+    case newCaseTemplatePreview
+    case newCaseCaption
+    case newCaseCreate
+    case cancel
+    case signTitle
+    case signBody
+    case signSurgeonField
+    case signCaption
+    case signButton
+    case historyTitle
+    case historyCaption
+    case historySelectHint
+    case historyRestore
+    case historyRestoreFrozenHelp
+    case historyVersionsSuffix
+    case historyCharacters
+    case whyCreated
+    case whyAutosave
+    case whyManual
+    case whyRestore
+    case whySign
+    case detailDictation
+    case detailSignedNote
+    case detailSignature
+    case detailSignedBy
+    case detailContentHash
+    case close
+    // Knowledge
+    case knowledgeTitle
+    case knowledgeSubtitle
+    case knowledgeAskPlaceholder
+    case knowledgeAsk
+    case knowledgeCitations
+    case knowledgeSelectHint
+    case knowledgeAbstained
+    case knowledgeAbstainCaption
+    case knowledgeTryThese
+    case knowledgeFooter
+    // Comms sheet chrome
+    case commsLanguage
+    case commsCopy
+    case commsExport
+    case commsDone
+    case commsExportFailed
+    // Help window chrome
+    case helpTitle
+    case helpSubtitle
+    case helpLanguage
+    // Settings (provider pane)
+    case settingsInference
+    case settingsEndpointCaption
+    case settingsLoopbackGood
+    case settingsLoopbackBad
+    case settingsEndpointField
+    case settingsSave
+    case settingsSaveHelp
+    case settingsTesting
+    case settingsTestButton
+    case settingsSaved
+    case settingsNoContact
+    case settingsContacting
+    case settingsReset
+    case settingsResetHelp
+    case settingsBodyOne
+    case settingsBodyTwo
+    case settingsBadURL
+    case settingsNoStatus
+    case settingsReachableModels
+    case settingsReachable
+    case settingsUnreachableSuffix
+    // Workspace dialogs
+    case dialogDiscardTitle
+    case dialogCaseStoreRefused
+    case dialogDiscardBody
+    case dialogDiscardConfirm
+    case dialogWorkspaceNotRestored
+    case dialogAuditTitle
+    case dialogAuditRepair
+    case dialogExportFailed
+    case dialogReleaseTitle
+    case dialogReleaseConfirm
+    // Menus
+    case menuNewNote
+    case menuNewCase
+    case menuSaveDraft
+    case menuLoadDemo
+    case menuExportSection
+    case menuExportText
+    case menuExportPDF
+    case menuPatientSheet
+    case menuCopyNote
+    case menuNoteMenu
+    case menuBack
+    case menuLanguage
+    case menuEnglish
+    case menuSpanish
+    case languageEnglish
+    case languageSpanish
+}
+
+public enum AppChrome {
+    public static func string(_ key: AppChromeKey, language: CommsLanguage) -> String {
+        table(for: language)[key] ?? ""
+    }
+
+    static func table(for language: CommsLanguage) -> [AppChromeKey: String] {
+        switch language {
+        case .en: return english
+        case .es: return spanish
+        }
+    }
+
+    static var english: [AppChromeKey: String] {
+        [
+            .sidebarWorkspaceLabel: "Workspace",
+            .stepDictate: "Dictate",
+            .stepReview: "Review",
+            .stepOutput: "Output",
+            .indicatorCurrent: "current",
+            .indicatorDone: "done",
+            .indicatorNotStarted: "not started",
+            .navBack: "Back",
+            .navKnowledge: "Knowledge…",
+            .forwardParse: "Parse → Review",
+            .forwardGenerate: "Generate Note",
+            .forwardDone: "Done",
+            .blockedPrefix: "Note blocked.",
+            .dictateTitle: "Dictation",
+            .dictateStart: "Dictate…",
+            .dictateStop: "Stop Dictation",
+            .dictateMatchEmpty: "Start dictating, or load the synthetic sample.",
+            .dictateMatchFound: "Library match",
+            .dictateMatchNone: "No library match yet — name a procedure (for example \"breast aug\"), or pick one on the review screen.",
+            .dictateListening: "Listening — recognition is running on this Mac.",
+            .dictateEditorHint: "Type, paste, or dictate on this Mac. Recognition and extraction are deterministic — the same text always parses the same way. Dictation runs entirely on-device; nothing is sent to any server.",
+            .dictateParseButton: "Parse → Review",
+            .loadDemoMenu: "Load Demo…",
+            .classicSample: "Classic verbose sample (Dr. Synth)",
+            .reviewNothingParsed: "Nothing parsed — go back and dictate first.",
+            .fieldPreop: "Preoperative diagnosis",
+            .fieldPostop: "Postoperative diagnosis",
+            .fieldEBL: "EBL (mL)",
+            .fieldTourniquet: "Tourniquet (minutes)",
+            .fieldComplications: "Complications",
+            .fieldDressing: "Dressing",
+            .fieldDisposition: "Disposition",
+            .fieldProcedure: "Procedure",
+            .fieldChoose: "Choose…",
+            .fieldLaterality: "Laterality",
+            .sideLeft: "Left",
+            .sideRight: "Right",
+            .sideBilateral: "Bilateral",
+            .lateralityRequiredNote: "Required for this procedure — the note refuses to build without a confirmed side.",
+            .lateralityOptionalNote: "Optional — unset renders as \"Not documented\".",
+            .lateralityNoneNote: "Not applicable to this procedure; a dictated side is dropped.",
+            .lateralityNoProcedureNote: "Choose a procedure first — laterality is validated against the library.",
+            .procedurePickerHint: "Choose the intended procedure from the \(ProcedureLibrary.all.count) library procedures",
+            .reviewCPTHeading: "CPT suggestions",
+            .reviewNoSuggestions: "No coding suggestions yet.",
+            .reviewApprove: "Approve",
+            .reviewApproveHelp: "Approve",
+            .reviewNotePreview: "Note preview (live)",
+            .outputNoteHeading: "Operative note",
+            .outputNoteRefused: "The note refused to build — go back to Review.",
+            .outputCodesHeading: "Approved CPT codes",
+            .outputNoCodes: "None approved — codes are advisory and attach only when approved.",
+            .outputTeachingHeading: "Teaching copy",
+            .outputRiskGreen: "A · low risk",
+            .outputRiskYellow: "B · replaced",
+            .outputRiskOrange: "C · review needed",
+            .outputRiskRed: "D · supervised export",
+            .outputCopyNote: "Copy Note",
+            .outputCopyTeaching: "Copy Teaching Copy",
+            .outputPatientSheet: "Patient Sheet",
+            .outputExportText: "Export .txt",
+            .outputExportPDF: "Export PDF…",
+            .casesTitle: "Cases",
+            .casesSubtitle: "Encrypted on this Mac. Draft → Signed → Archived — the surgeon signs everything.",
+            .casesBound: "Scribe bound to this case's draft",
+            .casesNewCase: "New Case…",
+            .casesSearchPlaceholder: "Search cases…",
+            .casesEmpty: "No cases yet.",
+            .casesNoMatch: "No cases match this search.",
+            .casesCreateFirst: "Create the first case…",
+            .statusDraft: "Draft",
+            .statusSigned: "Signed",
+            .statusArchived: "Archived",
+            .actionOpenInScribe: "Open in Scribe",
+            .actionSign: "Sign…",
+            .actionView: "View",
+            .actionArchive: "Archive",
+            .actionHistory: "History…",
+            .recoveryHeading: "Case store recovered",
+            .recoveryDismiss: "Dismiss",
+            .recoveryQuarantinedPrefix: "Quarantined (kept, not deleted)",
+            .storeUnavailableTitle: "The case store is unavailable",
+            .storeUnavailableBody: "The case-store encryption key could not be read from this Mac's Keychain, so no case data can be protected. Nothing was written.\n\nQuit and relaunch, or contact your operator — the store will not run unprotected.",
+            .newCaseTitle: "New Case",
+            .newCaseTitlePlaceholder: "Case title (e.g. \"Augmentation — room 2\")",
+            .newCaseStartFrom: "Start from",
+            .newCaseTemplatePreview: "Template preview:",
+            .newCaseCaption: "The case is created as a draft, encrypted on this Mac, and the scribe opens bound to it.",
+            .newCaseCreate: "Create & Open Scribe",
+            .cancel: "Cancel",
+            .signTitle: "Sign Case",
+            .signBody: "will be frozen: the note is built by the deterministic core, your name and the content hash are recorded, and the case can no longer be edited.",
+            .signSurgeonField: "Signing surgeon (required)",
+            .signCaption: "If the note refuses to build from this case's dictation, signing is refused with the reason — the store never signs what the core will not stand behind.",
+            .signButton: "Sign & Freeze",
+            .historyTitle: "Version History",
+            .historyCaption: "every change is a version; restoring appends, it never destroys.",
+            .historySelectHint: "Select a version to preview its dictation.",
+            .historyRestore: "Restore This Version",
+            .historyRestoreFrozenHelp: "Signed and archived cases are frozen — restore is draft-only",
+            .historyVersionsSuffix: "versions · restoring appends a new version",
+            .historyCharacters: "characters",
+            .whyCreated: "Case created",
+            .whyAutosave: "Autosave",
+            .whyManual: "Manual save",
+            .whyRestore: "Restore",
+            .whySign: "Signed",
+            .detailDictation: "Dictation",
+            .detailSignedNote: "Signed note",
+            .detailSignature: "Signature",
+            .detailSignedBy: "Signed by",
+            .detailContentHash: "Content SHA-256",
+            .close: "Close",
+            .knowledgeTitle: "Knowledge base",
+            .knowledgeSubtitle: "Patient-education answers quoted verbatim from the bundled documents. When the corpus cannot support an answer, Kestrel says so instead of guessing.",
+            .knowledgeAskPlaceholder: "Ask a recovery, activity, wound-care, or warning-sign question…",
+            .knowledgeAsk: "Ask",
+            .knowledgeCitations: "Citations — quoted verbatim",
+            .knowledgeAbstained: "No cited answer — Kestrel abstains",
+            .knowledgeAbstainCaption: "Abstention is the designed answer for questions the bundled corpus cannot support with citations.",
+            .knowledgeTryThese: "Try one of these",
+            .knowledgeSelectHint: "Ask a question above — answers quote the bundled patient-education corpus word for word, with citations.",
+            .knowledgeFooter: "Deterministic and offline: the same question yields the same answer every time. Educational content only — it never replaces your surgical team's guidance.",
+            .commsLanguage: "Language",
+            .commsCopy: "Copy",
+            .commsExport: "Export .txt",
+            .commsDone: "Done",
+            .commsExportFailed: "Export failed",
+            .helpTitle: "Kestrel Surgical Help",
+            .helpSubtitle: "Plain-language answers, offline. Everything here describes deterministic, on-this-Mac behavior.",
+            .helpLanguage: "Help language",
+            .settingsInference: "Inference",
+            .settingsEndpointCaption: "Local endpoint for verification passes only",
+            .settingsLoopbackGood: "Local only — nothing leaves this Mac",
+            .settingsLoopbackBad: "Not a loopback address — local-only posture",
+            .settingsEndpointField: "Endpoint",
+            .settingsSave: "Save",
+            .settingsSaveHelp: "Validate and store the endpoint",
+            .settingsTesting: "Testing…",
+            .settingsTestButton: "Test Connection",
+            .settingsSaved: "Saved.",
+            .settingsNoContact: "No server is contacted until you test.",
+            .settingsContacting: "Contacting the endpoint…",
+            .settingsReset: "Reset to Default",
+            .settingsResetHelp: "Return to the default loopback endpoint",
+            .settingsBodyOne: "This endpoint is used only for verification passes against an OpenAI-compatible server you run locally (ADR-003 §4: protocol-level, never a build-time dependency). Operative notes, CPT suggestions, and knowledge-base answers are produced entirely by the deterministic core on this Mac — none of them call a model, and none of them change when this endpoint is unreachable.",
+            .settingsBodyTwo: "There are no cloud options, and the field enforces it: only loopback addresses on this Mac (localhost, 127.x.x.x, ::1) can be saved — anything else is refused. Local servers need no API key — none is stored.",
+            .settingsBadURL: "The endpoint is not a valid http(s) URL.",
+            .settingsNoStatus: "The endpoint answered without an HTTP status.",
+            .settingsReachableModels: "Reachable — the server lists model(s) at",
+            .settingsReachable: "Reachable at",
+            .settingsUnreachableSuffix: "No OpenAI-compatible server answered. This is expected if no local engine is running; the product works fully without it.",
+            .dialogDiscardTitle: "Discard this note and start a new one?",
+            .dialogDiscardBody: "The dictation, parse, and code approvals on screen exist only in this window — nothing has been saved. Clearing them cannot be undone.",
+            .dialogDiscardConfirm: "Discard Note & Start New",
+            .dialogWorkspaceNotRestored: "Workspace state not restored",
+            .dialogAuditTitle: "Audit log needs attention",
+            .dialogAuditRepair: "Repair Interrupted Write",
+            .dialogCaseStoreRefused: "Case store refused",
+            .dialogExportFailed: "Export failed",
+            .dialogReleaseTitle: "Release teaching copy?",
+            .dialogReleaseConfirm: "Acknowledge & Continue",
+            .menuNewNote: "New Note",
+            .menuNewCase: "New Case…",
+            .menuSaveDraft: "Save Draft",
+            .menuLoadDemo: "Load Demo",
+            .menuExportSection: "Export",
+            .menuExportText: "Export Note As Text…",
+            .menuExportPDF: "Export PDF…",
+            .menuPatientSheet: "Patient Sheet…",
+            .menuCopyNote: "Copy Note",
+            .menuNoteMenu: "Note",
+            .menuBack: "Back",
+            .menuLanguage: "Language",
+            .menuEnglish: "English",
+            .menuSpanish: "Español",
+            .languageEnglish: "English",
+            .languageSpanish: "Español",
+        ]
+    }
+
+    static var spanish: [AppChromeKey: String] {
+        [
+            .sidebarWorkspaceLabel: "Espacio de trabajo",
+            .stepDictate: "Dictar",
+            .stepReview: "Revisar",
+            .stepOutput: "Exportar",
+            .indicatorCurrent: "actual",
+            .indicatorDone: "hecho",
+            .indicatorNotStarted: "sin empezar",
+            .navBack: "Atrás",
+            .navKnowledge: "Conocimientos…",
+            .forwardParse: "Interpretar → Revisar",
+            .forwardGenerate: "Generar la nota",
+            .forwardDone: "Terminado",
+            .blockedPrefix: "Nota bloqueada.",
+            .dictateTitle: "Dictado",
+            .dictateStart: "Dictar…",
+            .dictateStop: "Detener el dictado",
+            .dictateMatchEmpty: "Comience a dictar, o cargue la muestra sintética.",
+            .dictateMatchFound: "Coincidencia en la biblioteca",
+            .dictateMatchNone: "Aún sin coincidencia en la biblioteca — nombre un procedimiento (por ejemplo \"aumento de mama\"), o elija uno en la pantalla de revisión.",
+            .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",
+            .dictateEditorHint: "Escriba, pegue o dicte en esta Mac. El reconocimiento y la extracción son deterministas — el mismo texto siempre se interpreta igual. El dictado corre por completo en el equipo; nada se envía a ningún servidor.",
+            .dictateParseButton: "Interpretar → Revisar",
+            .loadDemoMenu: "Cargar demo…",
+            .classicSample: "Muestra clásica extensa (Dr. Synth)",
+            .reviewNothingParsed: "Nada interpretado — vuelva atrás y dicte primero.",
+            .fieldPreop: "Diagnóstico preoperatorio",
+            .fieldPostop: "Diagnóstico postoperatorio",
+            .fieldEBL: "Pérdida de sangre (mL)",
+            .fieldTourniquet: "Torniquete (minutos)",
+            .fieldComplications: "Complicaciones",
+            .fieldDressing: "Vendaje",
+            .fieldDisposition: "Destino",
+            .fieldProcedure: "Procedimiento",
+            .fieldChoose: "Elegir…",
+            .fieldLaterality: "Lateralidad",
+            .sideLeft: "Izquierda",
+            .sideRight: "Derecha",
+            .sideBilateral: "Bilateral",
+            .lateralityRequiredNote: "Obligatorio para este procedimiento — la nota se niega a generarse sin un lado confirmado.",
+            .lateralityOptionalNote: "Opcional — sin fijar se muestra como \"No documentado\".",
+            .lateralityNoneNote: "No aplica a este procedimiento; un lado dictado se descarta.",
+            .lateralityNoProcedureNote: "Elija primero un procedimiento — la lateralidad se valida contra la biblioteca.",
+            .procedurePickerHint: "Elija el procedimiento entre los \(ProcedureLibrary.all.count) de la biblioteca",
+            .reviewCPTHeading: "Sugerencias de CPT",
+            .reviewNoSuggestions: "Aún no hay sugerencias de códigos.",
+            .reviewApprove: "Aprobar",
+            .reviewApproveHelp: "Aprobar",
+            .reviewNotePreview: "Vista previa de la nota (en vivo)",
+            .outputNoteHeading: "Nota operatoria",
+            .outputNoteRefused: "La nota se negó a generarse — vuelva a Revisar.",
+            .outputCodesHeading: "Códigos CPT aprobados",
+            .outputNoCodes: "Ninguno aprobado — los códigos son consultivos y se adjuntan solo al aprobarlos.",
+            .outputTeachingHeading: "Copia docente",
+            .outputRiskGreen: "A · riesgo bajo",
+            .outputRiskYellow: "B · reemplazado",
+            .outputRiskOrange: "C · requiere revisión",
+            .outputRiskRed: "D · exportación supervisada",
+            .outputCopyNote: "Copiar la nota",
+            .outputCopyTeaching: "Copiar la copia docente",
+            .outputPatientSheet: "Hoja del paciente",
+            .outputExportText: "Exportar .txt",
+            .outputExportPDF: "Exportar PDF…",
+            .casesTitle: "Casos",
+            .casesSubtitle: "Cifrados en esta Mac. Borrador → Firmado → Archivado — el cirujano lo firma todo.",
+            .casesBound: "El escriba está vinculado al borrador de este caso",
+            .casesNewCase: "Caso nuevo…",
+            .casesSearchPlaceholder: "Buscar casos…",
+            .casesEmpty: "Aún no hay casos.",
+            .casesNoMatch: "Ningún caso coincide con esta búsqueda.",
+            .casesCreateFirst: "Crear el primer caso…",
+            .statusDraft: "Borrador",
+            .statusSigned: "Firmado",
+            .statusArchived: "Archivado",
+            .actionOpenInScribe: "Abrir en el escriba",
+            .actionSign: "Firmar…",
+            .actionView: "Ver",
+            .actionArchive: "Archivar",
+            .actionHistory: "Historial…",
+            .recoveryHeading: "Almacén de casos recuperado",
+            .recoveryDismiss: "Descartar",
+            .recoveryQuarantinedPrefix: "En cuarentena (conservado, no borrado)",
+            .storeUnavailableTitle: "El almacén de casos no está disponible",
+            .storeUnavailableBody: "La clave de cifrado del almacén no pudo leerse del Llavero de esta Mac, así que ningún dato de casos puede protegerse. No se escribió nada.\n\nSalga y vuelva a abrir, o contacte a su operador — el almacén no funciona sin protección.",
+            .newCaseTitle: "Caso nuevo",
+            .newCaseTitlePlaceholder: "Título del caso (p. ej. \"Aumento — quirófano 2\")",
+            .newCaseStartFrom: "Comenzar desde",
+            .newCaseTemplatePreview: "Vista previa de la plantilla:",
+            .newCaseCaption: "El caso se crea como borrador, cifrado en esta Mac, y el escriba se abre vinculado a él.",
+            .newCaseCreate: "Crear y abrir el escriba",
+            .cancel: "Cancelar",
+            .signTitle: "Firmar el caso",
+            .signBody: "quedará congelado: la nota la construye el núcleo determinista, su nombre y el hash del contenido quedan registrados, y el caso ya no podrá editarse.",
+            .signSurgeonField: "Cirujano que firma (obligatorio)",
+            .signCaption: "Si la nota se niega a generarse a partir del dictado de este caso, la firma se rechaza con el motivo — el almacén nunca firma lo que el núcleo no respalda.",
+            .signButton: "Firmar y congelar",
+            .historyTitle: "Historial de versiones",
+            .historyCaption: "cada cambio es una versión; restaurar añade, nunca destruye.",
+            .historySelectHint: "Seleccione una versión para previsualizar su dictado.",
+            .historyRestore: "Restaurar esta versión",
+            .historyRestoreFrozenHelp: "Los casos firmados y archivados están congelados — restaurar solo aplica a borradores",
+            .historyVersionsSuffix: "versiones · restaurar añade una versión nueva",
+            .historyCharacters: "caracteres",
+            .whyCreated: "Caso creado",
+            .whyAutosave: "Guardado automático",
+            .whyManual: "Guardado manual",
+            .whyRestore: "Restauración",
+            .whySign: "Firmado",
+            .detailDictation: "Dictado",
+            .detailSignedNote: "Nota firmada",
+            .detailSignature: "Firma",
+            .detailSignedBy: "Firmado por",
+            .detailContentHash: "SHA-256 del contenido",
+            .close: "Cerrar",
+            .knowledgeTitle: "Base de conocimientos",
+            .knowledgeSubtitle: "Respuestas de educación al paciente citadas textualmente de los documentos incluidos. Cuando el corpus no puede sustentar una respuesta, Kestrel lo dice en lugar de adivinar.",
+            .knowledgeAskPlaceholder: "Pregunte sobre recuperación, actividad, cuidados de la herida o señales de alarma…",
+            .knowledgeAsk: "Preguntar",
+            .knowledgeCitations: "Citas — textuales",
+            .knowledgeAbstained: "Sin respuesta citada — Kestrel se abstiene",
+            .knowledgeAbstainCaption: "La abstención es la respuesta diseñada para preguntas que el corpus incluido no puede sustentar con citas.",
+            .knowledgeTryThese: "Pruebe una de estas",
+            .knowledgeSelectHint: "Haga una pregunta arriba — las respuestas citan el corpus de educación al paciente palabra por palabra, con citas.",
+            .knowledgeFooter: "Determinista y sin conexión: la misma pregunta da la misma respuesta siempre. Solo contenido educativo — nunca reemplaza la guía de su equipo quirúrgico.",
+            .commsLanguage: "Idioma",
+            .commsCopy: "Copiar",
+            .commsExport: "Exportar .txt",
+            .commsDone: "Listo",
+            .commsExportFailed: "Falló la exportación",
+            .helpTitle: "Ayuda de Kestrel Surgical",
+            .helpSubtitle: "Respuestas en lenguaje claro, sin conexión. Todo lo que aquí se describe es comportamiento determinista, en esta Mac.",
+            .helpLanguage: "Idioma de la ayuda",
+            .settingsInference: "Inferencia",
+            .settingsEndpointCaption: "Servidor local solo para verificaciones",
+            .settingsLoopbackGood: "Solo local — nada sale de esta Mac",
+            .settingsLoopbackBad: "No es una dirección de bucle local — postura solo local",
+            .settingsEndpointField: "Servidor",
+            .settingsSave: "Guardar",
+            .settingsSaveHelp: "Validar y almacenar el servidor",
+            .settingsTesting: "Probando…",
+            .settingsTestButton: "Probar conexión",
+            .settingsSaved: "Guardado.",
+            .settingsNoContact: "No se contacta ningún servidor hasta que usted pruebe.",
+            .settingsContacting: "Contactando el servidor…",
+            .settingsReset: "Restablecer el predeterminado",
+            .settingsResetHelp: "Volver al servidor de bucle local predeterminado",
+            .settingsBodyOne: "Este servidor se usa solo para verificaciones contra un servidor compatible con OpenAI que usted ejecute localmente (ADR-003 §4: a nivel de protocolo, nunca una dependencia de compilación). Las notas operatorias, las sugerencias de CPT y las respuestas de la base de conocimientos las produce por completo el núcleo determinista en esta Mac — ninguna llama a un modelo y ninguna cambia cuando este servidor no responde.",
+            .settingsBodyTwo: "No hay opciones de nube, y el campo lo exige: solo direcciones de bucle local en esta Mac (localhost, 127.x.x.x, ::1) pueden guardarse — cualquier otra se rechaza. Los servidores locales no necesitan clave de API — ninguna se almacena.",
+            .settingsBadURL: "El servidor no es una URL http(s) válida.",
+            .settingsNoStatus: "El servidor respondió sin estado HTTP.",
+            .settingsReachableModels: "Disponible — el servidor lista modelo(s) en",
+            .settingsReachable: "Disponible en",
+            .settingsUnreachableSuffix: "Ningún servidor compatible con OpenAI respondió. Es lo esperado si no hay motor local en marcha; el producto funciona plenamente sin él.",
+            .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",
+            .dialogDiscardBody: "El dictado, la interpretación y las aprobaciones de códigos en pantalla existen solo en esta ventana — no se ha guardado nada. Borrarlos no puede deshacerse.",
+            .dialogDiscardConfirm: "Descartar la nota y empezar otra",
+            .dialogWorkspaceNotRestored: "Estado del espacio de trabajo no restaurado",
+            .dialogAuditTitle: "El registro de auditoría requiere atención",
+            .dialogAuditRepair: "Reparar la escritura interrumpida",
+            .dialogCaseStoreRefused: "El almacén de casos se negó",
+            .dialogExportFailed: "Falló la exportación",
+            .dialogReleaseTitle: "¿Publicar la copia docente?",
+            .dialogReleaseConfirm: "Reconocer y continuar",
+            .menuNewNote: "Nota nueva",
+            .menuNewCase: "Caso nuevo…",
+            .menuSaveDraft: "Guardar borrador",
+            .menuLoadDemo: "Cargar demo",
+            .menuExportSection: "Exportar",
+            .menuExportText: "Exportar la nota como texto…",
+            .menuExportPDF: "Exportar PDF…",
+            .menuPatientSheet: "Hoja del paciente…",
+            .menuCopyNote: "Copiar la nota",
+            .menuNoteMenu: "Nota",
+            .menuBack: "Atrás",
+            .menuLanguage: "Idioma",
+            .menuEnglish: "English",
+            .menuSpanish: "Español",
+            .languageEnglish: "English",
+            .languageSpanish: "Español",
+        ]
+    }
+}

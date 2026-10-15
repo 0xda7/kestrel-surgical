@@ -9,8 +9,11 @@ import SwiftUI
 /// refusals in the surgeon's face and the note preview live. Every edit
 /// goes through the engine (`apply`); this view never mutates a fragment
 /// directly, so check-gated validation is the only path to a note.
+/// Engine refusal banners stay in the engine's pinned clinical
+/// vocabulary; every chrome string follows the live language.
 struct ReviewView: View {
     @ObservedObject var model: ScribeModel
+    @EnvironmentObject var chrome: ChromeLanguage
 
     var body: some View {
         if let parse = model.parse {
@@ -24,7 +27,7 @@ struct ReviewView: View {
             // Unreachable through the navigation gate (review requires a
             // parse); rendered honestly rather than crashing if the flow is
             // ever extended.
-            Text("Nothing parsed — go back and dictate first.")
+            Text(chrome.s(.reviewNothingParsed))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -37,13 +40,13 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: 16) {
                 procedureSection
                 lateralitySection
-                fieldRow("Preoperative diagnosis", text: preopBinding)
-                fieldRow("Postoperative diagnosis", text: postopBinding)
-                fieldRow("EBL (mL)", text: eblBinding)
-                fieldRow("Tourniquet (minutes)", text: tourniquetBinding)
-                fieldRow("Complications", text: complicationsBinding)
-                fieldRow("Dressing", text: dressingBinding)
-                fieldRow("Disposition", text: dispositionBinding)
+                fieldRow(chrome.s(.fieldPreop), text: preopBinding)
+                fieldRow(chrome.s(.fieldPostop), text: postopBinding)
+                fieldRow(chrome.s(.fieldEBL), text: eblBinding)
+                fieldRow(chrome.s(.fieldTourniquet), text: tourniquetBinding)
+                fieldRow(chrome.s(.fieldComplications), text: complicationsBinding)
+                fieldRow(chrome.s(.fieldDressing), text: dressingBinding)
+                fieldRow(chrome.s(.fieldDisposition), text: dispositionBinding)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,21 +59,21 @@ struct ReviewView: View {
     @ViewBuilder
     private var procedureSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            rowLabel("Procedure")
+            rowLabel(chrome.s(.fieldProcedure))
             if let procedure = model.parse?.procedure {
                 Label(procedure.name, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
-                Picker("Procedure", selection: procedureBinding) {
-                    Text("Choose…").tag("")
+                Picker(chrome.s(.fieldProcedure), selection: procedureBinding) {
+                    Text(chrome.s(.fieldChoose)).tag("")
                     ForEach(ProcedureLibrary.all) { procedure in
                         Text(procedure.name).tag(procedure.id)
                     }
                 }
                 .labelsHidden()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Procedure")
-                .accessibilityHint("Choose the intended procedure from the \(ProcedureLibrary.all.count) library procedures")
+                .accessibilityLabel(chrome.s(.fieldProcedure))
+                .accessibilityHint(chrome.s(.procedurePickerHint))
             }
         }
     }
@@ -86,15 +89,15 @@ struct ReviewView: View {
 
     private var lateralitySection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            rowLabel("Laterality")
-            Picker("Laterality", selection: lateralityBinding) {
-                Text("Left").tag("left")
-                Text("Right").tag("right")
-                Text("Bilateral").tag("bilateral")
+            rowLabel(chrome.s(.fieldLaterality))
+            Picker(chrome.s(.fieldLaterality), selection: lateralityBinding) {
+                Text(chrome.s(.sideLeft)).tag("left")
+                Text(chrome.s(.sideRight)).tag("right")
+                Text(chrome.s(.sideBilateral)).tag("bilateral")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .accessibilityLabel("Laterality")
+            .accessibilityLabel(chrome.s(.fieldLaterality))
             lateralityFootnote
         }
     }
@@ -106,13 +109,13 @@ struct ReviewView: View {
     private var lateralityFootnote: some View {
         switch model.parse?.procedure?.laterality {
         case .some(.required):
-            caption("Required for this procedure — the note refuses to build without a confirmed side.")
+            caption(chrome.s(.lateralityRequiredNote))
         case .some(.optional):
-            caption("Optional — unset renders as \"Not documented\".")
+            caption(chrome.s(.lateralityOptionalNote))
         case .some(.none):
-            caption("Not applicable to this procedure; a dictated side is dropped.")
+            caption(chrome.s(.lateralityNoneNote))
         case nil:
-            caption("Choose a procedure first — laterality is validated against the library.")
+            caption(chrome.s(.lateralityNoProcedureNote))
         }
     }
 
@@ -239,10 +242,10 @@ struct ReviewView: View {
     private var codingSection: some View {
         let coding = model.coding
         return VStack(alignment: .leading, spacing: 8) {
-            Text("CPT suggestions")
+            Text(chrome.s(.reviewCPTHeading))
                 .font(.headline)
             if coding.suggestions.isEmpty && coding.refusals.isEmpty {
-                caption("No coding suggestions yet.")
+                caption(chrome.s(.reviewNoSuggestions))
             }
             ForEach(coding.suggestions, id: \.rendered) { suggestion in
                 suggestionCard(suggestion)
@@ -264,11 +267,11 @@ struct ReviewView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Toggle("Approve", isOn: approvalBinding(suggestion))
+            Toggle(chrome.s(.reviewApprove), isOn: approvalBinding(suggestion))
                 .toggleStyle(.switch)
                 .labelsHidden()
-                .help("Approve \(suggestion.rendered) for the note and export")
-                .accessibilityLabel("Approve \(suggestion.rendered)")
+                .help("\(chrome.s(.reviewApproveHelp)) \(suggestion.rendered)")
+                .accessibilityLabel("\(chrome.s(.reviewApprove)) \(suggestion.rendered)")
                 .accessibilityHint(suggestion.rationale)
         }
         .padding(10)
@@ -287,7 +290,7 @@ struct ReviewView: View {
     /// output step uses, so the two can never disagree.
     private var notePreview: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Note preview (live)")
+            Text(chrome.s(.reviewNotePreview))
                 .font(.headline)
             if let text = model.notePlainText {
                 ScrollView {

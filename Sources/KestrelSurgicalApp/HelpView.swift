@@ -12,9 +12,9 @@ import SwiftUI
 /// persists through FirstLaunchStore, the same key onboarding wrote, so
 /// "change it any time" is true here too.
 struct HelpView: View {
-    @State private var language: CommsLanguage = FirstLaunchStore.state(defaults: .standard).language ?? .en
+    @EnvironmentObject var chrome: ChromeLanguage
 
-    private var topics: [HelpTopic] { HelpContent.topics(for: language) }
+    private var topics: [HelpTopic] { HelpContent.topics(for: chrome.language) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,26 +36,31 @@ struct HelpView: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Kestrel Surgical Help")
+                Text(chrome.s(.helpTitle))
                     .font(.title2.bold())
-                Text("Plain-language answers, offline. Everything here describes deterministic, on-this-Mac behavior.")
+                Text(chrome.s(.helpSubtitle))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Picker("Language", selection: $language) {
-                Text("English").tag(CommsLanguage.en)
-                Text("Español").tag(CommsLanguage.es)
+            Picker(chrome.s(.commsLanguage), selection: languageBinding) {
+                Text(chrome.s(.languageEnglish)).tag(CommsLanguage.en)
+                Text(chrome.s(.languageSpanish)).tag(CommsLanguage.es)
             }
             .pickerStyle(.segmented)
             .frame(width: 160)
-            .accessibilityLabel("Help language")
+            .accessibilityLabel(chrome.s(.helpLanguage))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .onChange(of: language) { chosen in
-            FirstLaunchStore.setLanguage(chosen, defaults: .standard)
-        }
+    }
+
+    /// The picker drives the app-wide language — one choice, the entire
+    /// UI follows (ChromeLanguage persists it through FirstLaunchStore).
+    private var languageBinding: Binding<CommsLanguage> {
+        Binding(
+            get: { chrome.language },
+            set: { chrome.choose($0) })
     }
 
     private func topicCard(_ topic: HelpTopic) -> some View {
