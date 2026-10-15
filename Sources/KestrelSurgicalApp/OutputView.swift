@@ -54,6 +54,16 @@ struct OutputView: View {
                 CommsView(procedureID: procedureID)
             }
         }
+        .alert(
+            "Audit log needs attention",
+            isPresented: Binding(
+                get: { model.auditNotice != nil },
+                set: { if !$0 { model.clearAuditNotice() } })
+        ) {
+            Button("OK") { model.clearAuditNotice() }
+        } message: {
+            Text(model.auditNotice ?? "")
+        }
     }
 
     // MARK: - Actions
@@ -79,14 +89,17 @@ struct OutputView: View {
     }
 
     /// Export through the system save panel. Cancel is a no-op; a write
-    /// failure surfaces as an alert — never a silent loss.
+    /// failure surfaces as an alert — never a silent loss. The document
+    /// comes from `performExport`, which also lands its audit entry in the
+    /// on-disk chain (an audit refusal is reported separately and never
+    /// blocks the note).
     private func exportDocument() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = "op-note.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try model.exportDocument.write(to: url, atomically: true, encoding: .utf8)
+            try model.performExport().write(to: url, atomically: true, encoding: .utf8)
         } catch {
             exportError = error.localizedDescription
         }

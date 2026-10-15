@@ -1652,6 +1652,356 @@ extension SurgeonChecks {
                        "the audit overload returns byte-identical document bytes")
     }
 
+    // MARK: - Audit log persistence (the file layer: append-only entries,
+    // anchored head, tamper-evident load, refuse-don't-reset)
+
+    /// A fresh throwaway directory per drill, removed afterwards — the
+    /// persistence checks exercise real files, never the operator's store.
+    private func temporaryAuditDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kestrel-audit-checks-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Raw bytes of a store's entries file, for on-disk mutation drills.
+    private func rawAuditEntries(in directory: URL) throws -> String {
+        try String(contentsOf: directory.appendingPathComponent("entries.jsonl"), encoding: .utf8)
+    }
+
+    private func writeRawAuditEntries(_ text: String, to directory: URL) throws {
+        try text.write(to: directory.appendingPathComponent("entries.jsonl"), atomically: true, encoding: .utf8)
+    }
+
+    /// The failure of a load, or nil on success — Result has no such
+    /// accessor and pattern-matching every assertion hides the intent.
+    private func auditLoadFailure(_ result: Result<AuditLoadedLog, AuditLogStoreError>) -> AuditLogStoreError? {
+        if case .failure(let error) = result { return error }
+        return nil
+    }
+
+    func testAuditStoreRoundTripsAcrossStoreInstances() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = try XCTUnwrap(isoInstant("2026-10-15T09:00:00Z"))
+        let store = AuditLogStore(directory: directory)
+        for i in 0..<3 {
+            try store.append(kind: i % 2 == 0 ? .noteBuilt : .exportPerformed,
+                             timestamp: base.addingTimeInterval(TimeInterval(600 * i)),
+                             detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        // A brand-new instance over the same directory must rehydrate the
+        // same chain — persistence is the files, not this object.
+        let reloaded = AuditLogStore(directory: directory)
+        guard case .success(let loaded) = reloaded.load() else {
+            XCTFail("a freshly written store must load")
+            return
+        }
+        // The anchored head, read straight off the LAST persisted line's
+        // bytes — the anchor is judged against the file, not recomputed.
+        let lastLine = try XCTUnwrap(
+            rawAuditEntries(in: directory).components(separatedBy: "\n").last(where: { !$0.isEmpty }))
+        let persistedHead = try JSONDecoder().decode(AuditEntry.self, from: Data(lastLine.utf8)).entryHash
+        XCTAssertEqual(loaded.condition, .verified(entryCount: 3, headHash: persistedHead),
+                       "the anchored head is the last persisted entry's hash")
+        XCTAssertEqual(loaded.log.entries.count, 3)
+        for (index, entry) in loaded.log.entries.enumerated() {
+            XCTAssertEqual(entry.detail, "procedures=1;codes=\(index);deidClasses=none")
+            XCTAssertEqual(entry.kind, index % 2 == 0 ? .noteBuilt : .exportPerformed)
+            XCTAssertEqual(entry.timestamp, base.addingTimeInterval(TimeInterval(600 * index)),
+                           "timestamps survive the JSON round trip verbatim")
+        }
+        guard case .success = loaded.log.verify() else {
+            XCTFail("the reloaded chain must verify against its own stored hashes")
+            return
+        }
+    }
+
+    /// THE TAMPER DRILL: edit one character of a persisted entry on disk,
+    /// keeping stored hashes — exactly what an after-the-fact editor does —
+    /// and the next load must name the broken index, not forgive it.
+    func testAuditStoreTamperDrillOnDiskEditIsDetected() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = try XCTUnwrap(isoInstant("2026-10-15T09:00:00Z"))
+        let store = AuditLogStore(directory: directory)
+        for i in 0..<3 {
+            try store.append(kind: .exportPerformed,
+                             timestamp: base.addingTimeInterval(TimeInterval(60 * i)),
+                             detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        // Mutate the FILE, not memory: codes=1 → codes=7 on line 2, with
+        // both stored hashes left exactly as they were.
+        var lines = try rawAuditEntries(in: directory).components(separatedBy: "\n")
+        let mutated = lines[1].replacingOccurrences(of: "codes=1", with: "codes=7")
+        XCTAssertNotEqual(mutated, lines[1], "the drill must actually change the file")
+        lines[1] = mutated
+        try writeRawAuditEntries(lines.joined(separator: "\n"), to: directory)
+        let verdict = store.load()
+        guard case .failure(.chainBreak(let index)) = verdict else {
+            XCTFail("an on-disk edit must be detected as a chain break")
+            return
+        }
+        XCTAssertEqual(index, 1, "the first failing index is the edited entry (0-based)")
+        guard case .failure(let error) = verdict else { return }
+        XCTAssertTrue(error.description.contains("entry 1"),
+                      "the report names the failing entry: \(error.description)")
+    }
+
+    /// The chain alone cannot see a deleted tail — any prefix verifies —
+    /// so the anchor must: truncate the file on disk and load refuses.
+    func testAuditStoreDetectsTailTruncationViaAnchor() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = try XCTUnwrap(isoInstant("2026-10-15T10:00:00Z"))
+        let store = AuditLogStore(directory: directory)
+        for i in 0..<5 {
+            try store.append(kind: .noteBuilt,
+                             timestamp: base.addingTimeInterval(TimeInterval(60 * i)),
+                             detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        // Delete the last two lines ON DISK.
+        var lines = try rawAuditEntries(in: directory).components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }  // trailing newline
+        _ = lines.removeLast()
+        _ = lines.removeLast()
+        try writeRawAuditEntries(lines.joined(separator: "\n") + "\n", to: directory)
+        // Prove the hole the anchor closes: the 3-entry prefix is still a
+        // perfectly verifying chain on its own.
+        var prefixLog = AuditLog()
+        for i in 0..<3 {
+            prefixLog.append(kind: .noteBuilt,
+                             timestamp: base.addingTimeInterval(TimeInterval(60 * i)),
+                             detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        guard case .success = AuditLog(entries: prefixLog.entries).verify() else {
+            XCTFail("fixture setup: the truncated prefix must itself verify")
+            return
+        }
+        guard case .failure(.anchorMismatch(let anchorCount, _, let entryCount, _)) = store.load() else {
+            XCTFail("tail truncation must be caught by the anchor, not silently accepted")
+            return
+        }
+        XCTAssertEqual(anchorCount, 5, "the anchor still names the full history")
+        XCTAssertEqual(entryCount, 3, "the file holds only the truncated prefix")
+    }
+
+    /// Missing files: only a never-written directory is a fresh start —
+    /// reported as fresh, never as verified. Every one-sided or unusable
+    /// state refuses; nothing is ever silently reset.
+    func testAuditStoreMissingFilesAreFreshNeverSilentReset() throws {
+        // (a) A never-written directory is a legitimate first run.
+        let freshDirectory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: freshDirectory) }
+        let freshStore = AuditLogStore(directory: freshDirectory)
+        guard case .success(let fresh) = freshStore.load() else {
+            XCTFail("an untouched directory loads as a fresh empty log")
+            return
+        }
+        XCTAssertEqual(fresh.condition, .fresh, "first run is REPORTED as fresh, not as verified")
+        XCTAssertEqual(fresh.log, AuditLog())
+        // And it can start writing.
+        try freshStore.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T11:00:00Z")!,
+                              detail: "procedures=1;codes=0;deidClasses=none")
+        guard case .success(let started) = freshStore.load() else {
+            XCTFail("after a first append the store must load")
+            return
+        }
+        guard case .verified(let count, _) = started.condition else {
+            XCTFail("after a first append the store is a verified chain, not fresh")
+            return
+        }
+        XCTAssertEqual(count, 1)
+
+        // (b) Entries deleted while the anchor survives: whole-log deletion.
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        for i in 0..<3 {
+            try store.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T11:0\(i):00Z")!,
+                             detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("entries.jsonl"))
+        XCTAssertEqual(auditLoadFailure(store.load()), .entriesMissingWhileAnchored(anchorCount: 3),
+                       "entries gone + anchor present refuses; it is never a fresh start")
+
+        // (c) Anchor deleted while entries survive: no proven head. A
+        // separate store, because appending to (b) now rightly refuses.
+        let unanchored = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: unanchored) }
+        let unanchoredStore = AuditLogStore(directory: unanchored)
+        for i in 0..<4 {
+            try unanchoredStore.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T12:0\(i):00Z")!,
+                                       detail: "procedures=1;codes=\(i);deidClasses=none")
+        }
+        try FileManager.default.removeItem(at: unanchored.appendingPathComponent("anchor.json"))
+        XCTAssertEqual(auditLoadFailure(unanchoredStore.load()), .anchorMissing(entryCount: 4),
+                       "entries present + anchor gone refuses")
+
+        // (d) Unusable anchor bytes refuse rather than being re-derived.
+        try "{not json".write(to: unanchored.appendingPathComponent("anchor.json"), atomically: true, encoding: .utf8)
+        guard case .corruptAnchor = auditLoadFailure(unanchoredStore.load()) else {
+            XCTFail("garbage anchor bytes must refuse as corruptAnchor")
+            return
+        }
+
+        // (e) A foreign anchor format refuses by name.
+        let foreign = AuditStoreAnchor(format: "kestrel-audit-anchor-v2", entryCount: 4,
+                                       headHash: String(repeating: "a", count: 64))
+        let encoder = JSONEncoder()
+        try encoder.encode(foreign).write(to: unanchored.appendingPathComponent("anchor.json"))
+        guard case .corruptAnchor(let problem)? = auditLoadFailure(unanchoredStore.load()) else {
+            XCTFail("a foreign anchor format must refuse as corruptAnchor")
+            return
+        }
+        XCTAssertTrue(problem.contains("v2"), "the refusal names the format it found")
+    }
+
+    /// Damaged lines — garbage or a torn final write — refuse with the
+    /// line number; the store never skips forward past a bad line.
+    func testAuditStoreRefusesCorruptAndTornLines() throws {
+        // (a) A garbage line anywhere in the file.
+        let garbageDirectory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: garbageDirectory) }
+        let garbageStore = AuditLogStore(directory: garbageDirectory)
+        try garbageStore.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T13:00:00Z")!,
+                                detail: "procedures=1;codes=0;deidClasses=none")
+        try writeRawAuditEntries("this is not an entry\n", to: garbageDirectory)
+        guard case .failure(.corruptEntry(let line, _)) = garbageStore.load() else {
+            XCTFail("a garbage line must refuse as corruptEntry")
+            return
+        }
+        XCTAssertEqual(line, 1)
+
+        // (b) A torn final write: only half the last line's bytes made it.
+        let tornDirectory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: tornDirectory) }
+        let tornStore = AuditLogStore(directory: tornDirectory)
+        try tornStore.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T13:00:00Z")!,
+                             detail: "procedures=1;codes=0;deidClasses=none")
+        try tornStore.append(kind: .exportPerformed, timestamp: isoInstant("2026-10-15T13:05:00Z")!,
+                             detail: "procedures=1;codes=2;deidClasses=date")
+        var lines = try rawAuditEntries(in: tornDirectory).components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        let last = lines[lines.count - 1]
+        lines[lines.count - 1] = String(last.prefix(last.count / 2))
+        try writeRawAuditEntries(lines.joined(separator: "\n") + "\n", to: tornDirectory)
+        guard case .failure(.corruptEntry(let tornLine, _)) = tornStore.load() else {
+            XCTFail("a torn last line must refuse as corruptEntry")
+            return
+        }
+        XCTAssertEqual(tornLine, 2, "the torn line is named, not skipped")
+    }
+
+    /// The store never lends its writes to a chain it cannot prove: append
+    /// onto a tampered store throws and leaves the files byte-identical;
+    /// entries that do not chain onto the stored head are refused outright.
+    func testAuditStoreRefusesToExtendBrokenOrUnchainedLogs() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        try store.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T14:00:00Z")!,
+                         detail: "procedures=1;codes=0;deidClasses=none")
+        // Tamper on disk, then try to append as if nothing happened.
+        var lines = try rawAuditEntries(in: directory).components(separatedBy: "\n")
+        lines[0] = lines[0].replacingOccurrences(of: "codes=0", with: "codes=8")
+        try writeRawAuditEntries(lines.joined(separator: "\n"), to: directory)
+        let bytesBefore = try rawAuditEntries(in: directory)
+        XCTAssertThrowsError(try store.append(kind: .exportPerformed,
+                                              timestamp: isoInstant("2026-10-15T14:05:00Z")!,
+                                              detail: "procedures=1;codes=1;deidClasses=none")) { error in
+            XCTAssertEqual(error as? AuditLogStoreError, .chainBreak(index: 0),
+                           "appending onto a tampered store refuses with the chain break")
+        }
+        XCTAssertEqual(try rawAuditEntries(in: directory), bytesBefore,
+                       "the refused append wrote nothing")
+
+        // A clean store refuses entries that do not chain onto its head.
+        let clean = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: clean) }
+        let cleanStore = AuditLogStore(directory: clean)
+        try cleanStore.append(kind: .noteBuilt, timestamp: isoInstant("2026-10-15T15:00:00Z")!,
+                              detail: "procedures=1;codes=0;deidClasses=none")
+        guard case .success(let seeded) = cleanStore.load(),
+              let storedHead = seeded.log.entries.last?.entryHash else {
+            XCTFail("fixture setup: the clean store must load with a head")
+            return
+        }
+        let cleanBytes = try rawAuditEntries(in: clean)
+        // (a) A chain that never touched this store: its first entry names
+        // the GENESIS predecessor, not this store's head.
+        var stranger = AuditLog()
+        stranger.append(kind: .exportPerformed, timestamp: isoInstant("2026-10-15T15:30:00Z")!,
+                        detail: "procedures=1;codes=1;deidClasses=none")
+        XCTAssertThrowsError(try cleanStore.append(contentsOf: stranger.entries)) { error in
+            guard case .entryDoesNotChain(let index, let problem) = error as? AuditLogStoreError else {
+                XCTFail("a foreign chain must refuse as entryDoesNotChain")
+                return
+            }
+            XCTAssertEqual(index, 0)
+            XCTAssertTrue(problem.contains(storedHead),
+                          "the refusal names the head the entry failed to chain onto")
+        }
+        // (b) Right predecessor, lying entryHash: the contents do not
+        // prove the recorded hash.
+        let timestamp = try XCTUnwrap(isoInstant("2026-10-15T15:45:00Z"))
+        let liar = AuditEntry(
+            kind: .exportPerformed, timestamp: timestamp,
+            detail: "procedures=1;codes=3;deidClasses=none",
+            previousHash: storedHead,
+            entryHash: String(repeating: "f", count: 64))
+        XCTAssertThrowsError(try cleanStore.append(contentsOf: [liar])) { error in
+            guard case .entryDoesNotChain(_, let problem) = error as? AuditLogStoreError else {
+                XCTFail("a lying entryHash must refuse as entryDoesNotChain")
+                return
+            }
+            XCTAssertTrue(problem.contains("entryHash"), "the refusal names the failed proof")
+        }
+        XCTAssertEqual(try rawAuditEntries(in: clean), cleanBytes,
+                       "refused grafts wrote nothing")
+    }
+
+    /// The persisted bytes for a REAL export carry counts and labels only:
+    /// the file layer must not leak what the dictation contained, beyond
+    /// what the finding's own detail already requires.
+    func testAuditStorePersistsPHIFreeBytesForRealExports() throws {
+        let directory = try temporaryAuditDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AuditLogStore(directory: directory)
+        // The exact app path: seed from the store, let the engine append,
+        // persist only the new tail.
+        guard case .success(let loaded) = store.load() else {
+            XCTFail("fixture setup: fresh store must load")
+            return
+        }
+        var audit = loaded.log
+        let seededCount = audit.entries.count
+        let parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+        let (suggestions, _) = ScribeEngine.coding(from: parse)
+        _ = ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions, audit: &audit)
+        try store.append(contentsOf: Array(audit.entries.dropFirst(seededCount)))
+        let rawEntries = try rawAuditEntries(in: directory)
+        let rawAnchor = try String(contentsOf: directory.appendingPathComponent("anchor.json"), encoding: .utf8)
+        for forbidden in ["SY7N421", "Mentor", "Synth", "mammary"] {
+            XCTAssertFalse(rawEntries.contains(forbidden),
+                           "the persisted entry line must not carry the dictation's text (\(forbidden))")
+            XCTAssertFalse(rawAnchor.contains(forbidden), "the anchor must not carry it either")
+        }
+        XCTAssertFalse(rawEntries.contains("@"), "no email-shaped PHI in the persisted bytes")
+        XCTAssertEqual(
+            try NSRegularExpression(pattern: "\\d{3}-\\d{2}-\\d{4}")
+                .numberOfMatches(in: rawEntries, range: NSRange(rawEntries.startIndex..., in: rawEntries)), 0,
+            "no SSN-shaped digit runs in the persisted bytes")
+        // And what did land is a one-entry verified chain, export-labeled.
+        guard case .success(let reloaded) = store.load() else {
+            XCTFail("the persisted export chain must reload")
+            return
+        }
+        XCTAssertEqual(reloaded.condition,
+                       .verified(entryCount: 1, headHash: audit.entries.last?.entryHash ?? ""))
+        XCTAssertEqual(reloaded.log.entries.first?.kind, .exportPerformed)
+    }
+
 
     // MARK: - Patient comms (E5)
 
@@ -2313,6 +2663,13 @@ extension SurgeonChecks {
             .init(name: "testValidLicenseIsAccepted") { try $0.testValidLicenseIsAccepted() },
             .init(name: "testExpiredMalformedAbsentAllFallOpenToTrial") { try $0.testExpiredMalformedAbsentAllFallOpenToTrial() },
             .init(name: "testExportAppendsAuditEntry") { try $0.testExportAppendsAuditEntry() },
+            .init(name: "testAuditStoreRoundTripsAcrossStoreInstances") { try $0.testAuditStoreRoundTripsAcrossStoreInstances() },
+            .init(name: "testAuditStoreTamperDrillOnDiskEditIsDetected") { try $0.testAuditStoreTamperDrillOnDiskEditIsDetected() },
+            .init(name: "testAuditStoreDetectsTailTruncationViaAnchor") { try $0.testAuditStoreDetectsTailTruncationViaAnchor() },
+            .init(name: "testAuditStoreMissingFilesAreFreshNeverSilentReset") { try $0.testAuditStoreMissingFilesAreFreshNeverSilentReset() },
+            .init(name: "testAuditStoreRefusesCorruptAndTornLines") { try $0.testAuditStoreRefusesCorruptAndTornLines() },
+            .init(name: "testAuditStoreRefusesToExtendBrokenOrUnchainedLogs") { try $0.testAuditStoreRefusesToExtendBrokenOrUnchainedLogs() },
+            .init(name: "testAuditStorePersistsPHIFreeBytesForRealExports") { try $0.testAuditStorePersistsPHIFreeBytesForRealExports() },
             .init(name: "testCommsCoverageIsExplicit") { $0.testCommsCoverageIsExplicit() },
             .init(name: "testEnglishSpanishParity") { $0.testEnglishSpanishParity() },
             .init(name: "testReadingLevelShortSentences") { $0.testReadingLevelShortSentences() },

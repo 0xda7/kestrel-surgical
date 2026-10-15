@@ -244,4 +244,52 @@ final class ScribeModel: ObservableObject {
         guard let parse else { return "" }
         return ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes)
     }
+
+    // MARK: - Audit persistence
+
+    /// Where the export audit trail lives on disk. All store logic is
+    /// SurgeonKit's check-gated `AuditLogStore`; this model only seeds,
+    /// forwards, and reports.
+    private let auditStore = AuditLogStore(directory: AuditLogStore.defaultDirectory())
+
+    /// The store's refusal, verbatim, when a load or append fails. Non-nil
+    /// means the audit trail needs attention — the export itself is never
+    /// blocked by it, and the trail is never silently reset.
+    @Published private(set) var auditNotice: String?
+
+    /// The export the file action writes: the same document bytes as
+    /// `exportDocument`, produced through the audit overload so its
+    /// `exportPerformed` entry lands in the on-disk chain. A store that
+    /// refuses to prove its chain is reported through `auditNotice` and
+    /// receives no writes — the note still exports; the trail is never
+    /// reset, never extended while unproven.
+    func performExport() -> String {
+        guard let parse else { return "" }
+        var audit = AuditLog()
+        var storeIsProvable = false
+        switch auditStore.load() {
+        case .success(let loaded):
+            audit = loaded.log
+            storeIsProvable = true
+        case .failure(let refusal):
+            auditNotice = refusal.description
+        }
+        let seededCount = audit.entries.count
+        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes, audit: &audit)
+        guard storeIsProvable else { return document }
+        // Only the entries this export added (the engine appends exactly
+        // one) chain onto the stored head; replaying the seeded prefix
+        // would rightly be refused by the store.
+        do {
+            try auditStore.append(contentsOf: Array(audit.entries.dropFirst(seededCount)))
+        } catch {
+            auditNotice = (error as? AuditLogStoreError)?.description ?? "\(error)"
+        }
+        return document
+    }
+
+    /// Dismiss an audit notice once read.
+    func clearAuditNotice() {
+        auditNotice = nil
+    }
 }

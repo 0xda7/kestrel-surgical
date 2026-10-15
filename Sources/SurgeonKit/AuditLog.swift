@@ -40,11 +40,12 @@ public struct AuditEntry: Sendable, Codable, Equatable {
 /// compliance reviewer recomputes the whole chain and any edit to any entry
 /// breaks the chain at exactly the edited index.
 ///
-/// In memory for this mission. Persistence and secure wipe are the file
-/// layer's next mission; `init(entries:)` is the rehydration seam that
-/// mission loads a stored chain through — which is also why it does not
-/// re-derive hashes: loading must preserve the stored bytes so `verify()`
-/// can judge them, not silently bless a rewritten chain.
+/// The in-memory chain. `AuditLogStore` is the file layer that persists
+/// it (append-only entries file, anchored head); `init(entries:)` is the
+/// rehydration seam the store loads a stored chain through — which is
+/// also why it does not re-derive hashes: loading must preserve the
+/// stored bytes so `verify()` can judge them, not silently bless a
+/// rewritten chain.
 public struct AuditLog: Sendable, Equatable {
     public private(set) var entries: [AuditEntry] = []
 

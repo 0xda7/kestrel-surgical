@@ -1,19 +1,30 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 — **knowledge UI + provider pane landed.** Knowledge
-query window (cited answers, abstention with reason), G4 abstention harness
-(100 fixed questions; hallucination 0/30, correct source 70/70 — and it
-caught a real v0 gap: answer threshold recalibrated 0.5 → 0.6 on its
-evidence), and the provider pane (⌘, — local OpenAI-compatible endpoint for
-verification passes only, protocol-level per docs/inference-plan.md §3 /
-ADR-003 §4). Gate: **138 checks, 0 failures**, drilled (threshold → 0.5
-red, endpoint default broken → 3 provider checks red, restored green).
-Machine verified idle before builds; all builds `-j 2` under `nice`.
+Last update: 2026-10-15 — **audit-log persistence landed.** The hash-chained
+audit log now persists: append-only `entries.jsonl` + a separately anchored
+chain head (`anchor.json`, count + head hash) under Application Support,
+tamper-evident load (chain re-verified, anchor judged against the file),
+and refuse-don't-reset on anything damaged — only a never-written directory
+is a fresh start, and that is reported as fresh, never as verified. The
+app's .txt export now lands its `exportPerformed` entry on disk (audit
+refusals surface as a notice; the note itself is never hostage to the
+trail). Gate: **145 checks, 0 failures**, drilled live (anchor judgment
+removed → truncation check red; chain verify removed → tamper + extend
+checks red; restored green). Machine verified idle before builds; all
+builds `-j 2` under `nice`.
 
 ## Current state (2026-10-15)
-- **main: 138 checks, 0 failures** (was 128; +10: 4 G4 harness, 1 knowledge
-  suggestions, 5 provider)
+- **main: 145 checks, 0 failures** (was 138; +7: audit persistence file
+  layer)
+- Audit persistence (SurgeonKit `AuditLogStore`): append-only JSON-lines
+  entries, fsynced write-ahead entry then atomically renamed anchor; load
+  rehydrates entries verbatim through `AuditLog.init(entries:)` so
+  `verify()` judges stored bytes; tail truncation — the prefix property
+  the in-memory chain could not see — is caught by the anchor; edits,
+  torn lines, one-sided deletions, and foreign anchor formats each refuse
+  with the exact finding; the store never writes onto a chain it cannot
+  prove. The on-disk bytes carry counts/labels only (PHI-free by check)
 - Knowledge UI wired (window + ⌘K from the scribe flow); suggested
   questions pinned in the core and check-gated answerable
 - Provider pane wired (Settings scene): pinned default
@@ -31,6 +42,10 @@ Machine verified idle before builds; all builds `-j 2` under `nice`.
 
 ## Older state
 
+- 2026-10-15 (earlier, same day): knowledge UI + G4 abstention harness +
+  provider pane landed at **138 checks, 0 failures** (answer threshold
+  recalibrated 0.5 → 0.6 on G4 evidence; drilled: threshold, endpoint
+  default)
 - 2026-10-15 (earlier): knowledge-base core landed (`ed82304`), gated 125/0
   in the worktree pre-merge; journal at
   `.agents/missions/2026-10-13-knowledge-base/journal.md`
@@ -59,7 +74,8 @@ by the supervisor.
 | `fb53261`+`db64089` | Patient comms: instruction sheets + consent explainers, EN/ES, 12 procedures |
 | `ed82304` | Knowledge base v0: 8-doc bundled corpus, deterministic cited retrieval, first-class abstention, dosage safety rail (6 checks; gated 125/0 in worktree pre-merge) |
 | `5b00828`+`c9b9676` | PDF export (pinned-date, paginated, audit footer) + 3-step onboarding (commit message: 128 checks green; main re-verified 128/0 on 2026-10-15) |
-| (this line) 2026-10-15 | Knowledge UI (window, ⌘K, citations rendered verbatim, abstention with reason, core-pinned suggestions) + G4 harness (70 answerable/30 unanswerable; gate: hallucination 0) + provider pane (local endpoint config, validation, fail-safe, probe). Answer threshold recalibrated 0.5 → 0.6 on G4 evidence |
+| (2026-10-15, knowledge line) | Knowledge UI (window, ⌘K, citations rendered verbatim, abstention with reason, core-pinned suggestions) + G4 harness (70 answerable/30 unanswerable; gate: hallucination 0) + provider pane (local endpoint config, validation, fail-safe, probe). Answer threshold recalibrated 0.5 → 0.6 on G4 evidence |
+| (this line) 2026-10-15 | Audit-log persistence: `AuditLogStore` file layer (append-only entries + anchored head, tamper-evident load, refuse-don't-reset on damage, PHI-free bytes) + app export wiring. 145 checks |
 
 ## What the product does today
 
@@ -75,7 +91,10 @@ leaves the Mac.
 
 1. ~~Knowledge-base UI wiring~~ — **landed 2026-10-15** (with the G4 harness
    and the provider pane)
-2. Audit-log persistence (file layer; anchors the chain head — journaled)
+2. ~~Audit-log persistence~~ — **landed 2026-10-15** (file layer: append-only
+   entries, anchored head, tamper-evident load, refuse-don't-reset; the
+   journal's boundary notes at
+   `.agents/missions/2026-10-13-audit-entitle/journal.md` drove the design)
 3. ONNX NER v1 (needs artifact download + one package dependency; separate mission)
 4. Verification pass v1 — consumes the configured provider endpoint
    (docs/inference-plan.md §3); the pane and its validation are in, the
