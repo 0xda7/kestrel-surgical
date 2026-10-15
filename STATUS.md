@@ -1,26 +1,39 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 — **knowledge-base line landed.** Gated in the
-worktree (`swift run surgeon-checks` → 125 checks, 0 failures, all 6 KB
-checks green), landed on `main` as `ed82304` (first-parent, ahead of
-1e40236), `kestrel-surgical-wt-kb` worktree and `factory/knowledge` branch
-removed. Machine verified idle before builds (no Kestrel processes, 91%
-memory free); all builds `-j2` under `nice`.
+Last update: 2026-10-15 — **knowledge UI + provider pane landed.** Knowledge
+query window (cited answers, abstention with reason), G4 abstention harness
+(100 fixed questions; hallucination 0/30, correct source 70/70 — and it
+caught a real v0 gap: answer threshold recalibrated 0.5 → 0.6 on its
+evidence), and the provider pane (⌘, — local OpenAI-compatible endpoint for
+verification passes only, protocol-level per docs/inference-plan.md §3 /
+ADR-003 §4). Gate: **138 checks, 0 failures**, drilled (threshold → 0.5
+red, endpoint default broken → 3 provider checks red, restored green).
+Machine verified idle before builds; all builds `-j 2` under `nice`.
 
 ## Current state (2026-10-15)
-- **main @ 596aea3: 128 checks, 0 failures** (verified 2026-10-15, includes
-  the 6 knowledge checks and the PDF line's checks)
-- Knowledge-base line: **landed and cleaned** — see `ed82304` in the table
-  below; journal at `.agents/missions/2026-10-13-knowledge-base/journal.md`
-- PDF/onboarding line: merged as `5b00828`+`c9b9676`; the `wt-pdf` worktree
-  and its branch still exist (cleanup pending — not part of the knowledge
-  landing)
+- **main: 138 checks, 0 failures** (was 128; +10: 4 G4 harness, 1 knowledge
+  suggestions, 5 provider)
+- Knowledge UI wired (window + ⌘K from the scribe flow); suggested
+  questions pinned in the core and check-gated answerable
+- Provider pane wired (Settings scene): pinned default
+  `http://127.0.0.1:8080/v1`, validated persistence at
+  `com.northlatch.kestrel-surgical.inference-endpoint`, fail-safe to the
+  default on any invalid stored value, loopback badge, protocol-level
+  `GET /models` Test Connection. Configuration only — the deterministic
+  core never calls a model; the verification pass that will consume the
+  endpoint is future (Sprint 4+) work
+- Knowledge-base core line: landed as `ed82304`; PDF/onboarding line merged
+  as `5b00828`+`c9b9676` (the `wt-pdf` worktree and branch still exist —
+  cleanup pending)
 - Enterprise-completion mission QUEUED: .agents/missions/2026-10-14-enterprise-completion/plan.md
-  (docs suite, UI polish, perf checks, demo kit, provider pane) -> then 1.0.0-rc1 assembly
+  (docs suite, UI polish, perf checks, demo kit) -> then 1.0.0-rc1 assembly
 
 ## Older state
 
+- 2026-10-15 (earlier): knowledge-base core landed (`ed82304`), gated 125/0
+  in the worktree pre-merge; journal at
+  `.agents/missions/2026-10-13-knowledge-base/journal.md`
 - 2026-10-14: factory paused at operator request; knowledge line waited
   uncommitted in `../kestrel-surgical-wt-kb` until the operator freed the
   machine — landed 2026-10-15 (above).
@@ -30,7 +43,7 @@ Each finished line is: gated (`swift run surgeon-checks` all green), drilled
 (deliberately broken → check must go red → restored), then merged to `main`
 by the supervisor.
 
-## Shipped and merged (main = 128 checks, 0 failures)
+## Shipped and merged (main = 138 checks, 0 failures)
 
 | Commit | What you got |
 |---|---|
@@ -46,6 +59,7 @@ by the supervisor.
 | `fb53261`+`db64089` | Patient comms: instruction sheets + consent explainers, EN/ES, 12 procedures |
 | `ed82304` | Knowledge base v0: 8-doc bundled corpus, deterministic cited retrieval, first-class abstention, dosage safety rail (6 checks; gated 125/0 in worktree pre-merge) |
 | `5b00828`+`c9b9676` | PDF export (pinned-date, paginated, audit footer) + 3-step onboarding (commit message: 128 checks green; main re-verified 128/0 on 2026-10-15) |
+| (this line) 2026-10-15 | Knowledge UI (window, ⌘K, citations rendered verbatim, abstention with reason, core-pinned suggestions) + G4 harness (70 answerable/30 unanswerable; gate: hallucination 0) + provider pane (local endpoint config, validation, fail-safe, probe). Answer threshold recalibrated 0.5 → 0.6 on G4 evidence |
 
 ## What the product does today
 
@@ -59,11 +73,15 @@ leaves the Mac.
 
 ## Remaining to 1.0 (after the two lines above)
 
-1. Knowledge-base UI wiring (deterministic core landed in `ed82304`)
+1. ~~Knowledge-base UI wiring~~ — **landed 2026-10-15** (with the G4 harness
+   and the provider pane)
 2. Audit-log persistence (file layer; anchors the chain head — journaled)
 3. ONNX NER v1 (needs artifact download + one package dependency; separate mission)
-4. Notarized installer — **blocked on Developer ID, an operator purchase, not code**
-5. Design-partner one-pager + pilot onboarding
+4. Verification pass v1 — consumes the configured provider endpoint
+   (docs/inference-plan.md §3); the pane and its validation are in, the
+   pass itself is Sprint 4+ work
+5. Notarized installer — **blocked on Developer ID, an operator purchase, not code**
+6. Design-partner one-pager + pilot onboarding
 
 ## Operator-owned facts
 
