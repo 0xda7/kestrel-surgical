@@ -17,16 +17,22 @@ import SwiftUI
 /// entire UI the moment it is chosen.
 @main
 struct KestrelSurgicalApp: App {
-    @StateObject private var model = ScribeModel()
+    @StateObject private var model: ScribeModel
     @StateObject private var workspace = WorkspaceController()
     @StateObject private var exporter = NoteExporter()
     @StateObject private var cases: CasesController
     @StateObject private var chromeLanguage = ChromeLanguage()
+    // Mission 3.1 — one practice procedure library: the sealed store's
+    // controller, shared by the scribe model (the derivation's catalog)
+    // and Settings ▸ Procedures (the manager surface).
+    @StateObject private var proceduresLibrary: ProcedureLibraryController
 
     init() {
         // One scribe model, shared by every window, every menu, and the
-        // cases controller — two models would mean two truths.
-        let model = ScribeModel()
+        // cases controller — two models would mean two truths. The
+        // practice procedure library feeds it: one catalog, one truth.
+        let proceduresLibrary = ProcedureLibraryController()
+        let model = ScribeModel(procedures: proceduresLibrary)
         // The case store exists only when its key can be had from the
         // Keychain — a store that cannot protect PHI refuses to run;
         // the cases surface then shows the refusal instead of guessing.
@@ -43,6 +49,7 @@ struct KestrelSurgicalApp: App {
         _exporter = StateObject(wrappedValue: NoteExporter())
         _cases = StateObject(wrappedValue: CasesController(model: model, store: store, chrome: chrome))
         _chromeLanguage = StateObject(wrappedValue: chrome)
+        _proceduresLibrary = StateObject(wrappedValue: proceduresLibrary)
     }
 
     var body: some Scene {
@@ -75,7 +82,7 @@ struct KestrelSurgicalApp: App {
         // The NER model section shares the scribe model's artifact
         // controller: one probe, one provider, one truth.
         Settings {
-            SettingsTabsView(ner: model.nerModel)
+            SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary)
                 .environmentObject(chromeLanguage)
         }
     }

@@ -44,10 +44,16 @@ public enum DictationParser {
     /// abbreviations: CTR, SAL, lipo…) match whole-words only so "sal" can
     /// never hit "saline"; longer keys may match a longer dictated word
     /// ("breast aug…" still finds the "breast aug" synonym).
-    public static func matchProcedure(_ text: String) -> SurgicalProcedure? {
+    ///
+    /// Mission 3.1: `catalog` adds the practice's active customs to the
+    /// same single loop — recognition consumes customs EXACTLY like
+    /// built-ins (no parallel path). The default `.standard` catalog is
+    /// built-ins only, byte-identical to the pre-3.1 parser.
+    public static func matchProcedure(_ text: String,
+                                      catalog: ProcedureCatalog = .standard) -> SurgicalProcedure? {
         let lowered = text.lowercased()
         var best: (key: String, procedure: SurgicalProcedure)?
-        for procedure in ProcedureLibrary.all {
+        for procedure in catalog.available {
             for name in [procedure.name] + procedure.synonyms {
                 guard let regex = boundaryRegex(for: name) else { continue }
                 let range = NSRange(lowered.startIndex..., in: lowered)
@@ -75,9 +81,10 @@ public enum DictationParser {
 
     // MARK: - Entry point
 
-    public static func parse(_ text: String) -> DictationParse {
+    public static func parse(_ text: String,
+                             catalog: ProcedureCatalog = .standard) -> DictationParse {
         DictationParse(
-            procedure: matchProcedure(text),
+            procedure: matchProcedure(text, catalog: catalog),
             fragments: OpNoteFragments(
                 preopDiagnosis: labeledSpan(text, labels: ["preoperative diagnosis", "pre-op diagnosis", "preop diagnosis", "pre op diagnosis"]),
                 postopDiagnosis: labeledSpan(text, labels: ["postoperative diagnosis", "post-op diagnosis", "postop diagnosis", "post op diagnosis"]),

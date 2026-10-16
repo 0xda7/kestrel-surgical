@@ -143,18 +143,32 @@ public protocol ModelAssistProvider: Sendable {
 
 /// Everything the dictation-parse stage consumes: the raw dictation,
 /// the review-screen edits applied in order (attempted AND rejected —
-/// the engine's refusals are part of the derivation), and optionally a
+/// the engine's refusals are part of the derivation), optionally a
 /// review state restored wholesale (undo/redo, a version restore) that
-/// becomes the fold's starting point instead of a fresh parse.
+/// becomes the fold's starting point instead of a fresh parse, and —
+/// mission 3.1 — optionally the practice's active custom procedures.
+/// Customs ride INSIDE the recorded input so a derivation that used
+/// them replays byte-exactly, while recordings from before 3.1 decode
+/// unchanged (`customProcedures` absent means the standard catalog).
 public struct ParseStageInput: Codable, Sendable, Equatable {
     public let dictation: String
     public let edits: [ScribeEdit]
     public let restoredParse: ScribeParse?
+    public let customProcedures: [SurgicalProcedure]?
 
-    public init(dictation: String, edits: [ScribeEdit], restoredParse: ScribeParse? = nil) {
+    public init(dictation: String, edits: [ScribeEdit],
+                restoredParse: ScribeParse? = nil,
+                customProcedures: [SurgicalProcedure]? = nil) {
         self.dictation = dictation
         self.edits = edits
         self.restoredParse = restoredParse
+        self.customProcedures = customProcedures
+    }
+
+    /// The catalog this derivation resolves procedures against:
+    /// built-ins plus the recorded customs, or built-ins alone.
+    var catalog: ProcedureCatalog {
+        customProcedures.map { ProcedureCatalog(customProcedures: $0) } ?? .standard
     }
 }
 
@@ -318,24 +332,34 @@ public struct ReplayLog: Codable, Sendable, Equatable {
 // MARK: - Input and output
 
 /// The pipeline's single input: everything a derivation consumes.
+/// Mission 3.1: `customProcedures` carries the practice's active
+/// customs when a derivation ran with them — part of the recorded
+/// input, so replay re-derives from the exact catalog. Absent (nil)
+/// means the standard built-ins-only catalog; pre-3.1 recordings
+/// decode unchanged and behave identically.
 public struct PipelineInput: Codable, Sendable, Equatable {
     public let dictation: String
     public let edits: [ScribeEdit]
     public let restoredParse: ScribeParse?
     public let commsLanguage: CommsLanguage
+    public let customProcedures: [SurgicalProcedure]?
 
     public init(dictation: String,
                 edits: [ScribeEdit] = [],
                 restoredParse: ScribeParse? = nil,
-                commsLanguage: CommsLanguage = .en) {
+                commsLanguage: CommsLanguage = .en,
+                customProcedures: [SurgicalProcedure]? = nil) {
         self.dictation = dictation
         self.edits = edits
         self.restoredParse = restoredParse
         self.commsLanguage = commsLanguage
+        self.customProcedures = customProcedures
     }
 
     var parseStageInput: ParseStageInput {
-        ParseStageInput(dictation: dictation, edits: edits, restoredParse: restoredParse)
+        ParseStageInput(dictation: dictation, edits: edits,
+                        restoredParse: restoredParse,
+                        customProcedures: customProcedures)
     }
 }
 
@@ -409,9 +433,9 @@ public enum AgentPipeline {
     public static let dictationParseStep = PipelineStep<ParseStageInput, ScribeParse>(
         stage: .dictationParse,
         label: "dictation-parse") { input in
-        var parse = input.restoredParse ?? ScribeEngine.begin(dictation: input.dictation)
+        var parse = input.restoredParse ?? ScribeEngine.begin(dictation: input.dictation, catalog: input.catalog)
         for edit in input.edits {
-            parse = ScribeEngine.apply(edit, to: parse)
+            parse = ScribeEngine.apply(edit, to: parse, catalog: input.catalog)
         }
         return parse
     }
@@ -456,9 +480,12 @@ public enum AgentPipeline {
 
     /// The refusal the comms stage answers when no procedure is in the
     /// derivation yet — surfaced, never guessed around. Mirrors the
-    /// coding pass's wait-on-a-procedure sentence.
-    public static func commsRefusalWithoutProcedure() -> String {
-        "Patient comms wait on a procedure. Choose one from the \(ProcedureLibrary.all.count) library procedures in the procedure picker on the review screen."
+    /// coding pass's wait-on-a-procedure sentence. Mission 3.1: the
+    /// count reflects the derivation's own catalog (built-ins plus
+    /// active customs); the default `.standard` is byte-identical to
+    /// the pre-3.1 sentence.
+    public static func commsRefusalWithoutProcedure(catalog: ProcedureCatalog = .standard) -> String {
+        "Patient comms wait on a procedure. Choose one from the \(catalog.available.count) library procedures in the procedure picker on the review screen."
     }
 
     // MARK: The single entry point
@@ -530,7 +557,7 @@ public enum AgentPipeline {
             // No procedure yet: the stage runs and refuses, so the log
             // always carries all four records and replay compares four.
             let request = CommsRequest(procedureID: "", language: input.commsLanguage)
-            let refusal = commsRefusalWithoutProcedure()
+            let refusal = commsRefusalWithoutProcedure(catalog: parseInput.catalog)
             comms = .refused(refusal)
             records.append(PipelineStepRecord(
                 stage: commsGenerateStep.stage,

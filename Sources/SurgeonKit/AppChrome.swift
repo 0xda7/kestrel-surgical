@@ -216,6 +216,38 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case modelsBadgeHeading
     case modelsSpecFormat
     case modelsSpecFormatNoContext
+    // Procedure Manager (mission 3.1 — Settings ▸ Procedures)
+    case settingsProceduresTab
+    case procMgrIntro
+    case procMgrBuiltInNote
+    case procMgrEmpty
+    case procMgrAddButton
+    case procMgrImportButton
+    case procMgrExportButton
+    case procMgrEditButton
+    case procMgrDeprecateButton
+    case procMgrDeprecatedBadge
+    case procMgrHistoryHeading
+    case procMgrVersionFormat
+    case procMgrVersionDeprecatedSuffix
+    case procMgrSpecCPTFormat
+    case procMgrSpecCPTRefused
+    case procMgrStoreRefusedHeading
+    case procMgrRefusalPrefix
+    case procMgrNameField
+    case procMgrSynonymsField
+    case procMgrSynonymsHint
+    case procMgrRegionField
+    case procMgrLateralityField
+    case procMgrLateralityNone
+    case procMgrLateralityOptional
+    case procMgrLateralityRequired
+    case procMgrImplantToggle
+    case procMgrTourniquetToggle
+    case procMgrCPTField
+    case procMgrCPTHint
+    case procMgrSaveButton
+    case procMgrCancelButton
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -473,6 +505,37 @@ public enum AppChrome {
             .modelsBadgeHeading: "Gate status",
             .modelsSpecFormat: "%1$@ · %2$@ M parameters · %3$@ on disk · %4$@ context · license %5$@",
             .modelsSpecFormatNoContext: "%1$@ · %2$@ M parameters · %3$@ on disk · license %4$@",
+            .settingsProceduresTab: "Procedures",
+            .procMgrIntro: "This practice's own procedures, sealed with the case store's encryption: the fifty built-ins stay immutable; everything here is practice-authored and versioned — edits append, nothing is destroyed — and a practice procedure flows through parse, note, and coding exactly like a built-in.",
+            .procMgrBuiltInNote: "Built-ins cannot be edited here — the fifty-procedure library is the product's check-pinned data.",
+            .procMgrEmpty: "No practice procedures yet. Add one and it flows through parse, note, and coding like a built-in.",
+            .procMgrAddButton: "Add Procedure",
+            .procMgrImportButton: "Import JSON…",
+            .procMgrExportButton: "Export JSON…",
+            .procMgrEditButton: "Edit",
+            .procMgrDeprecateButton: "Deprecate",
+            .procMgrDeprecatedBadge: "Deprecated — hidden from new cases; existing cases stay intact.",
+            .procMgrHistoryHeading: "Version history",
+            .procMgrVersionFormat: "v%1$ld — %2$@ — %3$@",
+            .procMgrVersionDeprecatedSuffix: "(deprecated at this version)",
+            .procMgrSpecCPTFormat: "CPT %@",
+            .procMgrSpecCPTRefused: "No single CPT — coding refuses rather than guess.",
+            .procMgrStoreRefusedHeading: "Procedure store refused",
+            .procMgrRefusalPrefix: "Refused:",
+            .procMgrNameField: "Name",
+            .procMgrSynonymsField: "Synonyms",
+            .procMgrSynonymsHint: "Comma-separated; the parser recognizes each one like a built-in's synonym.",
+            .procMgrRegionField: "Body region",
+            .procMgrLateralityField: "Laterality",
+            .procMgrLateralityNone: "Not side-specific",
+            .procMgrLateralityOptional: "Side optional",
+            .procMgrLateralityRequired: "Side required",
+            .procMgrImplantToggle: "Requires implant fields",
+            .procMgrTourniquetToggle: "Requires tourniquet field",
+            .procMgrCPTField: "CPT code",
+            .procMgrCPTHint: "Leave empty when no single code is honest — coding refuses rather than guess.",
+            .procMgrSaveButton: "Save",
+            .procMgrCancelButton: "Cancel",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -717,6 +780,37 @@ public enum AppChrome {
             .modelsBadgeHeading: "Estado de la puerta de evaluación",
             .modelsSpecFormat: "%1$@ · %2$@ M parámetros · %3$@ en disco · %4$@ de contexto · licencia %5$@",
             .modelsSpecFormatNoContext: "%1$@ · %2$@ M parámetros · %3$@ en disco · licencia %4$@",
+            .settingsProceduresTab: "Procedimientos",
+            .procMgrIntro: "Los procedimientos propios de esta consulta, cifrados con la disciplina del almacén de casos: los cincuenta integrados permanecen inmutables; todo lo que ve aquí procede de la práctica y lleva versiones — las ediciones se añaden, nada se destruye — y un procedimiento de práctica fluye por análisis, nota y codificación exactamente igual que uno integrado.",
+            .procMgrBuiltInNote: "Los integrados no se editan aquí: la biblioteca de cincuenta procedimientos son datos del producto fijados por verificación.",
+            .procMgrEmpty: "Aún no hay procedimientos de práctica. Añada uno y fluirá por análisis, nota y codificación como uno integrado.",
+            .procMgrAddButton: "Añadir procedimiento",
+            .procMgrImportButton: "Importar JSON…",
+            .procMgrExportButton: "Exportar JSON…",
+            .procMgrEditButton: "Editar",
+            .procMgrDeprecateButton: "Deprecar",
+            .procMgrDeprecatedBadge: "Deprecado — oculto para los casos nuevos; los casos existentes quedan intactos.",
+            .procMgrHistoryHeading: "Historial de versiones",
+            .procMgrVersionFormat: "v%1$ld — %2$@ — %3$@",
+            .procMgrVersionDeprecatedSuffix: "(deprecado en esta versión)",
+            .procMgrSpecCPTFormat: "CPT %@",
+            .procMgrSpecCPTRefused: "Sin CPT único — la codificación se niega antes que adivinar.",
+            .procMgrStoreRefusedHeading: "Almacén de procedimientos rechazado",
+            .procMgrRefusalPrefix: "Rechazado:",
+            .procMgrNameField: "Nombre",
+            .procMgrSynonymsField: "Sinónimos",
+            .procMgrSynonymsHint: "Separados por comas; el analizador reconoce cada uno igual que el sinónimo de un integrado.",
+            .procMgrRegionField: "Región anatómica",
+            .procMgrLateralityField: "Lateralidad",
+            .procMgrLateralityNone: "Sin lateralidad",
+            .procMgrLateralityOptional: "Lateralidad opcional",
+            .procMgrLateralityRequired: "Lateralidad obligatoria",
+            .procMgrImplantToggle: "Requiere campos de implante",
+            .procMgrTourniquetToggle: "Requiere campo de torniquete",
+            .procMgrCPTField: "Código CPT",
+            .procMgrCPTHint: "Déjelo vacío cuando ningún código único es honesto — la codificación se niega antes que adivinar.",
+            .procMgrSaveButton: "Guardar",
+            .procMgrCancelButton: "Cancelar",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",

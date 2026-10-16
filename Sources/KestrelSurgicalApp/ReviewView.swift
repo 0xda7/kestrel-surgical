@@ -66,7 +66,10 @@ struct ReviewView: View {
             } else {
                 Picker(chrome.s(.fieldProcedure), selection: procedureBinding) {
                     Text(chrome.s(.fieldChoose)).tag("")
-                    ForEach(ProcedureLibrary.all) { procedure in
+                    // Built-ins first, the practice's active customs
+                    // after (deprecated hidden — the manager's
+                    // deprecate-hides-from-new-cases semantic).
+                    ForEach(model.procedureCatalog.available) { procedure in
                         Text(procedure.name).tag(procedure.id)
                     }
                 }
