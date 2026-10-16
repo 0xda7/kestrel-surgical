@@ -36,9 +36,14 @@ let package = Package(
             name: "surgeon-checks",
             dependencies: ["SurgeonKit", "MedKitNER"],
             path: "Sources/surgeon-checks"),
+        // Mission 2.6: the app target links MedKitNER so the ONNX NER
+        // provider runs in-process behind the NERProvider seam. The link
+        // surface stays deliberate: the app holds the provider only to
+        // hand it to SurgeonKit's link layer as `any NERProvider` — the
+        // deterministic core (SurgeonKit) still cannot name MedKitNER.
         .executableTarget(
             name: "KestrelSurgicalApp",
-            dependencies: ["SurgeonKit"],
+            dependencies: ["SurgeonKit", "MedKitNER"],
             path: "Sources/KestrelSurgicalApp"),
     ],
     // Language modes (ADR-004): tools-version 6.0 defaults targets to the

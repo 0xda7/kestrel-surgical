@@ -13,6 +13,7 @@ import SwiftUI
 /// cloud option, because none exists.
 struct ProviderPaneView: View {
     @EnvironmentObject var chrome: ChromeLanguage
+    @ObservedObject var ner: NERModelController
     @StateObject private var probe = ProviderProbe()
     @State private var endpointText = InferenceProvider.endpoint(defaults: .standard)
     @State private var savedConfirmation = false
@@ -41,11 +42,71 @@ struct ProviderPaneView: View {
             } footer: {
                 doctrineFooter
             }
+            nerModelSection
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 430)
+        .frame(width: 520, height: 520)
+        .task { await ner.ensureProbed() }
     }
 
+    // MARK: - Neural NER model (mission 2.6: the operator-owned artifact)
+
+    /// The artifact state surface: installed/verified-by-hash vs absent,
+    /// the operator's install path spelled out, and NO fetch — the app
+    /// never downloads a model; the operator places it by hand.
+    private var nerModelSection: some View {
+        Section {
+            nerModelStateRow
+            nerModelPathRow
+        } header: {
+            Text(chrome.s(.nerModelSectionTitle))
+        } footer: {
+            Text(chrome.s(.nerModelPathCaption))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var nerModelStateRow: some View {
+        switch ner.state {
+        case .absent:
+            Label(chrome.s(.nerModelAbsentLine), systemImage: "shield.fill")
+                .foregroundStyle(.secondary)
+                .font(.callout)
+        case .presentHashMismatch:
+            Label(chrome.s(.nerModelMismatchLine), systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        case .verified:
+            if ner.loadFailure != nil {
+                Label(chrome.s(.nerModelLoadFailedLine), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label(chrome.s(.nerModelVerifiedLine), systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(.green)
+                    .font(.callout)
+            }
+        case nil:
+            Text(chrome.s(.settingsTesting))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var nerModelPathRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(chrome.s(.nerModelPathLabel))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(ner.displayPath)
+                .font(.system(.callout, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
     // MARK: - Header
 
     private var header: some View {

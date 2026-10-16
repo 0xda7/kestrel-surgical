@@ -69,9 +69,10 @@ struct KestrelSurgicalApp: App {
         .defaultSize(width: 640, height: 620)
         // Provider pane (⌘,): the locally configured OpenAI-compatible
         // endpoint for verification passes only — configuration, never a
-        // dependency.
+        // dependency. The NER model section shares the scribe model's
+        // artifact controller: one probe, one provider, one truth.
         Settings {
-            ProviderPaneView()
+            ProviderPaneView(ner: model.nerModel)
                 .environmentObject(chromeLanguage)
         }
     }
