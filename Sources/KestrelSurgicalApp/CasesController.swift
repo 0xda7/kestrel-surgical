@@ -39,6 +39,10 @@ final class CasesController: ObservableObject {
     @Published var showNewCaseSheet = false
     /// The case waiting on the sign sheet.
     @Published var signTarget: CaseSummary?
+
+    /// The agent-output gate's refusal on the sign seam (wave-2 review,
+    /// F1) — rendered on the sign sheet, verbatim sentences as data.
+    @Published var gateBlockerNotice: String?
     /// The decrypted record on view.
     @Published var viewTarget: CaseRecord?
     /// The case whose version timeline is on screen.
@@ -290,8 +294,19 @@ final class CasesController: ObservableObject {
     /// surgeon) arrive verbatim from the core.
     func sign(surgeon: String) {
         guard let store, let target = signTarget else { return }
+        // Wave-2 review (F1): the agent-output gate refuses the sign
+        // seam too — the sentences surface on the sheet, verbatim data.
+        if let blocker = model.agentOutputGateBlocker {
+            gateBlockerNotice = blocker
+            return
+        }
+        gateBlockerNotice = nil
         do {
-            _ = try store.sign(id: target.id, surgeon: surgeon)
+            // Wave-2 review (F4): the frozen signed note IS the
+            // reviewed rendering — accepted augmentation included, the
+            // same bytes the review surface showed and exports carry.
+            _ = try store.sign(id: target.id, surgeon: surgeon,
+                               renderedNote: model.notePlainText)
             signTarget = nil
             // A signed case is frozen; if the scribe was bound to it,
             // unbind — editing is over.

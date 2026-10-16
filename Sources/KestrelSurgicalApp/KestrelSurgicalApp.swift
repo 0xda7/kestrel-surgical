@@ -56,6 +56,19 @@ struct KestrelSurgicalApp: App {
         WindowGroup("Kestrel Surgical") {
             WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases)
                 .environmentObject(chromeLanguage)
+                // Wave-2 review (F1): one alert surface for the
+                // agent-output gate's boundary refusals (copy /
+                // export / patient sheet), wherever they fired from.
+                .alert(
+                    chromeLanguage.s(.augBoundaryBlockedTitle),
+                    isPresented: Binding(
+                        get: { exporter.gateNotice != nil },
+                        set: { if !$0 { exporter.clearGateNotice() } })
+                ) {
+                    Button("OK") { exporter.clearGateNotice() }
+                } message: {
+                    Text(exporter.gateNotice ?? "")
+                }
         }
         .defaultSize(width: 1120, height: 700)
         .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter,
@@ -149,7 +162,7 @@ private struct WorkspaceCommands: Commands {
                 }
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(model.exportDocument.isEmpty)
-                Button(chrome.s(.menuPatientSheet)) { exporter.showPatientSheet = true }
+                Button(chrome.s(.menuPatientSheet)) { exporter.requestPatientSheet(model: model) }
                     .disabled(model.parse?.procedure == nil)
             }
         }

@@ -853,7 +853,8 @@ public final class CaseStore {
     /// must be named; the signed record freezes behind a SHA-256 content
     /// hash of dictation + note + approved codes.
     @discardableResult
-    public func sign(id: String, surgeon: String, now: Date = Date()) throws -> CaseRecord {
+    public func sign(id: String, surgeon: String, renderedNote: String? = nil,
+                     now: Date = Date()) throws -> CaseRecord {
         let name = surgeon.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             throw CaseStoreError.refusesToSignWithoutSurgeon(id: id)
@@ -864,13 +865,20 @@ public final class CaseStore {
                 throw CaseStoreError.illegalTransition(id: id, from: record.status, to: .signed)
             }
             let parse = ScribeEngine.begin(dictation: record.dictation)
-            let note: OpNote
+            var fallback: String?
             switch ScribeEngine.note(from: parse) {
-            case .success(let built): note = built
+            case .success(let built):
+                // The deterministic core is WILLING — the sign
+                // precondition holds. The frozen rendering is the one
+                // the surgeon reviewed (wave-2 review, F4): accepted
+                // augmentation values included, exactly what the
+                // review surface showed, the export seams carry, and
+                // the clipboard copies. nil keeps today's bytes.
+                fallback = built.renderedPlainText()
             case .failure(let refusal):
                 throw CaseStoreError.refusesToSign(id: id, reason: refusal)
             }
-            let rendered = note.renderedPlainText()
+            let rendered = renderedNote ?? fallback ?? ""
             let hash = Self.contentHash(dictation: record.dictation,
                                         note: rendered,
                                         approvedCodeRenderings: record.approvedCodeRenderings)

@@ -313,13 +313,21 @@ private struct SignCaseSheet: View {
             Text(chrome.s(.signCaption))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let blocker = cases.gateBlockerNotice {
+                // Wave-2 review (F1): the gate's refusal sentences on
+                // the sign seam — verbatim data, like engine refusals.
+                Text(blocker)
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
                 Button(chrome.s(.cancel)) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(chrome.s(.signButton)) {
                     cases.sign(surgeon: surgeon)
-                    if cases.storeNotice == nil { dismiss() }
+                    if cases.storeNotice == nil && cases.gateBlockerNotice == nil { dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

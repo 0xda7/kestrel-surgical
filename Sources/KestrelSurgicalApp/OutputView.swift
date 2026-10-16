@@ -49,7 +49,7 @@ struct OutputView: View {
             Button(chrome.s(.outputCopyNote)) { exporter.copyNote(model: model) }
                 .disabled(model.notePlainText == nil)
             Button(chrome.s(.outputCopyTeaching)) { exporter.requestTeachingRelease(.copyTeaching, model: model) }
-            Button(chrome.s(.outputPatientSheet)) { exporter.showPatientSheet = true }
+            Button(chrome.s(.outputPatientSheet)) { exporter.requestPatientSheet(model: model) }
                 .disabled(model.parse?.procedure == nil)
             Spacer()
             Button(chrome.s(.outputExportText)) { exporter.requestTeachingRelease(.exportText, model: model) }
