@@ -6,7 +6,7 @@ import Foundation
 
 /// The two first-class patient-comms languages. English and Spanish ship
 /// together from day one — i18n debt starts at zero (product spec, E5).
-public enum CommsLanguage: String, Sendable, Equatable, CaseIterable {
+public enum CommsLanguage: String, Sendable, Equatable, CaseIterable, Codable {
     case en
     case es
 }
@@ -15,7 +15,7 @@ public enum CommsLanguage: String, Sendable, Equatable, CaseIterable {
 /// Content is authored at roughly a sixth-grade reading level: short
 /// sentences, everyday words, and a plain-language gloss for every clinical
 /// term in the same sentence.
-public struct InstructionSheet: Sendable, Equatable {
+public struct InstructionSheet: Sendable, Equatable, Codable {
     /// Display name in the sheet language.
     public let procedureName: String
     public let language: CommsLanguage
@@ -32,7 +32,7 @@ public struct InstructionSheet: Sendable, Equatable {
 /// A plain-language consent explainer for one procedure in one language:
 /// the goal, the steps, the common risks, and the alternatives — a patient
 /// signs nothing they could not repeat back.
-public struct ConsentExplainer: Sendable, Equatable {
+public struct ConsentExplainer: Sendable, Equatable, Codable {
     /// Display name in the explainer language.
     public let procedureName: String
     public let language: CommsLanguage

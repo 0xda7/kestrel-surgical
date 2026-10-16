@@ -20,16 +20,32 @@ struct CommsView: View {
     @ObservedObject var model: ScribeModel
     let procedureID: String
 
-    @State private var language: CommsLanguage = .en
+    /// The sheet language lives on the scribe model: changing it
+    /// re-runs the derivation's comms stage through the pipeline
+    /// (mission 2.1) — this view renders and exports, never derives.
+    private var language: CommsLanguage { model.commsLanguage }
     @State private var exportError: String?
     @Environment(\.dismiss) private var dismiss
 
+    /// The comms stage runs through the pipeline entry point
+    /// (`model.pipelineComms`) — the view never calls PatientComms
+    /// itself, so every stage of the note's derivation has one path.
+    private var commsOutcome: CommsOutcome {
+        model.pipelineComms(procedureID: procedureID)
+    }
+
     private var sheetResult: Result<InstructionSheet, String> {
-        PatientComms.instructionSheet(procedureID: procedureID, language: language)
+        switch commsOutcome {
+        case .generated(let pair): return .success(pair.sheet)
+        case .refused(let refusal): return .failure(refusal)
+        }
     }
 
     private var explainerResult: Result<ConsentExplainer, String> {
-        PatientComms.consentExplainer(procedureID: procedureID, language: language)
+        switch commsOutcome {
+        case .generated(let pair): return .success(pair.explainer)
+        case .refused(let refusal): return .failure(refusal)
+        }
     }
 
     /// The full export artifact — sheet plus consent explainer — exactly as
@@ -87,7 +103,7 @@ struct CommsView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Picker(chrome.s(.commsLanguage), selection: $language) {
+            Picker(chrome.s(.commsLanguage), selection: $model.commsLanguage) {
                 Text("English").tag(CommsLanguage.en)
                 Text("Español").tag(CommsLanguage.es)
             }

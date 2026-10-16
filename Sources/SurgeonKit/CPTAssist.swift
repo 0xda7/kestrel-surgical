@@ -15,7 +15,7 @@ struct CPTInput: Sendable {
 /// deterministic rationale the reviewing coder reads before approving.
 /// Advisory by design — the surgeon or coder approves every code; the
 /// product never bills and never transmits.
-public struct CPTSuggestion: Sendable, Equatable {
+public struct CPTSuggestion: Sendable, Equatable, Codable {
     public let code: String
     public let modifiers: [String]
     public let rationale: String

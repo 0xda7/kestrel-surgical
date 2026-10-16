@@ -24,6 +24,27 @@ final class ScribeModel: ObservableObject {
     /// current parse still suggests, so an approval always names a code the
     /// core actually stands behind.
     @Published private(set) var approvedCodes: [CPTSuggestion] = []
+
+    /// The mission-2.1 derivation record: every stage of the current
+    /// note's derivation — parse, note build, code suggest, comms —
+    /// runs through the ONE pipeline entry point (`AgentPipeline.run`)
+    /// and lands here with its replay log and per-field provenance.
+    /// The model holds and forwards; the pipeline decides.
+    @Published private(set) var pipelineOutput: PipelineOutput?
+
+    /// Review-screen edits since the current parse began, in
+    /// application order — attempted AND rejected: the engine's
+    /// refusals are part of the derivation, and the pipeline's replay
+    /// reproduces them.
+    private var editsSinceParse: [ScribeEdit] = []
+
+    /// The language the comms stage renders (the comms surface binds
+    /// this; changing it re-runs the derivation — deterministic,
+    /// never a guess).
+    @Published var commsLanguage: CommsLanguage = .en {
+        didSet { if parse != nil { rerunPipeline() } }
+    }
+
     /// The on-device dictation engine. The model never decides readiness —
     /// every verdict arrives from SurgeonKit's DictationAvailability via
     /// the controller; this model only forwards text and state.
@@ -192,6 +213,16 @@ final class ScribeModel: ObservableObject {
         dictation = state.dictation
         parse = state.parse
         approvedCodes = state.approvedCodes
+        // The restored review state seeds the derivation (the edit
+        // fold cannot reproduce an undo), and the pipeline re-runs so
+        // the derivation accessors read the restored truth.
+        if let restored = state.parse {
+            restoredParseSeed = restored
+            rerunPipeline()
+        } else {
+            restoredParseSeed = nil
+            pipelineOutput = nil
+        }
         manager.registerUndo(withTarget: self) { model in
             model.stepHistory(direction == .undo ? .redo : .undo, manager)
         }
@@ -213,6 +244,9 @@ final class ScribeModel: ObservableObject {
         step = .dictate
         dictation = text
         parse = nil
+        pipelineOutput = nil
+        restoredParseSeed = nil
+        editsSinceParse = []
         approvedCodes = []
         history.reset()
         _ = history.push(previous)
@@ -233,6 +267,9 @@ final class ScribeModel: ObservableObject {
         step = .dictate
         dictation = ""
         parse = nil
+        pipelineOutput = nil
+        restoredParseSeed = nil
+        editsSinceParse = []
         approvedCodes = []
         boundCaseID = nil
         history.reset()
@@ -247,6 +284,9 @@ final class ScribeModel: ObservableObject {
         step = .dictate
         dictation = text
         parse = nil
+        pipelineOutput = nil
+        restoredParseSeed = nil
+        editsSinceParse = []
         approvedCodes = []
         history.reset()
     }
@@ -370,23 +410,53 @@ final class ScribeModel: ObservableObject {
     }
 
     private func beginReview() {
-        parse = ScribeEngine.begin(dictation: dictation)
+        // A fresh parse discards any restored seed — the dictation is
+        // the source of truth again, never a stale undo state.
+        restoredParseSeed = nil
+        editsSinceParse = []
+        rerunPipeline()
+        parse = pipelineOutput?.parse
         // A fresh parse means fresh coding suggestions; approvals belong to
         // the parse they were given on, so a re-parse starts clean.
         approvedCodes = []
         step = .review
     }
 
+    /// Re-run the whole derivation through the pipeline entry point.
+    /// Pure and deterministic — same inputs, same bytes, so calling it
+    /// after every review change is exactly how the replay log stays
+    /// the truth of what the note derived from.
+    private func rerunPipeline() {
+        pipelineOutput = AgentPipeline.run(
+            input: PipelineInput(
+                dictation: dictation,
+                edits: editsSinceParse,
+                restoredParse: restoredParseSeed,
+                commsLanguage: commsLanguage))
+    }
+
+    /// A review state restored wholesale (undo/redo, version restore)
+    /// that seeds the parse stage instead of a fresh fold. The log
+    /// records the seed verbatim, so replay reproduces it.
+    private var restoredParseSeed: ScribeParse? {
+        didSet { editsSinceParse = [] }
+    }
+
+
     // MARK: - Review step
 
     func apply(_ edit: ScribeEdit) {
-        guard let current = parse else { return }
-        let updated = ScribeEngine.apply(edit, to: current)
-        parse = updated
+        guard parse != nil else { return }
+        // Every attempt rides the derivation — the pipeline folds the
+        // same edits the engine would, refusals included, so the log
+        // records exactly what the review screen did.
+        editsSinceParse.append(edit)
+        rerunPipeline()
+        parse = pipelineOutput?.parse
         // An edit that changes coding (a different side or procedure) drops
         // approvals that no longer apply — an approved code must always be
         // one the edited parse still suggests.
-        let live = ScribeEngine.coding(from: updated).suggestions
+        let live = pipelineOutput?.coding.suggestions ?? []
         approvedCodes = approvedCodes.filter { live.contains($0) }
         pushUndoState()
     }
@@ -405,26 +475,42 @@ final class ScribeModel: ObservableObject {
     }
 
     // MARK: - Derived output
+    /// The comms stage of the current derivation — the comms surface
+    /// reads this instead of calling PatientComms directly, so every
+    /// stage of every note runs through the one pipeline entry point.
+    /// A sheet request for a procedure that is not the derivation's
+    /// own runs the SAME typed comms step for it (never a guess).
+    func pipelineComms(procedureID: String) -> CommsOutcome {
+        guard let output = pipelineOutput else {
+            return .refused(AgentPipeline.commsRefusalWithoutProcedure())
+        }
+        if output.parse.procedure?.id == procedureID {
+            return output.comms
+        }
+        return AgentPipeline.commsGenerateStep.run(
+            CommsRequest(procedureID: procedureID, language: commsLanguage))
+    }
+
 
     var coding: (suggestions: [CPTSuggestion], refusals: [String]) {
-        parse.map(ScribeEngine.coding(from:)) ?? ([], [])
+        guard let output = pipelineOutput else { return ([], []) }
+        return (output.coding.suggestions, output.coding.refusals)
     }
 
     var notePlainText: String? {
-        guard let parse, case .success(let note) = ScribeEngine.note(from: parse) else {
-            return nil
-        }
-        return note.renderedPlainText()
+        pipelineOutput?.notePlainText
     }
 
     /// The refusal that blocks Output, or nil when the note builds. This is
     /// the navigation gate; the UI shows the string next to the disabled
     /// forward control so a blocked flow is explained, never mysterious.
     var outputBlocker: String? {
-        guard let parse else { return "Dictate first — there is nothing to review yet." }
-        switch ScribeEngine.note(from: parse) {
-        case .success: return nil
-        case .failure(let refusal): return refusal
+        guard let output = pipelineOutput else {
+            return "Dictate first — there is nothing to review yet."
+        }
+        switch output.note {
+        case .built: return nil
+        case .refused(let refusal): return refusal
         }
     }
 
