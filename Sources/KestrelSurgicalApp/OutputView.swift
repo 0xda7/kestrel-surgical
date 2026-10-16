@@ -10,6 +10,7 @@ import SwiftUI
 /// mutates the parse. Every out-of-app action goes through the shared
 /// `NoteExporter` — the same controller the File and Edit menu items
 /// drive — so the button on this screen and its menu twin can never run
+/// drive — so the button on this screen and its menu twin can never run
 /// two different sequences. The exporter's dialogs (write failure,
 /// teaching-copy acknowledgment, patient sheet) present from the
 /// workspace root, wherever the menu fired from.
@@ -17,6 +18,7 @@ struct OutputView: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var exporter: NoteExporter
     @EnvironmentObject var chrome: ChromeLanguage
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -115,6 +117,15 @@ struct OutputView: View {
                 if let grade = model.teachingRiskGrade {
                     riskBadge(grade)
                 }
+                // The scrub surface as a destination (mission 5.1): the
+                // teaching copy's own Guardian — same dictation, same
+                // core, walked candidate-by-candidate.
+                Button(chrome.s(.phiguardOpenWorkspace)) {
+                    openWindow(id: WorkspaceWindowID.phiguard)
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.parse == nil)
+                .help(chrome.s(.phiguardOpenHelp))
             }
             deIdSuggestionsSection
             Text(model.teachingCopy.scrubbed)

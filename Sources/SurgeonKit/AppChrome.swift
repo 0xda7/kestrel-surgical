@@ -315,6 +315,40 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case eulaDeclinedSentence
     case eulaRecordFailedSentence
     case eulaTemplateVersionFormat
+    // PHI Guardian (mission 5.1 — the scrub workspace: BEFORE/AFTER,
+    // the candidate walk, surrogate editing, the decision trail)
+    case phiguardTitle
+    case phiguardIntro
+    case phiguardEmpty
+    case phiguardBeforeHeading
+    case phiguardAfterHeading
+    case phiguardWalkHeading
+    case phiguardCandidateCounterFormat
+    case phiguardPrevious
+    case phiguardNext
+    case phiguardNoCandidates
+    case phiguardOriginalLabel
+    case phiguardRenderedLabel
+    case phiguardKindLabel
+    case phiguardAcceptButton
+    case phiguardRejectButton
+    case phiguardAcceptedTag
+    case phiguardRejectedTag
+    case phiguardEditedTag
+    case phiguardSurrogateFieldLabel
+    case phiguardSurrogateApplyButton
+    case phiguardSurrogateNote
+    case phiguardPinnedNote
+    case phiguardEditRefusedSentence
+    case phiguardDecisionsHeading
+    case phiguardNoDecisions
+    case phiguardDecisionKept
+    case phiguardDecisionRestored
+    case phiguardDecisionEdited
+    case phiguardSealFormat
+    case phiguardReportHeading
+    case phiguardOpenWorkspace
+    case phiguardOpenHelp
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -749,6 +783,38 @@ public enum AppChrome {
             .eulaDeclinedSentence: "Clinical use requires acceptance of these terms. You can accept now or quit the app — nothing is assumed.",
             .eulaTemplateVersionFormat: "Template version %1$@ — %2$@",
             .eulaRecordFailedSentence: "The acceptance could not be recorded on this Mac — nothing was assumed. Try accepting again, or quit.",
+            .phiguardTitle: "PHI Guardian",
+            .phiguardIntro: "The scrub workspace: your dictation on the left, the de-identified AFTER on the right, one candidate at a time. Accept keeps the core's replacement, reject restores the original, and a value surrogate can be re-authored. Every decision is recorded and the artifact seals deterministically — nothing changes silently.",
+            .phiguardEmpty: "There is no dictation to walk yet. Dictate or open a case first — the Guardian walks the document the teaching copy is built from.",
+            .phiguardBeforeHeading: "BEFORE — the dictation",
+            .phiguardAfterHeading: "AFTER — walked",
+            .phiguardWalkHeading: "The walk",
+            .phiguardCandidateCounterFormat: "Candidate %1$d of %2$d",
+            .phiguardPrevious: "Previous",
+            .phiguardNext: "Next",
+            .phiguardNoCandidates: "The core found nothing to scrub in this document — there is no candidate to walk.",
+            .phiguardOriginalLabel: "Original:",
+            .phiguardRenderedLabel: "Rendering:",
+            .phiguardKindLabel: "Class:",
+            .phiguardAcceptButton: "Accept",
+            .phiguardRejectButton: "Reject — restore original",
+            .phiguardAcceptedTag: "accepted",
+            .phiguardRejectedTag: "rejected — original restored",
+            .phiguardEditedTag: "surrogate edited",
+            .phiguardSurrogateFieldLabel: "Surrogate value",
+            .phiguardSurrogateApplyButton: "Apply surrogate",
+            .phiguardSurrogateNote: "This candidate renders a value surrogate — a deterministic fake from the core. You may re-author it; keep it fictional (reserved ranges, a made-up name), never real PHI. The applied edit re-seals the artifact deterministically.",
+            .phiguardPinnedNote: "This candidate's rendering is pinned by the core's rules (a label, a shifted date, a truncated ZIP) — document-wide consistency is the contract, so it is not editable here.",
+            .phiguardEditRefusedSentence: "The edit was refused: the field is empty, or this candidate's rendering is pinned by the core's rules. Nothing was recorded and nothing changed.",
+            .phiguardDecisionsHeading: "Decision trail — every decision recorded",
+            .phiguardNoDecisions: "No decisions yet — the AFTER is the core's own scrub, untouched.",
+            .phiguardDecisionKept: "accepted",
+            .phiguardDecisionRestored: "rejected — original restored",
+            .phiguardDecisionEdited: "surrogate edited",
+            .phiguardSealFormat: "Seal (deterministic — replay re-produces it): %@",
+            .phiguardReportHeading: "Core report",
+            .phiguardOpenWorkspace: "Open in PHI Guardian…",
+            .phiguardOpenHelp: "Open the scrub workspace: walk this dictation candidate-by-candidate before it leaves the machine.",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -1169,6 +1235,38 @@ public enum AppChrome {
             .eulaDeclinedSentence: "El uso clínico requiere la aceptación de estos términos. Puede aceptar ahora o salir de la app — no se asume nada.",
             .eulaTemplateVersionFormat: "Versión de la plantilla %1$@ — %2$@",
             .eulaRecordFailedSentence: "La aceptación no pudo registrarse en este Mac — no se asumió nada. Intente aceptar de nuevo, o salga.",
+            .phiguardTitle: "Guardián de PHI",
+            .phiguardIntro: "El espacio de depurado: su dictado a la izquierda, el texto desidentificado a la derecha, un candidato a la vez. Aceptar conserva el reemplazo del núcleo, rechazar restaura el original, y un valor sustituto puede reescribirse. Cada decisión queda registrada y el artefacto se sella de forma determinista — nada cambia en silencio.",
+            .phiguardEmpty: "Todavía no hay dictado que recorrer. Dicte o abra un caso primero — el Guardián recorre el documento del que se construye la copia docente.",
+            .phiguardBeforeHeading: "ANTES — el dictado",
+            .phiguardAfterHeading: "DESPUÉS — recorrido",
+            .phiguardWalkHeading: "El recorrido",
+            .phiguardCandidateCounterFormat: "Candidato %1$d de %2$d",
+            .phiguardPrevious: "Anterior",
+            .phiguardNext: "Siguiente",
+            .phiguardNoCandidates: "El núcleo no encontró nada que depurar en este documento — no hay candidato que recorrer.",
+            .phiguardOriginalLabel: "Original:",
+            .phiguardRenderedLabel: "Renderizado:",
+            .phiguardKindLabel: "Clase:",
+            .phiguardAcceptButton: "Aceptar",
+            .phiguardRejectButton: "Rechazar — restaurar el original",
+            .phiguardAcceptedTag: "aceptado",
+            .phiguardRejectedTag: "rechazado — original restaurado",
+            .phiguardEditedTag: "sustituto editado",
+            .phiguardSurrogateFieldLabel: "Valor sustituto",
+            .phiguardSurrogateApplyButton: "Aplicar sustituto",
+            .phiguardSurrogateNote: "Este candidato renderiza un valor sustituto — una ficción determinista del núcleo. Puede reescribirlo; manténgalo ficticio (rangos reservados, un nombre inventado), nunca PHI real. La edición aplicada vuelve a sellar el artefacto de forma determinista.",
+            .phiguardPinnedNote: "El renderizado de este candidato está fijado por las reglas del núcleo (una etiqueta, una fecha desplazada, un código postal truncado) — la coherencia de todo el documento es el contrato, así que aquí no es editable.",
+            .phiguardEditRefusedSentence: "La edición fue rechazada: el campo está vacío, o el renderizado de este candidato está fijado por las reglas del núcleo. No se registró nada y nada cambió.",
+            .phiguardDecisionsHeading: "Registro de decisiones — cada decisión registrada",
+            .phiguardNoDecisions: "Aún sin decisiones — el DESPUÉS es el depurado propio del núcleo, sin tocar.",
+            .phiguardDecisionKept: "aceptado",
+            .phiguardDecisionRestored: "rechazado — original restaurado",
+            .phiguardDecisionEdited: "sustituto editado",
+            .phiguardSealFormat: "Sello (determinista — reproducirlo lo re-genera): %@",
+            .phiguardReportHeading: "Informe del núcleo",
+            .phiguardOpenWorkspace: "Abrir en Guardián de PHI…",
+            .phiguardOpenHelp: "Abrir el espacio de depurado: recorra este dictado candidato por candidato antes de que salga de la máquina.",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",

@@ -108,7 +108,25 @@ struct DeIdFinding: Sendable {
 struct DeIdResult: Sendable {
     let scrubbed: String
     let findings: [DeIdFinding]
+    /// The rendering each finding produced, aligned by index with
+    /// `findings` (document order). Mission 5.1's PHI Guardian walk
+    /// renders its BEFORE/AFTER from this alignment — the surface reads
+    /// the core's own output bytes instead of re-deriving replacements.
+    let renderings: [DeIdRendering]
     var profile: DeIdProfile = .strict
+}
+
+/// What one finding's scrub produced: the exact text that now stands in
+/// for it (`rendered`, verbatim bytes of `scrubbed`) and where those
+/// bytes sit — Character offsets into `scrubbed`. Review candidates
+/// render their own original text (they are deliberately not replaced).
+struct DeIdRendering: Sendable {
+    let finding: DeIdFinding
+    let rendered: String
+    let lowerBound: Int
+    let renderedLength: Int
+
+    var upperBound: Int { lowerBound + renderedLength }
 }
 
 struct DeIdentifier {
@@ -147,18 +165,52 @@ struct DeIdentifier {
         let candidates = merge(rules: rules, proposedBy: provider, in: text)
         let accepted = resolveOverlaps(candidates)
 
+        // Mission 5.1: the same walk now records the rendering each
+        // finding produced (verbatim bytes + span into `scrubbed`), so
+        // review surfaces read the core's own output instead of
+        // re-deriving replacements. The appended sequence — and thus
+        // `scrubbed` — is byte-identical to the pre-5.1 loop.
+        let ordered = accepted.sorted { $0.range.lowerBound < $1.range.lowerBound }
+        let reviews = ordered.filter { $0.kind == .reviewCandidate }
         var scrubbed = ""
         var cursor = text.startIndex
-        for finding in accepted where finding.kind != .reviewCandidate {
+        var offset = 0
+        var reviewIndex = 0
+        var renderings: [DeIdRendering] = []
+        func absorbReview(_ review: DeIdFinding) {
+            let relative = text.distance(from: cursor, to: review.range.lowerBound)
+            renderings.append(DeIdRendering(finding: review, rendered: review.original,
+                                            lowerBound: offset + relative,
+                                            renderedLength: review.original.count))
+        }
+        for finding in ordered where finding.kind != .reviewCandidate {
+            // Review candidates inside this gap ride it verbatim; their
+            // rendered span is their offset within the gap.
+            while reviewIndex < reviews.count,
+                  reviews[reviewIndex].range.lowerBound < finding.range.lowerBound {
+                absorbReview(reviews[reviewIndex])
+                reviewIndex += 1
+            }
+            let gapLength = text.distance(from: cursor, to: finding.range.lowerBound)
             scrubbed += text[cursor..<finding.range.lowerBound]
-            scrubbed += replacement(for: finding, mode: mode, offsetDays: offsetDays)
+            let rendered = replacement(for: finding, mode: mode, offsetDays: offsetDays)
+            scrubbed += rendered
+            renderings.append(DeIdRendering(finding: finding, rendered: rendered,
+                                            lowerBound: offset + gapLength,
+                                            renderedLength: rendered.count))
+            offset += gapLength + rendered.count
             cursor = finding.range.upperBound
+        }
+        while reviewIndex < reviews.count {
+            absorbReview(reviews[reviewIndex])
+            reviewIndex += 1
         }
         scrubbed += text[cursor...]
 
         return DeIdResult(
             scrubbed: scrubbed,
-            findings: accepted.sorted { $0.range.lowerBound < $1.range.lowerBound },
+            findings: ordered,
+            renderings: renderings,
             profile: profile)
     }
 
@@ -234,6 +286,11 @@ struct DeIdentifier {
     ]
 
     private static func surrogate(for finding: DeIdFinding) -> String {
+        guard rendersSurrogateValue(kind: finding.kind) else {
+            // Pinned classes keep their deterministic rules; NPI/address
+            // degrade to labels until the v1 NER pass.
+            return maskLabel(for: finding.kind)
+        }
         let digest = hash8(finding.original)
         // Two hex chars of the digest → a stable index; offsets spread the
         // entropy across the entity's classes so phone and SSN fakes for the
@@ -265,9 +322,23 @@ struct DeIdentifier {
         case .url:
             return "https://example.com/\(digest)"
         case .date, .zip, .age, .npi, .streetAddress, .reviewCandidate:
-            // Pinned classes keep their deterministic rules; NPI/address
-            // degrade to labels until the v1 NER pass.
+            // Unreachable for these kinds — the guard below routed them
+            // to their pinned renderings before the value switch.
             return maskLabel(for: finding.kind)
+        }
+    }
+
+    /// Whether a class renders a VALUE surrogate (a deterministic fake
+    /// the surgeon may re-author) or a pinned/label rendering. The PHI
+    /// Guardian walk reads this so surrogate EDITABILITY stays the
+    /// core's decision, never the review surface's.
+    static func rendersSurrogateValue(kind: DeIdKind) -> Bool {
+        switch kind {
+        case .personName, .phone, .fax, .ssn, .email, .mrn, .patientID,
+             .nationalID, .licenseNumber, .deviceSerial, .ip, .url:
+            return true
+        case .date, .zip, .age, .npi, .streetAddress, .reviewCandidate:
+            return false
         }
     }
 
