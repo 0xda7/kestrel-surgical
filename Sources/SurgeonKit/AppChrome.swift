@@ -384,6 +384,31 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case workbenchExportClaimBundle
     case workbenchExportClaimBundleHelp
     case workbenchExportRefusedTitle
+    // Admin Console (mission 4.2 — Settings ▸ Admin)
+    case settingsAdminTab
+    case adminConsoleIntro
+    case adminHealthHeading
+    case adminHealthVerifiedFormat
+    case adminHealthFresh
+    case adminHealthDamagedFormat
+    case adminHealthFirstFindingLabel
+    case adminHealthShowOnlyNote
+    case adminStatsHeading
+    case adminStatsTotalFormat
+    case adminStatsModelCallsFormat
+    case adminStatsExportsByDayHeading
+    case adminStatsEmpty
+    case adminViewerHeading
+    case adminViewerEmpty
+    case adminViewerNote
+    case adminExportButton
+    case adminExportHelp
+    case adminExportDoneFormat
+    case adminExportRefusedTitle
+    case adminExportDoneTitle
+    case adminRefreshButton
+    case adminRefreshHelp
+    case adminGateRefusedTitle
 }
 
 public enum AppChrome {
@@ -743,6 +768,31 @@ public enum AppChrome {
             .interlockChecklistToggle: "Reviewed",
             .interlockChecklistToggleHelp: "Mark this never-event reviewed",
             .interlockSignRefusedHeading: "Signing refused",
+            // Admin Console (mission 4.2)
+            .settingsAdminTab: "Admin",
+            .adminConsoleIntro: "The practice's audit chain, as the store itself proves it: a live viewer of every entry, the chain's health, usage derived from the trail's own labels and counts, and a compliance bundle for evidence. This console shows — it never repairs and never appends; the one write it performs is the compliance export, which lands in the trail itself.",
+            .adminHealthHeading: "Chain health",
+            .adminHealthVerifiedFormat: "Verified — %1$ld entries · head %2$@",
+            .adminHealthFresh: "Fresh — no entries yet; the chain has never been written.",
+            .adminHealthDamagedFormat: "Damaged — %1$ld finding(s).",
+            .adminHealthFirstFindingLabel: "First finding",
+            .adminHealthShowOnlyNote: "Show-only: this console never repairs and never appends to the chain.",
+            .adminStatsHeading: "Usage — labels and counts only",
+            .adminStatsTotalFormat: "Audit entries: %1$ld",
+            .adminStatsModelCallsFormat: "Model calls: %1$ld",
+            .adminStatsExportsByDayHeading: "Exports by day (UTC)",
+            .adminStatsEmpty: "No entries yet — usage appears here once the trail records events.",
+            .adminViewerHeading: "Audit trail",
+            .adminViewerEmpty: "The trail holds no entries.",
+            .adminViewerNote: "Timestamps are UTC; details are the trail's own labels and counts, verbatim.",
+            .adminExportButton: "Export Compliance Bundle…",
+            .adminExportHelp: "Write the verified chain, the manifest facts, and the usage summary as txt files — the export itself is audited",
+            .adminExportDoneFormat: "Bundle written — %1$ld files at %2$@. The export itself is recorded in the audit trail (exportPerformed).",
+            .adminExportDoneTitle: "Compliance bundle written",
+            .adminExportRefusedTitle: "Compliance export refused",
+            .adminRefreshButton: "Refresh",
+            .adminRefreshHelp: "Re-read the audit store and re-verify the chain",
+            .adminGateRefusedTitle: "Admin console locked",
         ]
     }
 
@@ -1091,6 +1141,31 @@ public enum AppChrome {
             .workbenchExportClaimBundle: "Exportar paquete de reclamación…",
             .workbenchExportClaimBundleHelp: "Exportar los códigos aprobados con su justificación como paquete de reclamación auditado",
             .workbenchExportRefusedTitle: "Exportación rechazada",
+            // Admin Console (mission 4.2)
+            .settingsAdminTab: "Administración",
+            .adminConsoleIntro: "La cadena de auditoría de la consulta, tal como el almacén la demuestra: un visor en vivo de cada entrada, el estado de la cadena, el uso derivado de las etiquetas y los recuentos propios de la cadena, y un paquete de cumplimiento como evidencia. Esta consola muestra — nunca repara ni añade; la única escritura que realiza es la exportación de cumplimiento, que queda registrada en la propia cadena.",
+            .adminHealthHeading: "Estado de la cadena",
+            .adminHealthVerifiedFormat: "Verificada — %1$ld entradas · cabeza %2$@",
+            .adminHealthFresh: "Nueva — aún no hay entradas; la cadena nunca se ha escrito.",
+            .adminHealthDamagedFormat: "Dañada — %1$ld hallazgo(s).",
+            .adminHealthFirstFindingLabel: "Primer hallazgo",
+            .adminHealthShowOnlyNote: "Solo lectura: esta consola nunca repara ni añade entradas a la cadena.",
+            .adminStatsHeading: "Uso — solo etiquetas y recuentos",
+            .adminStatsTotalFormat: "Entradas de auditoría: %1$ld",
+            .adminStatsModelCallsFormat: "Llamadas al modelo: %1$ld",
+            .adminStatsExportsByDayHeading: "Exportaciones por día (UTC)",
+            .adminStatsEmpty: "Aún no hay entradas — el uso aparecerá aquí cuando la cadena registre eventos.",
+            .adminViewerHeading: "Cadena de auditoría",
+            .adminViewerEmpty: "La cadena no contiene entradas.",
+            .adminViewerNote: "Las marcas de tiempo son UTC; los detalles son las etiquetas y los recuentos propios de la cadena, verbatim.",
+            .adminExportButton: "Exportar paquete de cumplimiento…",
+            .adminExportHelp: "Escribir la cadena verificada, los datos del manifiesto y el resumen de uso como archivos txt — la exportación queda auditada",
+            .adminExportDoneFormat: "Paquete escrito — %1$ld archivos en %2$@. La exportación queda registrada en la cadena de auditoría (exportPerformed).",
+            .adminExportRefusedTitle: "Exportación de cumplimiento rechazada",
+            .adminExportDoneTitle: "Paquete de cumplimiento escrito",
+            .adminRefreshButton: "Actualizar",
+            .adminRefreshHelp: "Releer el almacén de auditoría y reverificar la cadena",
+            .adminGateRefusedTitle: "Consola de administración bloqueada",
         ]
     }
 }
