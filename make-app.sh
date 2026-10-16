@@ -62,6 +62,8 @@ cp "$SWIFT_BIN" "$APP/Contents/MacOS/KestrelSurgicalApp"
 # finds the commercial terms state next to the binary (LICENSE-NOTICE.md
 # at the repo root is the source of truth; make-app.sh keeps them in sync).
 cp LICENSE-NOTICE.md "$APP/Contents/Resources/LICENSE-NOTICE.txt"
+# Brand: the app icon ships in the bundle and Info.plist points at it
+cp docs/brand/appicon.icns "$APP/Contents/Resources/appicon.icns"
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -72,6 +74,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>CFBundleDisplayName</key>     <string>Kestrel Surgical</string>
     <key>CFBundleIdentifier</key>      <string>com.northlatch.kestrel-surgical</string>
     <key>CFBundleExecutable</key>      <string>KestrelSurgicalApp</string>
+    <key>CFBundleIconFile</key>        <string>appicon.icns</string>
     <key>CFBundlePackageType</key>     <string>APPL</string>
     <key>CFBundleVersion</key>         <string>$VERSION</string>
     <key>CFBundleShortVersionString</key> <string>$VERSION</string>
