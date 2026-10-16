@@ -67,11 +67,13 @@ struct KestrelSurgicalApp: App {
                 .environmentObject(chromeLanguage)
         }
         .defaultSize(width: 640, height: 620)
-        // Provider pane (⌘,): the locally configured OpenAI-compatible
+        // Settings (⌘,): the locally configured OpenAI-compatible
         // endpoint for verification passes only — configuration, never a
-        // dependency.
+        // dependency — plus the Model Manager (mission 2.4): the
+        // check-pinned artifact catalog with gate badges, honest
+        // VRAM/RAM guidance, and operator-initiated verified downloads.
         Settings {
-            ProviderPaneView()
+            SettingsTabsView()
                 .environmentObject(chromeLanguage)
         }
     }
