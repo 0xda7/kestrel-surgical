@@ -126,7 +126,7 @@ struct AdminConsolePaneView: View {
     private var noticeMessage: some View {
         switch controller.exportOutcome {
         case .done(let files, let path):
-            Text(String(format: chrome.s(.adminExportDoneFormat), String(files), path))
+            Text(String(format: chrome.s(.adminExportDoneFormat), files, path))
         case .refused(let sentence):
             Text(sentence)
         case nil:

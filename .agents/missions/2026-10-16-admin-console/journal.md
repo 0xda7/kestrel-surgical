@@ -216,7 +216,7 @@ the doc comment names the pane order.
 (a) Paste-ready STATUS.md line (the supervisor owns STATUS.md — this
 mission did not touch it):
 
-Previous: 2026-10-16 (afternoon, MISSION 4.2 — ADMIN CONSOLE) — **the practice's audit chain, shown as the store itself proves it: a live verbatim viewer, an honest health indicator, content-free usage stats, and an audited compliance bundle.** Settings ▸ Admin (role-gated on mission 4.1's vocabulary — `PracticeRole` + `AdminConsoleGate`, fail-closed on a non-admin or absent role; 4.1's role store arrives via its branch, the supervisor wires the one `PracticeRoleSource` seam at merge): the viewer renders every stored entry's kind, canonical UTC timestamp, and detail VERBATIM (show-only — no repair control exists, check-pinned by source scan AND runtime byte-snapshots across healthy/damaged/crash-window stores); the health indicator is `load()`'s own verdict — verified with the anchor's facts, fresh named fresh, damaged with the finding count and the store's first finding sentence forwarded verbatim (no partial rows, no partial stats over an unproven chain); usage stats derive from entry KINDS and TIMESTAMPS ONLY (exports by kind over UTC days, model-call counts — canary-proven content-free: trails differing only in details produce identical numbers and identical bundle bytes); the compliance export is a zip-free folder of three txt files (the chain via `AuditLog.rendered()`, the manifest facts, the usage summary) written through the audited-export doctrine — prove, prepare, write ALL files, and ONLY then commit the export's own `exportPerformed` entry; a failed write is never recorded, and a damaged store refuses the whole export with its own finding (nothing written, nothing recorded). New AdminConsoleChecks suite (10 checks — incl. viewer-renders-verbatim, health honesty on three damage shapes + the crash window, stats-correctness vs a planted trail, the content-free canary proof, the write-then-commit doctrine, the role gate, show-only runtime+source pins) — UNREGISTERED per parallel-merge protocol, registration line in the mission journal; gate 346/0 twice on the committed tree + 356/0 registered twice + 10/0 standalone; drilled ×3 (viewer repairs → 2 red; stats invent a call → 2 red; export unaudited → 3 red) — restored green each time. Journal: .agents/missions/2026-10-16-admin-console/.
+Previous: 2026-10-16 (afternoon, MISSION 4.2 — ADMIN CONSOLE; review fix round folded in) — **the practice's audit chain, shown as the store itself proves it: a live verbatim viewer, an honest health indicator, content-free usage stats, and an audited compliance bundle.** Settings ▸ Admin (role-gated on mission 4.1's vocabulary — `PracticeRole` + `AdminConsoleGate`, fail-closed on a non-admin or absent role; 4.1's role store arrives via its branch, the supervisor wires the one `PracticeRoleSource` seam at merge): the viewer renders every stored entry's kind, canonical UTC timestamp, and detail VERBATIM (show-only — no repair control exists, check-pinned by source scan AND runtime byte-snapshots across healthy/damaged/crash-window stores); the health indicator is `load()`'s own verdict — verified with the anchor's facts, fresh named fresh, damaged with the finding count and the store's first finding sentence forwarded verbatim (no partial rows, no partial stats over an unproven chain); usage stats derive from entry KINDS and TIMESTAMPS ONLY (exports by kind over UTC days, model-call counts — canary-proven content-free: trails differing only in details produce identical numbers and identical bundle bytes); the compliance export is a zip-free folder of three txt files (the chain via `AuditLog.rendered()`, the manifest facts, the usage summary) written through the audited-export doctrine — prove, prepare, write ALL files, and ONLY then commit the export's own `exportPerformed` entry; a failed write is never recorded, and a damaged store refuses the whole export with its own finding (nothing written, nothing recorded). New AdminConsoleChecks suite (11 checks — incl. viewer-renders-verbatim, health honesty on three damage shapes + the crash window, stats-correctness vs a planted trail, the content-free canary proof, the write-then-commit doctrine, the role gate, show-only runtime+source pins, and the review round's typed-format-slot scan) — UNREGISTERED per parallel-merge protocol, registration line in the mission journal; gate 346/0 twice on the committed tree + 357/0 registered twice + 11/0 standalone; drilled ×4 (viewer repairs → 2 red; stats invent a call → 2 red; export unaudited → 3 red; review round: `String(files)` replanted into the %1$ld slot → the format-slot check red) — restored green each time. Journal: .agents/missions/2026-10-16-admin-console/.
 
 (b) Suite registration line — append to the registry in
 `Sources/surgeon-checks/main.swift` (the parallel-merge protocol), as
@@ -224,6 +224,30 @@ the line directly following the procedure-manager suite's entry:
 
     SurgeonChecks.__adminConsoleCheckSet,
 
-(c) Post-registration expectation: 356 checks, 0 failures (verified in
-this worktree, registered runs 1–2 of the trail above; 346 existing +
-10 AdminConsoleChecks).
+(c) Post-registration expectation: 357 checks, 0 failures (verified in
+this worktree, registered fix-round runs 1–3 of the trail below;
+346 existing + 11 AdminConsoleChecks; the pre-review round's 10-check
+registration read 356/0 twice — the fix round added the eleventh
+check).
+
+## Supplement 1 — review fix round (folded into the one commit)
+
+The review round filed one P2 (two reviewers): the export-done alert
+passed `String(files)` into `adminExportDoneFormat`'s `%1$ld` integer
+slot — a String where a number belongs renders garbage in the alert
+(EN and ES alike). Repaired in `AdminConsolePaneView.swift:129`
+(`files`, the Int, is passed directly); the pane's other four
+`String(format:)` sites were re-audited line-by-line and pass typed
+arguments correctly.
+
+Durable regression evidence: a new check,
+`testPaneFormatSlotsReceiveTypedArguments`, scans every
+`String(format: chrome.s(.key), …)` callsite in the pane (depth-aware,
+nested calls stay whole) against BOTH languages' templates — all
+slots positional, distinct-slot count equal to the argument count, and
+no String-wrapped or literal argument reaching a numeric slot. The
+drill replanted the shipped defect (`String(files)` back into the
+%1$ld slot) and the check went RED alone (357 executed, 1 failure);
+the fix restored, 357/0 twice, then main.swift reverted byte-exact and
+the unregistered committed tree read 346/0 twice. The suite now holds
+11 checks.

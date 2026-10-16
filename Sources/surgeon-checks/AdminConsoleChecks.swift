@@ -40,7 +40,11 @@ import Foundation
 //   PracticeRoleSource seam;
 // - the console path carries no network constructs (ADR-003's
 //   local-only discipline), and the pane reads the REAL store through
-//   the AppChrome table like every surface.
+//   the AppChrome table like every surface;
+// - the pane's COMPOSED MESSAGES pass typed arguments (review fix
+//   round): a String handed to a numeric %N$ld slot renders garbage —
+//   the pane's every String(format:) site is scanned in both languages
+//   so that defect class is gate-red, not user-visible.
 //
 // Fixture helpers are file-scope (uniquely named) so this suite adds
 // only its check methods to SurgeonChecks — the house convention every
@@ -84,6 +88,70 @@ private func adminConsoleSnapshot(_ directory: URL) throws -> [String: Data] {
         snapshot[file.lastPathComponent] = try Data(contentsOf: file)
     }
     return snapshot
+}
+
+/// One `String(format: chrome.s(.key), args…)` callsite as source
+/// text: the chrome key and the top-level argument expressions that
+/// follow it (the review fix round's scan target).
+private struct AdminConsoleFormatCall {
+    let key: AppChromeKey
+    let arguments: [String]
+}
+
+/// Extract every `String(format: chrome.s(.key), …)` callsite from a
+/// source file: the substring from `String(format:` to its matching
+/// close paren, split at paren-depth commas so nested calls like
+/// `String(head.prefix(12))` stay one argument.
+private func adminConsoleFormatCallsites(_ source: String) -> [AdminConsoleFormatCall] {
+    var calls: [AdminConsoleFormatCall] = []
+    var searchStart = source.startIndex
+    while let anchor = source.range(of: "String(format:", range: searchStart..<source.endIndex) {
+        searchStart = anchor.upperBound
+        // Walk to the paren that closes this String( opener.
+        var index = anchor.upperBound
+        var depth = 1
+        var innerEnd = source.endIndex
+        while index < source.endIndex {
+            let character = source[index]
+            if character == "(" { depth += 1 }
+            if character == ")" {
+                depth -= 1
+                if depth == 0 { innerEnd = index; break }
+            }
+            index = source.index(after: index)
+        }
+        let inner = source[anchor.upperBound..<innerEnd]
+        // The chrome key the template comes from.
+        guard let keyOpen = inner.range(of: "chrome.s(.") else { continue }
+        let keyStart = keyOpen.upperBound
+        guard let keyClose = inner[keyStart...].firstIndex(of: ")"),
+              let key = AppChromeKey(rawValue: String(inner[keyStart..<keyClose]))
+        else { continue }
+        // The arguments: everything after the key's closing paren,
+        // split at paren-depth-zero commas.
+        let remainder = inner[inner.index(after: keyClose)...]
+        guard remainder.first == "," else { calls.append(.init(key: key, arguments: [])); continue }
+        let argumentText = remainder.dropFirst()
+        var arguments: [String] = []
+        var sliceStart = argumentText.startIndex
+        var argumentDepth = 0
+        var cursor = argumentText.startIndex
+        while cursor < argumentText.endIndex {
+            let character = argumentText[cursor]
+            if character == "(" { argumentDepth += 1 }
+            if character == ")" { argumentDepth -= 1 }
+            if character == "," && argumentDepth == 0 {
+                arguments.append(String(argumentText[sliceStart..<cursor])
+                    .trimmingCharacters(in: .whitespacesAndNewlines))
+                sliceStart = argumentText.index(after: cursor)
+            }
+            cursor = argumentText.index(after: cursor)
+        }
+        let tail = String(argumentText[sliceStart...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tail.isEmpty { arguments.append(tail) }
+        calls.append(.init(key: key, arguments: arguments))
+    }
+    return calls
 }
 
 /// Pinned instants on two named UTC days — the stats fixtures' clock.
@@ -591,6 +659,49 @@ extension SurgeonChecks {
                       "the pane's export button drives the core's audited sequence")
     }
 
+    // MARK: - Composed-message typing (review fix round)
+
+    /// The pane's composed messages pass TYPED arguments: a String
+    /// handed to a numeric `%N$ld` slot renders garbage on screen (the
+    /// review round's P2 — `String(files)` into the export-done
+    /// format). Every callsite in the pane is scanned in BOTH
+    /// languages: all slots positional (so EN/ES word order can
+    /// differ), slot count matching the arguments passed, and no
+    /// String-wrapped or literal argument reaching a numeric slot.
+    func testPaneFormatSlotsReceiveTypedArguments() throws {
+        let pane = try adminConsoleChecksSource("Sources/KestrelSurgicalApp/AdminConsolePaneView.swift")
+        let sites = adminConsoleFormatCallsites(pane)
+        XCTAssertGreaterThanOrEqual(sites.count, 5,
+                                    "the pane's five composed messages are all within the scan's reach")
+
+        let slot = try NSRegularExpression(pattern: "%(\\d+)\\$(@|lld|ld|d|f)")
+        for site in sites {
+            for language in [CommsLanguage.en, .es] {
+                let template = AppChrome.string(site.key, language: language)
+                let nsTemplate = template as NSString
+                let matches = slot.matches(in: template, range: NSRange(location: 0, length: nsTemplate.length))
+                XCTAssertFalse(matches.isEmpty,
+                               "\(site.key.rawValue): the composed template carries at least one slot")
+                XCTAssertEqual(Set(matches.map { nsTemplate.substring(with: $0.range(at: 1)) }).count,
+                               site.arguments.count,
+                               "\(site.key.rawValue) (\(language.rawValue)): the template's distinct slots match the arguments passed")
+                for match in matches {
+                    let conversion = nsTemplate.substring(with: match.range(at: 2))
+                    let position = Int(nsTemplate.substring(with: match.range(at: 1))) ?? 0
+                    guard position >= 1, position <= site.arguments.count else {
+                        XCTFail("\(site.key.rawValue): slot \(position) has no matching argument")
+                        continue
+                    }
+                    if conversion != "@" {
+                        let argument = site.arguments[position - 1]
+                        XCTAssertFalse(argument.hasPrefix("String(") || argument.hasPrefix("\""),
+                                       "\(site.key.rawValue) (\(language.rawValue)): numeric slot \(position) must receive a typed number, not the String '\(argument)'")
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Local-only discipline
 
     /// The console path carries no network constructs — it reads a
@@ -621,6 +732,7 @@ extension SurgeonChecks {
             .init(name: "testRoleGateAdmitsOnlyTheAdminRole") { try $0.testRoleGateAdmitsOnlyTheAdminRole() },
             .init(name: "testTheConsoleNeverRepairsOrExtendsTheChain") { try $0.testTheConsoleNeverRepairsOrExtendsTheChain() },
             .init(name: "testConsoleChromeLivesInTheTableAndThePaneIsWired") { try $0.testConsoleChromeLivesInTheTableAndThePaneIsWired() },
+            .init(name: "testPaneFormatSlotsReceiveTypedArguments") { try $0.testPaneFormatSlotsReceiveTypedArguments() },
             .init(name: "testConsolePathCarriesNoNetworkConstructs") { try $0.testConsolePathCarriesNoNetworkConstructs() },
         ])
 }
