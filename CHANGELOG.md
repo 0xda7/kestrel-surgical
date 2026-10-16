@@ -5,6 +5,47 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc5 — 2026-10-16
+
+The market-readiness pass: a first-use blocker fixed, two mission
+amendments recovered, and the product gets its face (447 checks,
+0 failures).
+
+### Fixed
+
+- **The EULA could block the whole app after acceptance.** The
+  first-use sheet, once dismissed, could leave an empty unclickable
+  window stacked above the workspace on some macOS builds — the app
+  looked frozen with no way forward. The acceptance gate is now drawn
+  as an in-window overlay with no sheet machinery to haunt; acceptance
+  still requires the recorded, read-back, current-version record.
+- **EULA and error text can now be selected and copied** for support
+  and records (terms, disclaimers, and failure sentences).
+
+### Added
+
+- **Mission 4.2 final amendment recovered** — the admin-console
+  worker's last commit (114 more lines of admin-console checks, pane
+  and journal finals) had been amended after its merge and never
+  reached main; reconciled by union.
+- **Mission 4.4 final amendment recovered** — the data-lifecycle
+  worker's last commit (File ▸ Data menu with Restore Backup… and
+  Securely Wipe behind their confirmations, fuller checks, operator
+  manual, journal) — same amended-after-merge loss, same union fix.
+- **App icon and brand seed** — a surgical teal K-monogram with an
+  incision accent, shipped in the bundle and wired into the Finder,
+  Dock, and About identity.
+
+### Verification
+
+- **447 checks, 0 failures** at tag time, run twice on the release
+  commit (the reconciliation red — the File ▸ Data source pin — was
+  caught live by the gate and fixed before this section was written).
+- Drills this release: EULA assumed-acceptance sabotage →
+  `LicensingChecks.testEULARePresentsOnVersionChangeAndDamagedRecordsRefuse`
+  RED; bilateral-detection sabotage → 8 named parse/coding checks RED;
+  green restored after each.
+
 ## 1.0.0-rc4 — 2026-10-16
 
 Waves 3, 4 and 5 — the practice runs on it, the enterprise survives
