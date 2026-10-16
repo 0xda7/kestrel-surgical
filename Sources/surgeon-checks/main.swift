@@ -55,6 +55,7 @@ let registry: [CheckSet<SurgeonChecks>] = [
         SurgeonChecks.__nerLinkCheckSet,
         SurgeonChecks.__modelManagerCheckSet,
     SurgeonChecks.__endpointClientCheckSet,
+        SurgeonChecks.__agentOutputCheckSet,
 ]
 
 var totalExecuted = 0

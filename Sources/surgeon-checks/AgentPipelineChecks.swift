@@ -17,9 +17,11 @@ import Foundation
 // - an override is a first-class record — who/when/old/new in the log,
 //   verified against the step's actual output, replayed faithfully —
 //   and an override the core refuses is surfaced, never guessed around;
-// - every note field carries provenance, all deterministic in this
-//   mission: the model seam is typed (`.modelAssisted`,
-//   `ModelAssistProvider`) and provably unused;
+// - every note field carries provenance — deterministic on every
+//   plain run; the model seam (`.modelAssisted`,
+//   `ModelAssistProvider`) carries exactly one endpoint conformor
+//   (mission 2.3) that serves only the quarantined augmentation
+//   layer, never the pipeline;
 // - the pipeline brings no network of any kind (source-scan), and the
 //   deterministic floor runs end-to-end with zero model present;
 // - patient comms refuse for procedures without authored data — never
@@ -297,9 +299,11 @@ extension SurgeonChecks {
 
     // MARK: - Provenance and the model seam
 
-    /// Every field of every structured note carries provenance — all
-    /// `.deterministic` in this mission, across every demo case: the
-    /// model-assist seam is typed, not used.
+    /// Every field of every structured note carries provenance. A
+    /// plain pipeline run (no accepted augmentation riding the
+    /// overrides) is all `.deterministic`, across every demo case —
+    /// acceptance is the ONLY event that stamps `.modelAssisted`
+    /// (the augmentation layer, on a pipeline-verified override).
     func testEveryNoteFieldCarriesDeterministicProvenance() throws {
         var builtCount = 0
         for demo in DemoCases.all {
@@ -311,7 +315,7 @@ extension SurgeonChecks {
                            "\(demo.id): provenance covers every field, in canonical order")
             for entry in note.provenance {
                 XCTAssertEqual(entry.origin, .deterministic,
-                               "\(demo.id)/\(entry.field.rawValue): no model touched any field in this mission")
+                               "\(demo.id)/\(entry.field.rawValue): with no accepted augmentation riding the overrides, every field stays deterministic — acceptance is the only event that stamps .modelAssisted")
             }
         }
         XCTAssertGreaterThanOrEqual(builtCount, 3,
@@ -326,45 +330,61 @@ extension SurgeonChecks {
         XCTAssertEqual(note.provenance.count, NoteField.allCases.count)
     }
 
-    /// The model-assist seam exists as a typed step-level plug point
-    /// (`.modelAssisted` provenance, the `ModelAssistProvider` protocol)
-    /// and stays conformor-free: no type conforms to
-    /// `ModelAssistProvider` anywhere, and the pipeline takes no
-    /// provider. Since mission 2.6 the `.modelAssisted` ORIGIN has
-    /// exactly ONE legitimate production writer — the NER link layer
-    /// (`SurgeonKit/NERLink.swift`), which stamps it ONLY for
-    /// surgeon-ACCEPTED model candidates (pinned by NERLinkChecks);
-    /// every other production source still refuses to write it.
-    func testModelSeamIsTypedButUnused() throws {
+    /// The model-assist seam exists as a typed plug point
+    /// (`.modelAssisted` provenance, the `ModelAssistProvider`
+    /// protocol) and — since mission 2.3 — carries EXACTLY ONE
+    /// conformor: `EndpointModelAssist`
+    /// (`SurgeonKit/EndpointModelAssist.swift`), the endpoint-backed
+    /// adapter that routes every call through mission 2.2's
+    /// `EndpointClient`. The pipeline itself STILL takes no provider:
+    /// derivations run deterministic, and the conformor serves only
+    /// the quarantined augmentation layer (pinned by
+    /// AgentOutputChecks). The `.modelAssisted` ORIGIN has exactly TWO
+    /// legitimate production writers — the NER link layer (2.6, for
+    /// surgeon-ACCEPTED model de-ID candidates) and the augmentation
+    /// acceptance path (2.3, for surgeon-ACCEPTED field suggestions,
+    /// stamped only through a pipeline-verified override).
+    func testModelSeamIsTypedWithExactlyOneEndpointConformor() throws {
         // The seam is typed: both halves compile as real API.
         let seamOrigin: FieldProvenance = .modelAssisted
-        let seamProvider: (any ModelAssistProvider)? = nil
         XCTAssertEqual(seamOrigin, .modelAssisted)
-        XCTAssertNil(seamProvider, "no provider exists — the deterministic floor is the only path")
 
-        // And it stays unconformed: the ONLY files that mention the
-        // ModelAssistProvider seam are the pipeline itself and its
-        // checks (the pipeline's suite and the endpoint suite's
-        // no-conformor pin — mission 2.2's client is transport only)
-        // — no conformor, no half-wired assistant, anywhere in the
-        // product. (The NER provider is a NERProvider, behind the
-        // ADR-004 seam — deliberately NOT a ModelAssistProvider.)
+        // Exactly ONE conformor, pinned by file: a type declares the
+        // conformance only in EndpointModelAssist.swift — the adapter
+        // that routes through the 2.2 client (AgentOutputChecks pins
+        // the routing and its consent/audit behavior).
         let sources = try pipelineAllSources()
+        let conformors = sources
+            .filter { !$0.name.hasPrefix("surgeon-checks/") }
+            .filter { $0.text.contains(": ModelAssistProvider") }
+        XCTAssertEqual(conformors.map(\.name), ["SurgeonKit/EndpointModelAssist.swift"],
+                       "exactly one production type conforms to ModelAssistProvider — the endpoint adapter; a second conformor is a second network path")
+
+        // The ONLY files that mention the seam are the pipeline, its
+        // adapter, the augmentation layer, and the checks that pin
+        // them. (The NER provider is a NERProvider, behind the ADR-004
+        // seam — deliberately NOT a ModelAssistProvider.)
         let allowlist = ["SurgeonKit/AgentPipeline.swift",
+                         "SurgeonKit/AgentAugmentation.swift",
+                         "SurgeonKit/EndpointModelAssist.swift",
                          "surgeon-checks/AgentPipelineChecks.swift",
-                         "surgeon-checks/EndpointClientChecks.swift"]
+                         "KestrelSurgicalApp/AugmentationController.swift",
+                         "surgeon-checks/EndpointClientChecks.swift",
+                         "surgeon-checks/AgentOutputChecks.swift"]
         for (name, text) in sources where !allowlist.contains(name) {
             XCTAssertFalse(text.contains("ModelAssistProvider"),
-                           "\(name): the model seam must not be referenced outside the pipeline and its checks — no conformor exists in this mission")
+                           "\(name): the model seam must not be referenced outside the pipeline, its one adapter, the augmentation layer, and their checks")
         }
-        // The origin's one legitimate writer: the NER link layer, which
-        // writes `.modelAssisted` exclusively for surgeon-accepted model
-        // candidates. Anything else writing the origin is drift.
-        let originWriter = "SurgeonKit/NERLink.swift"
+        // The origin's two legitimate writers: the NER link layer
+        // (surgeon-accepted model de-ID candidates) and the
+        // augmentation acceptance stamp (surgeon-accepted field
+        // suggestions). Anything else writing the origin is drift.
+        let originWriters: Set<String> = ["SurgeonKit/NERLink.swift",
+                                          "SurgeonKit/AgentAugmentation.swift"]
         let productionSources = sources.filter { !$0.name.hasPrefix("surgeon-checks/") }
         for (name, text) in productionSources
-        where text.contains("origin: .modelAssisted") && name != originWriter {
-            XCTFail("\(name): production code must not write .modelAssisted — the only writer is the NER link layer, on surgeon acceptance (NERLinkChecks pins it)")
+        where text.contains("origin: .modelAssisted") && !originWriters.contains(name) {
+            XCTFail("\(name): production code must not write .modelAssisted — the only writers are the NER link layer and the augmentation acceptance stamp, each on surgeon acceptance (NERLinkChecks and AgentOutputChecks pin them)")
         }
         let pipelineSource = try pipelineSource("Sources/SurgeonKit/AgentPipeline.swift")
         XCTAssertFalse(pipelineSource.contains("ModelAssistProvider?"),
@@ -504,7 +524,7 @@ extension SurgeonChecks {
             .init(name: "testApprovedCodesOverrideStaysWithinSuggestions") { try $0.testApprovedCodesOverrideStaysWithinSuggestions() },
             .init(name: "testOverrideRefusalsSurfaceNeverGuess") { try $0.testOverrideRefusalsSurfaceNeverGuess() },
             .init(name: "testEveryNoteFieldCarriesDeterministicProvenance") { try $0.testEveryNoteFieldCarriesDeterministicProvenance() },
-            .init(name: "testModelSeamIsTypedButUnused") { try $0.testModelSeamIsTypedButUnused() },
+            .init(name: "testModelSeamIsTypedWithExactlyOneEndpointConformor") { try $0.testModelSeamIsTypedWithExactlyOneEndpointConformor() },
             .init(name: "testDeterministicFloorRunsEndToEndWithZeroModel") { try $0.testDeterministicFloorRunsEndToEndWithZeroModel() },
             .init(name: "testPipelineBringsNoNetwork") { try $0.testPipelineBringsNoNetwork() },
             .init(name: "testCommsStageRefusesUncoveredProcedures") { try $0.testCommsStageRefusesUncoveredProcedures() },

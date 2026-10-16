@@ -203,6 +203,7 @@ struct ReviewView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     refusalBanners(parse)
+                    augmentationSection
                     codingSection
                 }
                 .padding(16)
@@ -221,6 +222,143 @@ struct ReviewView: View {
                 warningBanner(refusal)
             }
         }
+    }
+
+    // MARK: - Quarantined AI suggestions (mission 2.3)
+    // MARK: - Quarantined AI suggestions (mission 2.3)
+
+    /// The augmentation surface: field-by-field suggestions from the
+    /// four passes, each a structured diff the surgeon accepts or
+    /// rejects. NOTHING applies without the toggle — accepted values
+    /// ride the pipeline's override machinery and stamp
+    /// `.modelAssisted`; unaccepted or rejected suggestions never
+    /// touch the note (G5).
+    @ViewBuilder
+    private var augmentationSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(chrome.s(.augSuggestHeading))
+                    .font(.headline)
+                Spacer()
+                Button(chrome.s(.augGetSuggestions)) { model.requestAugmentation() }
+                    .disabled(model.augmentation.phase == .running)
+                    .help(chrome.s(.augGetSuggestionsHelp))
+            }
+            switch model.augmentation.phase {
+            case .idle:
+                EmptyView()
+            case .running:
+                caption(chrome.s(.augRunning))
+            case .reported:
+                augmentationBody
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var augmentationBody: some View {
+        caption(chrome.s(.augQuarantineNote))
+        if !model.augmentationSuggestions.isEmpty {
+            ForEach(model.augmentationSuggestions) { suggestion in
+                augmentationCard(suggestion)
+            }
+        }
+        if let report = model.augmentation.report, !report.notices.isEmpty {
+            Text(chrome.s(.augNoticesHeading))
+                .font(.caption.smallCaps())
+                .foregroundStyle(.secondary)
+            ForEach(report.notices, id: \.self) { notice in
+                // Honest sentences from the core — data, not chrome;
+                // rendered verbatim like the engine's refusals.
+                Text(notice)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// One suggestion card: the pass, the field, current → proposed,
+    /// the rationale, and the accept toggle that is the only path from
+    /// suggestion to note. An accepted (applied) card shows its
+    /// model-assisted tag.
+    private func augmentationCard(_ suggestion: FieldSuggestion) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    passTag(suggestion.pass)
+                    Text(fieldLabel(suggestion.field))
+                        .font(.caption.smallCaps())
+                        .foregroundStyle(.secondary)
+                    if model.isApplied(suggestion) {
+                        Text(chrome.s(.augModelAssistedTag))
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.blue.opacity(0.15)))
+                            .foregroundStyle(.blue)
+                    }
+                }
+                Text("\(chrome.s(.augCurrentLabel)): \(suggestion.currentValue)")
+                    .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Text("\(chrome.s(.augProposedLabel)): \(suggestion.proposedValue)")
+                    .font(.system(.callout, design: .monospaced).bold())
+                Text(suggestion.rationale)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle(chrome.s(.augAccept), isOn: acceptanceBinding(suggestion))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .help("\(chrome.s(.augAcceptHelp)): \(fieldLabel(suggestion.field))")
+                .accessibilityLabel("\(chrome.s(.augAccept)) \(fieldLabel(suggestion.field))")
+                .accessibilityHint(suggestion.rationale)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.3)))
+    }
+
+    private func acceptanceBinding(_ suggestion: FieldSuggestion) -> Binding<Bool> {
+        Binding(
+            get: { model.isAccepted(suggestion) },
+            set: { _ in model.toggleAugmentationSuggestion(suggestion) })
+    }
+
+    /// The pass's display name, from the chrome table.
+    private func passTag(_ pass: AugmentationPassKind) -> some View {
+        let key: AppChromeKey
+        switch pass {
+        case .fieldExtraction: key = .augPassFieldExtraction
+        case .discrepancyCheck: key = .augPassDiscrepancyCheck
+        case .missingFieldPrompt: key = .augPassMissingFieldPrompt
+        case .prosePolish: key = .augPassProsePolish
+        }
+        return Text(chrome.s(key))
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
+    }
+
+    /// The field's display name — the same labels the editable fields
+    /// pane uses, never a second vocabulary.
+    private func fieldLabel(_ field: NoteField) -> String {
+        let key: AppChromeKey
+        switch field {
+        case .preopDiagnosis: key = .fieldPreop
+        case .postopDiagnosis: key = .fieldPostop
+        case .laterality: key = .fieldLaterality
+        case .complications: key = .fieldComplications
+        case .dressing: key = .fieldDressing
+        case .disposition: key = .fieldDisposition
+        case .procedureName, .implants, .ebmL, .tourniquetMinutes:
+            key = .fieldProcedure
+        }
+        return chrome.s(key)
     }
 
     private func warningBanner(_ text: String) -> some View {

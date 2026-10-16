@@ -118,14 +118,26 @@ public struct ProvenancedNote: Codable, Sendable, Equatable {
     }
 }
 
-/// The typed model-assist seam. Deliberately EMPTY: mission 2.1 wires
-/// no model capability, so no method here could be anything but
-/// speculative API. NO type conforms to this protocol in this
-/// codebase (source-checked), the pipeline takes no provider, and the
-/// deterministic floor is the only way a derivation runs today. When
-/// mission 2.2 lands, its endpoint client conforms here and stamps
-/// `.modelAssisted` on exactly the fields it touches — never more.
-public protocol ModelAssistProvider: Sendable {}
+/// The typed model-assist seam. Mission 2.1 landed it empty; mission
+/// 2.2 supplied the transport (`EndpointClient`) without conforming;
+/// mission 2.3 gives it its one requirement and its ONE conformor —
+/// the endpoint-backed `EndpointModelAssist`, which routes every call
+/// through that client (consent-gated, loopback-seam-validated,
+/// content-free-audited) and opens no network path of its own. The
+/// pipeline itself still takes no provider: derivations stay
+/// deterministic, and model assistance happens ONLY in the
+/// augmentation layer, which produces quarantined suggestions the
+/// surgeon accepts or rejects field-by-field. Accepted suggestions
+/// ride THIS machinery — PipelineOverride records with verified old
+/// values — and stamp `.modelAssisted` on exactly the accepted fields
+/// (the second legitimate writer of that origin, beside the NER link
+/// layer; pinned by the seam checks).
+public protocol ModelAssistProvider: Sendable {
+    /// One pass's ask, through the transport. The provider answers with
+    /// the assistant's raw content; interpreting it defensively is the
+    /// augmentation layer's job — the provider is transport only.
+    func assist(_ request: ModelAssistRequest) async -> Result<ModelAssistAnswer, EndpointCallError>
+}
 
 // MARK: - Step inputs and outputs
 
@@ -614,8 +626,11 @@ public enum AgentPipeline {
     /// surgeon may reword, plus laterality (valid sides only). Identity
     /// and numeric fields refuse — a renamed procedure must come from
     /// the library through the review screen, and numbers change as
-    /// dictated facts, not free text.
-    private static let overridableNoteFields: Set<NoteField> = [
+    /// dictated facts, not free text. Internal (not private) since
+    /// mission 2.3: the augmentation layer proposes ONLY these fields,
+    /// through the same set the override seam enforces — one truth,
+    /// never a forked copy.
+    static let overridableNoteFields: Set<NoteField> = [
         .preopDiagnosis, .postopDiagnosis, .complications, .dressing, .disposition, .laterality,
     ]
 
@@ -659,7 +674,11 @@ public enum AgentPipeline {
     }
 
     /// Rendered value of a note field, for old-value verification.
-    private static func renderedFieldValue(_ field: NoteField, of note: OpNote) -> String {
+    /// Internal (not private) since mission 2.3: the augmentation layer
+    /// quotes the SAME rendering when building suggestion diffs — the
+    /// note's own value is the ground truth a suggestion quotes, never
+    /// a value the model supplies.
+    static func renderedFieldValue(_ field: NoteField, of note: OpNote) -> String {
         switch field {
         case .preopDiagnosis: return note.preopDiagnosis
         case .postopDiagnosis: return note.postopDiagnosis
