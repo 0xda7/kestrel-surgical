@@ -14,11 +14,13 @@ import SwiftUI
 // by check — and NOTHING here loads or executes a model: the manager
 // manages artifacts only (inference wiring is mission 2.3+).
 
-/// The Settings window's two panes behind ⌘,: the existing inference
-/// pane first (unchanged), the Model Manager second.
+/// The Settings window's panes behind ⌘,: the existing inference pane
+/// first (unchanged), the Model Manager second, and the Procedure
+/// Manager third (mission 3.1 — the practice's own procedures).
 struct SettingsTabsView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var ner: NERModelController
+    @ObservedObject var procedures: ProcedureLibraryController
 
     var body: some View {
         TabView {
@@ -26,6 +28,8 @@ struct SettingsTabsView: View {
                 .tabItem { Label(chrome.s(.settingsInferenceTab), systemImage: "network") }
             ModelManagerPaneView()
                 .tabItem { Label(chrome.s(.settingsModelsTab), systemImage: "shippingbox") }
+            ProcedureManagerPaneView(controller: procedures)
+                .tabItem { Label(chrome.s(.settingsProceduresTab), systemImage: "list.bullet.rectangle") }
         }
     }
 }

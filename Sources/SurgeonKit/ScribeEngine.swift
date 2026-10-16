@@ -113,27 +113,34 @@ public enum ScribeEngine {
     /// is a refusal naming the library, never a closest-match guess: the
     /// review screen offers the library procedures by name and the surgeon
     /// chooses — a wrong procedure silently templates the wrong note.
-    public static func begin(dictation: String) -> ScribeParse {
-        let parsed = DictationParser.parse(dictation)
+    ///
+    /// Mission 3.1: `catalog` adds the practice's active customs — the
+    /// engine consumes them exactly like built-ins (no parallel path);
+    /// `.standard` (built-ins only) is byte-identical to the pre-3.1
+    /// engine.
+    public static func begin(dictation: String,
+                             catalog: ProcedureCatalog = .standard) -> ScribeParse {
+        let parsed = DictationParser.parse(dictation, catalog: catalog)
         return ScribeParse(
             dictation: dictation,
             procedure: parsed.procedure,
             fragments: parsed.fragments,
-            refusals: derivedRefusals(procedure: parsed.procedure, fragments: parsed.fragments))
+            refusals: derivedRefusals(procedure: parsed.procedure, fragments: parsed.fragments, catalog: catalog))
     }
 
     /// Apply one review-screen edit. An invalid edit returns the parse
     /// unchanged plus a refusal naming what was wrong and where to fix it;
     /// a valid edit recomputes the refusal list from the new state, which
     /// is exactly how a correct edit clears an earlier refusal.
-    public static func apply(_ edit: ScribeEdit, to parse: ScribeParse) -> ScribeParse {
+    public static func apply(_ edit: ScribeEdit, to parse: ScribeParse,
+                             catalog: ProcedureCatalog = .standard) -> ScribeParse {
         var fragments = parse.fragments
         var procedure = parse.procedure
         switch edit {
         case .selectProcedure(let id):
-            guard let chosen = ProcedureLibrary.all.first(where: { $0.id == id }) else {
+            guard let chosen = catalog.available.first(where: { $0.id == id }) else {
                 return rejected(parse, because:
-                    "\"\(id)\" is not in the procedure library. Choose one of the \(ProcedureLibrary.all.count) library procedures in the procedure picker.")
+                    "\"\(id)\" is not in the procedure library. Choose one of the \(catalog.available.count) library procedures in the procedure picker.")
             }
             procedure = chosen
         case .setLaterality(let side):
@@ -169,7 +176,7 @@ public enum ScribeEngine {
             dictation: parse.dictation,
             procedure: procedure,
             fragments: fragments,
-            refusals: derivedRefusals(procedure: procedure, fragments: fragments))
+            refusals: derivedRefusals(procedure: procedure, fragments: fragments, catalog: catalog))
     }
 
     /// Build the note, or refuse with a sentence stating what is missing and
@@ -335,10 +342,12 @@ public enum ScribeEngine {
     /// The refusals implied by the state itself (an edit rejection rides on
     /// top of these inside `apply`). Derived fresh on every transition so
     /// the review screen's banners always match what note(from:) would do.
-    private static func derivedRefusals(procedure: SurgicalProcedure?, fragments: OpNoteFragments) -> [String] {
+    private static func derivedRefusals(procedure: SurgicalProcedure?,
+                                        fragments: OpNoteFragments,
+                                        catalog: ProcedureCatalog) -> [String] {
         var refusals: [String] = []
         if procedure == nil {
-            refusals.append("No procedure in the library was recognized in this dictation. Choose the intended procedure from the \(ProcedureLibrary.all.count) library procedures in the procedure picker.")
+            refusals.append("No procedure in the library was recognized in this dictation. Choose the intended procedure from the \(catalog.available.count) library procedures in the procedure picker.")
         }
         if let procedure, procedure.laterality == .required, normalizedSide(fragments.laterality) == nil {
             refusals.append("\(procedure.name) requires a side. Set Left, Right, or Bilateral in the laterality picker before the note can build.")

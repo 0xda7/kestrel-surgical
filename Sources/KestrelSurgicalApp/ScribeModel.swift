@@ -64,7 +64,32 @@ final class ScribeModel: ObservableObject {
 
     private var nerCancellable: AnyCancellable?
 
-    init() {
+    /// Mission 3.1 — the practice procedure library (the sealed store's
+    /// controller, shared with Settings ▸ Procedures). The derivation
+    /// consumes its active customs exactly like built-ins through the
+    /// catalog; deprecated customs never reach a new derivation.
+    let procedures: ProcedureLibraryController?
+
+    /// The catalog the current derivation resolves procedures against
+    /// (built-ins + active customs). Published so the review picker and
+    /// banners re-render the moment the practice library changes.
+    @Published private(set) var procedureCatalog: ProcedureCatalog = .standard
+
+    private var proceduresCancellable: AnyCancellable?
+
+    init(procedures: ProcedureLibraryController? = nil) {
+        self.procedures = procedures
+        // The practice catalog streams in (current value first, then
+        // every change): a procedure added or deprecated in Settings
+        // reaches the very next derivation and picker render.
+        if let procedures {
+            procedureCatalog = procedures.catalog
+            proceduresCancellable = procedures.$catalog
+                .sink { [weak self] catalog in
+                    self?.procedureCatalog = catalog
+                    self?.objectWillChange.send()
+                }
+        }
         // Live partial results stream into the dictation field while
         // recording; controller changes re-render the views that show
         // dictation state (nested ObservableObject, forwarded).
@@ -473,7 +498,9 @@ final class ScribeModel: ObservableObject {
                 dictation: dictation,
                 edits: editsSinceParse,
                 restoredParse: restoredParseSeed,
-                commsLanguage: commsLanguage))
+                commsLanguage: commsLanguage,
+                customProcedures: procedureCatalog.customProcedures.isEmpty
+                    ? nil : procedureCatalog.customProcedures))
     }
 
     /// A review state restored wholesale (undo/redo, version restore)
@@ -594,7 +621,7 @@ final class ScribeModel: ObservableObject {
     /// own runs the SAME typed comms step for it (never a guess).
     func pipelineComms(procedureID: String) -> CommsOutcome {
         guard let output = pipelineOutput else {
-            return .refused(AgentPipeline.commsRefusalWithoutProcedure())
+            return .refused(AgentPipeline.commsRefusalWithoutProcedure(catalog: procedureCatalog))
         }
         if output.parse.procedure?.id == procedureID {
             return output.comms

@@ -12,6 +12,10 @@ public enum LateralityKind: String, Codable, Sendable {
     case required
 }
 
+/// All three kinds, declaration order — the procedure manager's picker
+/// and the import validator iterate the closed set (mission 3.1).
+extension LateralityKind: CaseIterable {}
+
 /// One library procedure with exactly the documentation flags the op-note
 /// builder gates on. Stable `id` so notes and CPT suggestions can reference
 /// procedures across app versions.
@@ -24,6 +28,25 @@ public struct SurgicalProcedure: Sendable, Codable, Identifiable {
     public let requiresImplantFields: Bool
     public let requiresTourniquetField: Bool
     public let cptCode: String?
+
+    /// Public construction so the practice-procedure store (mission 3.1)
+    /// and its import codec can build procedure values from practice
+    /// data. The fifty built-ins above remain static, check-pinned data —
+    /// constructibility is not mutability; the store refuses any write
+    /// that claims a built-in id.
+    public init(id: String, name: String, synonyms: [String],
+                bodyRegion: String, laterality: LateralityKind,
+                requiresImplantFields: Bool, requiresTourniquetField: Bool,
+                cptCode: String?) {
+        self.id = id
+        self.name = name
+        self.synonyms = synonyms
+        self.bodyRegion = bodyRegion
+        self.laterality = laterality
+        self.requiresImplantFields = requiresImplantFields
+        self.requiresTourniquetField = requiresTourniquetField
+        self.cptCode = cptCode
+    }
 }
 
 /// The procedure library: the fifty procedures Kestrel Surgical documents
