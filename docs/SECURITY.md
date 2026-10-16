@@ -5,9 +5,22 @@
 ## Local-only, by construction
 
 - The deterministic core (`SurgeonKit`) is Foundation/CryptoKit only — no network capability exists in it. The op-note pipeline (parse → build → code → de-identify → export) never calls a model, never reads a clock for content, never touches the network.
-- The app performs **one** possible network operation: the Settings pane's Test Connection, a single `GET {endpoint}/models` against the locally-configured endpoint, fired only when clicked. The endpoint defaults to a loopback address, invalid stored values fail safe to the default, and **validation refuses every non-loopback host** — cloud, LAN, and 127-prefixed look-alikes (`127.evil.com`) alike — so no address that is not this Mac can even be saved (`testProviderEndpointRefusesNonLoopbackHosts`). Nothing in the product depends on the probe's outcome.
+- The app has exactly **two network surfaces** (both in Settings, both operator-facing):
+  1. **The inference seam** — the Settings ▸ Inference Test Connection probe and consent-gated model calls. The endpoint defaults to a loopback address, invalid stored values fail safe to the default, and **validation refuses every non-loopback host** — cloud, LAN, and 127-prefixed look-alikes (`127.evil.com`) alike — so no address that is not this Mac can even be saved. Every model call additionally requires consent granted in the pane and commits a content-free `modelCall` audit entry (endpoint, model, byte counts — never content). Nothing in the product depends on the probe's outcome.
+  2. **Model-artifact downloads** — Settings ▸ Models, operator-initiated only (the Download button). Fetches pull from the pinned catalog hosts (huggingface.co) over https, send no request body and nothing about any patient, and verify every byte against the catalog's pinned SHA-256 before install — a compromised CDN or redirect target can serve bytes, but the digest pin refuses them. Each download commits a `modelDownload` audit entry (host, bytes, digest, outcome).
+
+  This **artifact-download egress** is stated beside the loopback claim so the claim is never read as "no bytes ever leave this Mac": model *files* cross the network when the operator asks for them; patient data never does. (Release publishing itself is operator tooling outside the app — `tools/publish-release.sh`.)
 - Dictation is on-device only: the speech request sets `requiresOnDeviceRecognition` unconditionally and there is no server fallback anywhere in the code. No microphone → refusal → typing.
 - No telemetry, no analytics, no crash reporting, no auto-update phone-home. Nothing is sent anywhere.
+
+### Known accepted residuals (wave-2 report, reviewed 2026-10-16)
+
+Three LOW findings were reviewed and **accepted rather than fixed** — recorded
+here so the acceptance is durable, not buried in a mission journal:
+
+- **F6 — model bytes inside our own discard notices.** When the endpoint proposes a malformed entry, the field name (capped at 40 characters) or an invalid laterality value (bounded by the 2,000-character payload cap, with control/bidi/zero-width scalars refused upstream) is interpolated into the refusal sentence on the review surface. Accepted: display-only, length-bounded, scalar-filtered, and reachable only from an endpoint the operator configured on this Mac.
+- **F7 — consent withdrawal cannot stop an in-flight call.** Consent is checked before every attempt; a call already running when consent is withdrawn completes (bounded by the 10-second chat budget), is audited, and every later attempt refuses. Accepted: the exposure window is one call, and the seam fails closed afterwards.
+- **F11 — loopback parser edge forms.** Integer-IP forms (`2130706433`, `0x7f000001`), short octet forms (`127.1`), `0.0.0.0`, and `localhost.` are refused; leading-zero octets (`127.000.000.001`) and userinfo (`user@127.0.0.1`) are accepted because every address they can reach is loopback. The full battery is pinned in the gate (`BurnDownChecks`), so the strict-allow posture is proven, not incidental.
 
 ## PHI handling
 
