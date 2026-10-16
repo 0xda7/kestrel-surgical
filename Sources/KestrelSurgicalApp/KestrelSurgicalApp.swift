@@ -110,6 +110,38 @@ struct KestrelSurgicalApp: App {
                         }
                     }
                 }
+                // Mission 4.4 — the File ▸ Data surface's confirmations,
+                // on the main window: restore (the operator picked a
+                // backup directory in the open panel) and the whole-store
+                // wipe. Same sentences, same controller, one truth with
+                // the Settings ▸ Data tab.
+                .confirmationDialog(
+                    chromeLanguage.s(.dataRestoreConfirmTitle),
+                    isPresented: Binding(
+                        get: { dataLifecycle.menuRestoreTarget != nil },
+                        set: { if !$0 { dataLifecycle.menuRestoreTarget = nil } }),
+                    titleVisibility: .visible
+                ) {
+                    Button(chromeLanguage.s(.dataRestoreConfirmButton)) {
+                        if let target = dataLifecycle.menuRestoreTarget {
+                            dataLifecycle.menuRestoreTarget = nil
+                            dataLifecycle.performRestore(from: target)
+                        }
+                    }
+                } message: {
+                    Text(chromeLanguage.s(.dataRestoreConfirmMessage))
+                }
+                .confirmationDialog(
+                    chromeLanguage.s(.dataWipeStoreConfirmTitle),
+                    isPresented: $dataLifecycle.menuWipeDialogWanted,
+                    titleVisibility: .visible
+                ) {
+                    Button(chromeLanguage.s(.menuWipeStore), role: .destructive) {
+                        dataLifecycle.wipeStore()
+                    }
+                } message: {
+                    Text(chromeLanguage.s(.dataWipeStoreConfirmMessage))
+                }
         }
         .defaultSize(width: 1120, height: 700)
         .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter,
@@ -228,12 +260,18 @@ private struct WorkspaceCommands: Commands {
                 Button(chrome.s(.menuPatientSheet)) { exporter.requestPatientSheet(model: model) }
                     .disabled(model.parse?.procedure == nil)
             }
-            // Mission 4.4 — the store's life cycle. One command, the
-            // same path Settings ▸ Data drives: seal a verified,
-            // timestamped backup (never torn), then the notice says
-            // what landed. Restore, retention, and wipe live on the
-            // Data pane behind their own confirmations.
-            Section {
+            // Mission 4.4 — File ▸ Data, the store's life cycle: seal a
+            // verified backup, restore one all-or-nothing behind its
+            // confirmation, wipe the store behind its own. The same
+            // controller and the same sentences Settings ▸ Data uses —
+            // one truth, two surfaces.
+            Section(chrome.s(.menuDataSection)) {
+                Button(chrome.s(.menuRestoreBackup)) { data.chooseBackupToRestore() }
+                    .disabled(data.store == nil)
+                    .help(chrome.s(.menuRestoreBackup))
+                Button(chrome.s(.menuWipeStore)) { data.menuWipeDialogWanted = true }
+                    .disabled(data.store == nil)
+                    .help(chrome.s(.menuWipeStore))
                 Button(chrome.s(.menuBackUpCaseStore)) { data.backupNow() }
                     .disabled(data.store == nil)
                     .help(chrome.s(.menuBackUpCaseStore))

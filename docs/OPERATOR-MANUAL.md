@@ -106,7 +106,7 @@ Everything user-authored lives in these places:
 | Audit trail | `~/Library/Application Support/Kestrel Surgical/audit/` |
 | Preferences (language, onboarding, inference endpoint) | `defaults export com.northlatch.kestrel-surgical prefs.plist` |
 
-### Back up (Settings ▸ Data, or File ▸ Back Up Case Store)
+### Back up (File ▸ Data ▸ Back Up Case Store, or Settings ▸ Data)
 
 One command seals a timestamped backup of the whole case store directory
 into `Backups/` (name like `case-store-2026-10-16-154233`). The copy is
@@ -117,7 +117,7 @@ name — a running app (or a Finder window) never sees a torn backup, and
 only backups that verify are ever offered for restore. The audit trail
 records each backup (file count, byte count, backup name).
 
-### Restore (Settings ▸ Data — all-or-nothing)
+### Restore (File ▸ Data ▸ Restore Backup…, or Settings ▸ Data — all-or-nothing)
 
 Restore REPLACES the entire case store with the backup's contents — it
 never merges. Before anything is touched, every file in the backup is
@@ -134,6 +134,7 @@ safety copy yourself once you trust the restore.
 ### Secure wipe — what is guaranteed, honestly
 
 Case deletion (Settings ▸ Data ▸ Secure wipe) and whole-store wipe
+(File ▸ Data ▸ Securely Wipe Case Store… or Settings ▸ Data)
 overwrite every file in place with three fsynced passes (zeros, ones,
 random) across its full length BEFORE removing it. That is the
 guarantee: the bytes the volume serves for that file name no longer hold
@@ -154,9 +155,13 @@ When enabled, expiry is computed from the store's manifest facts only
 (each case's status and last-updated timestamp — never decrypted
 content): signed cases older than the auto-archive window are archived
 through the app's ordinary archive path, and archived cases older than
-the purge window are securely wiped as above. Every retention run is
-audited with counts. Saving an invalid window (less than one day)
-refuses; a damaged policy file refuses and never resets itself.
+the purge window are securely wiped as above. An enabled policy applies
+at launch and the moment you save it — that is the "auto" in
+auto-archive, and it exists ONLY because you flipped the explicit
+enable; a disabled or absent policy never runs anything. Every
+retention run is audited with counts and reports what it archived and
+purged. Saving an invalid window (less than one day) refuses; a damaged
+policy file refuses and never resets itself.
 
 Back up the audit trail and preferences as before (`cp -R` the `audit/`
 directory; `defaults export` for preferences). Notes are exported by the

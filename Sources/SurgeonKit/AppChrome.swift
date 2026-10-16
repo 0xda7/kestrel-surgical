@@ -308,6 +308,11 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case licenseImportHint
     case licenseLocalOnlyNote
     case licenseSeatsHonestyNote
+    case dataBackupsLocationFormat
+    case dataRetentionRanFormat
+    case menuDataSection
+    case menuRestoreBackup
+    case menuWipeStore
     case eulaSheetTitle
     case eulaSheetPreamble
     case eulaAcceptButton
@@ -776,6 +781,11 @@ public enum AppChrome {
             .licenseImportHint: "A license file is two lines: the JSON claims, then the signature — issued by Northlatch Labs with the production or the pilot signing key.",
             .licenseLocalOnlyNote: "Validation is offline and local-only: the file stays on this Mac, no server is contacted, and no network is used anywhere in licensing.",
             .licenseSeatsHonestyNote: "Seats are licensed honestly, not enforced: this product has no multi-user infrastructure yet, so the count is displayed exactly as signed and nothing more is claimed.",
+            .dataBackupsLocationFormat: "Backups are sealed, verified, and listed from %@",
+            .dataRetentionRanFormat: "Retention ran: %1$ld case(s) auto-archived, %2$ld case(s) purged.",
+            .menuDataSection: "Data",
+            .menuRestoreBackup: "Restore Backup…",
+            .menuWipeStore: "Securely Wipe Case Store…",
             .eulaSheetTitle: "End User License Agreement",
             .eulaSheetPreamble: "Kestrel Surgical is used under the EULA summarized below, rendered faithfully from the shipped template. Acceptance is recorded on this Mac before first clinical use — by name, version, and time — and the full text ships with the documentation.",
             .eulaAcceptButton: "Accept",
@@ -1228,6 +1238,11 @@ public enum AppChrome {
             .licenseImportHint: "Un archivo de licencia son dos líneas: los datos JSON y la firma — emitido por Northlatch Labs con la clave de firma de producción o con la piloto.",
             .licenseLocalOnlyNote: "La validación es sin conexión y solo local: el archivo permanece en este Mac, no se contacta con ningún servidor y no se usa red alguna en el licenciamiento.",
             .licenseSeatsHonestyNote: "Los puestos están licenciados con honestidad, no se aplican: este producto aún no tiene infraestructura multiusuario, así que el número se muestra exactamente como fue firmado y no se afirma nada más.",
+            .dataBackupsLocationFormat: "Las copias se sellan, verifican y listan desde %@",
+            .dataRetentionRanFormat: "Retención ejecutada: %1$ld caso(s) autoarchivado(s), %2$ld caso(s) purgado(s).",
+            .menuDataSection: "Datos",
+            .menuRestoreBackup: "Restaurar copia…",
+            .menuWipeStore: "Borrar de forma segura el almacén de casos…",
             .eulaSheetTitle: "Acuerdo de licencia de usuario final",
             .eulaSheetPreamble: "Kestrel Surgical se usa conforme al EULA resumido abajo, reproducido fielmente de la plantilla entregada. La aceptación queda registrada en este Mac antes del primer uso clínico — con nombre, versión y hora — y el texto completo se entrega con la documentación.",
             .eulaAcceptButton: "Aceptar",

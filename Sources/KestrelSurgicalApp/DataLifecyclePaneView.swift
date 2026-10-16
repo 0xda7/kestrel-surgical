@@ -45,6 +45,32 @@ final class DataLifecycleController: ObservableObject {
     @Published var restoreTarget: CaseBackupReceipt?
     @Published var wipeStoreDialogWanted = false
 
+    /// The File ▸ Data surface's dialog state: the backup directory
+    /// the operator chose in the open panel (restore) and the store
+    /// wipe's confirmation. Separate flags from the pane's so two
+    /// surfaces can never double-fire one dialog.
+    @Published var menuRestoreTarget: URL?
+    @Published var menuWipeDialogWanted = false
+
+    /// File ▸ Restore Backup…: the open panel starts in the backups
+    /// root (only sealed, verified backups live there by construction);
+    /// the operator's pick only ARMS the restore — the confirmation
+    /// dialog on the main window is the go, and a corrupt or torn
+    /// pick refuses with its exact finding through the same core.
+    func chooseBackupToRestore() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = lifecycle.backupsRoot
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        menuRestoreTarget = url
+    }
+
+    /// Where sealed backups live — the Data tab displays it so the
+    /// manual's §5 path and the UI never disagree.
+    var backupsRootPath: String { lifecycle.backupsRoot.path }
+
     /// Arm the per-case wipe dialog from the picker's selection: the
     /// pick never destroys anything by itself — only the dialog's
     /// destructive button does.
@@ -58,6 +84,13 @@ final class DataLifecycleController: ObservableObject {
         refresh()
         if let stored = try? lifecycle.loadRetentionPolicy() {
             policy = stored
+        }
+        // The auto half of "auto-archive", honestly gated: an EXPLICITLY
+        // enabled policy applies at launch; a disabled or absent policy
+        // (the default) runs nothing — nothing ever deletes without the
+        // operator's explicit enable (check-pinned in SurgeonKit).
+        if policy.enabled, let store {
+            applyRetention()
         }
     }
 
@@ -90,8 +123,15 @@ final class DataLifecycleController: ObservableObject {
     /// in-memory CaseStore is re-loaded through its ordinary path —
     /// the restored store is a first-class store, never special-cased.
     func restore(_ receipt: CaseBackupReceipt) {
+        performRestore(from: receipt.directory)
+    }
+
+    /// The File ▸ Restore Backup… path: the operator chose a backup
+    /// directory in the open panel; the same restore core, the same
+    /// refusals verbatim.
+    func performRestore(from directory: URL) {
         do {
-            _ = try lifecycle.restore(from: receipt.directory)
+            _ = try lifecycle.restore(from: directory)
             _ = try? store?.load()
             notice = nil
             refresh()
@@ -103,14 +143,43 @@ final class DataLifecycleController: ObservableObject {
 
     /// Save the retention policy — the ONLY writer, fired by the
     /// operator's Save click. Invalid windows refuse; the refusal is
-    /// the notice.
+    /// the notice. An enabled policy applies the moment it is saved
+    /// (the click IS the operator's action); a disabled one just sits
+    /// there — nothing runs.
     func savePolicy() {
         do {
             try lifecycle.saveRetentionPolicy(policy)
             policySaved = true
             notice = nil
+            if policy.enabled, let store {
+                applyRetention()
+            }
         } catch {
             policySaved = false
+            notice = "\(error)"
+        }
+    }
+
+    /// What the last retention run did, for the pane's report line.
+    @Published private(set) var retentionReport: (archived: Int, purged: Int)?
+
+    /// Apply the stored policy once, report what it did. Archived and
+    /// purged counts are surfaced (the audit trail carries the same
+    /// run); refusals — an unprovable audit trail, a moved-on row —
+    /// render verbatim and stop the run. Called at launch and on save,
+    /// both gated on the operator's explicit enable.
+    func applyRetention() {
+        guard let store else { return }
+        do {
+            switch try lifecycle.applyRetentionPolicy(to: store) {
+            case .disabled:
+                break  // the policy is off: nothing ran, nothing to say
+            case .applied(let archived, let purged):
+                notice = nil
+                retentionReport = (archived.count, purged.count)
+                refresh()
+            }
+        } catch {
             notice = "\(error)"
         }
     }
@@ -194,6 +263,11 @@ struct DataLifecyclePaneView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Text(String(format: chrome.s(.dataBackupsLocationFormat),
+                        controller.backupsRootPath))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
             Text(chrome.s(.dataRetentionFactsNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -276,6 +350,14 @@ struct DataLifecyclePaneView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+            if let report = controller.retentionReport {
+                // What the last enabled run actually did — the same
+                // counts the audit trail holds, said to the operator.
+                Text(String(format: chrome.s(.dataRetentionRanFormat),
+                            report.archived, report.purged))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }

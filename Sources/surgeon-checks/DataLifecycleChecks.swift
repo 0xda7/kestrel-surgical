@@ -628,17 +628,31 @@ extension SurgeonChecks {
         }
 
         // The UI surfaces: the Data tab, the honesty note, the
-        // confirmations, the File ▸ command.
+        // confirmations, the backup location display, and the full
+        // File ▸ Data section (back up, restore, wipe).
         let tabs = try dataLifecycleSource("Sources/KestrelSurgicalApp/ModelManagerPaneView.swift")
         XCTAssertTrue(tabs.contains("settingsDataTab"), "Settings carries the Data tab")
         let pane = try dataLifecycleSource("Sources/KestrelSurgicalApp/DataLifecyclePaneView.swift")
         XCTAssertTrue(pane.contains("dataWipeHonestyNote"),
                       "the SSD reality is stated in the UI, not only the manual")
+        XCTAssertTrue(pane.contains("dataBackupsLocationFormat"),
+                      "the Data tab shows WHERE backups live, matching the manual's §5 path")
         XCTAssertGreaterThanOrEqual(pane.components(separatedBy: "confirmationDialog").count - 1, 3,
                        "restore, case wipe, and store wipe each run behind a confirmation")
+        // Retention applies only through the operator's explicit
+        // enable: both application sites (launch and save) are gated
+        // on policy.enabled, and the apply call goes through the
+        // check-pinned SurgeonKit core.
+        XCTAssertTrue(pane.components(separatedBy: "if policy.enabled").count - 1 >= 2,
+                      "retention runs at launch and on save, each gated on the explicit enable")
+        XCTAssertTrue(pane.contains("applyRetentionPolicy(to:"),
+                      "the app drives the check-pinned retention core, not a copy of it")
         let app = try dataLifecycleSource("Sources/KestrelSurgicalApp/KestrelSurgicalApp.swift")
-        XCTAssertTrue(app.contains("menuBackUpCaseStore"),
-                      "File ▸ carries the one-click Back Up Case Store command")
+        for menuPin in ["menuDataSection", "menuBackUpCaseStore", "menuRestoreBackup",
+                        "menuWipeStore", "NSOpenPanel"] {
+            XCTAssertTrue(app.contains(menuPin) || pane.contains(menuPin),
+                          "File ▸ Data carries '\(menuPin)' — back up, restore, and wipe")
+        }
 
         // Every new key is a parity-audited pair.
         for key: AppChromeKey in [.settingsDataTab, .dataIntro, .dataBackupSection,
@@ -652,7 +666,9 @@ extension SurgeonChecks {
                                   .dataWipeCasePickerLabel, .dataWipeCaseButton, .dataWipeCaseConfirmTitle,
                                   .dataWipeCaseConfirmMessage, .dataWipeStoreButton, .dataWipeStoreConfirmTitle,
                                   .dataWipeStoreConfirmMessage, .dataWipeHonestyNote, .dataNoticePrefix,
-                                  .menuBackUpCaseStore] {
+                                  .dataBackupsLocationFormat, .dataRetentionRanFormat,
+                                  .menuDataSection, .menuBackUpCaseStore, .menuRestoreBackup,
+                                  .menuWipeStore] {
             auditLocalizedPair(AppChrome.string(key, language: .en),
                                AppChrome.string(key, language: .es),
                                "appChrome.\(key.rawValue)")
