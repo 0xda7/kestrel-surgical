@@ -247,6 +247,22 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case nerModelLoadFailedLine
     case nerModelPathCaption
     case nerModelPathLabel
+    // Augmentation passes (mission 2.3): quarantined AI suggestions
+    case augSuggestHeading
+    case augQuarantineNote
+    case augGetSuggestions
+    case augGetSuggestionsHelp
+    case augRunning
+    case augNoticesHeading
+    case augPassFieldExtraction
+    case augPassDiscrepancyCheck
+    case augPassMissingFieldPrompt
+    case augPassProsePolish
+    case augCurrentLabel
+    case augProposedLabel
+    case augAccept
+    case augAcceptHelp
+    case augModelAssistedTag
 }
 
 public enum AppChrome {
@@ -473,6 +489,22 @@ public enum AppChrome {
             .nerModelLoadFailedLine: "Installed and verified, but the runtime refused to load it — rules-only protection is fully active.",
             .nerModelPathCaption: "The operator installs this model by hand per OPERATOR-MANUAL §7. The app never downloads it.",
             .nerModelPathLabel: "Artifact path",
+            // Augmentation passes (mission 2.3)
+            .augSuggestHeading: "AI suggestions (quarantined)",
+            .augQuarantineNote: "Nothing enters the note until you accept it. Unaccepted or rejected suggestions never touch the note.",
+            .augGetSuggestions: "Get AI Suggestions",
+            .augGetSuggestionsHelp: "Ask the local endpoint for quarantined field suggestions",
+            .augRunning: "Asking the local endpoint…",
+            .augNoticesHeading: "Model status",
+            .augPassFieldExtraction: "Field extraction",
+            .augPassDiscrepancyCheck: "Dictation check",
+            .augPassMissingFieldPrompt: "Missing fields",
+            .augPassProsePolish: "Prose polish",
+            .augCurrentLabel: "Current",
+            .augProposedLabel: "Proposed",
+            .augAccept: "Accept",
+            .augAcceptHelp: "Accept this suggestion into the note through the override trail",
+            .augModelAssistedTag: "Model-assisted",
         ]
     }
 
@@ -688,6 +720,22 @@ public enum AppChrome {
             .nerModelLoadFailedLine: "Instalado y verificado, pero el entorno de ejecución se negó a cargarlo — la protección con solo reglas está plenamente activa.",
             .nerModelPathCaption: "El operador instala este modelo a mano según el MANUAL DEL OPERADOR §7. La aplicación nunca lo descarga.",
             .nerModelPathLabel: "Ruta del artefacto",
+            // Augmentation passes (mission 2.3)
+            .augSuggestHeading: "Sugerencias de IA (en cuarentena)",
+            .augQuarantineNote: "Nada entra en la nota hasta que usted lo acepte. Las sugerencias no aceptadas o rechazadas nunca tocan la nota.",
+            .augGetSuggestions: "Obtener sugerencias de IA",
+            .augGetSuggestionsHelp: "Pedir al servidor local sugerencias de campos en cuarentena",
+            .augRunning: "Consultando el servidor local…",
+            .augNoticesHeading: "Estado del modelo",
+            .augPassFieldExtraction: "Extracción de campos",
+            .augPassDiscrepancyCheck: "Verificación del dictado",
+            .augPassMissingFieldPrompt: "Campos faltantes",
+            .augPassProsePolish: "Pulido de redacción",
+            .augCurrentLabel: "Actual",
+            .augProposedLabel: "Propuesto",
+            .augAccept: "Aceptar",
+            .augAcceptHelp: "Aceptar esta sugerencia en la nota a través del registro de cambios",
+            .augModelAssistedTag: "Asistido por modelo",
         ]
     }
 }

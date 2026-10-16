@@ -886,18 +886,24 @@ extension SurgeonChecks {
         }
     }
 
-    // MARK: - AC6: the 2.1 model seam stays empty
+    // MARK: - AC6: the 2.1 model seam — one conformor, never the client
 
-    /// The endpoint client is transport only — it gains NO conformor to
-    /// the 2.1 model seam (augmentation passes are mission 2.3), and
-    /// the seam itself is exactly as 2.1 landed it.
+    /// The endpoint client is transport only — it conforms to nothing
+    /// on the 2.1 model seam. Since mission 2.3 the seam carries its
+    /// one requirement and exactly ONE conformor exists:
+    /// `EndpointModelAssist`, a separate adapter that routes every
+    /// call THROUGH this client (consent, seam, audit stay the
+    /// client's; pinned by AgentOutputChecks and the pipeline suite's
+    /// seam check). The client itself stays seam-clean.
     func testClientGainsNoModelSeamConformor() throws {
         let client = try endpointSource("Sources/SurgeonKit/EndpointClient.swift")
         XCTAssertFalse(client.contains("ModelAssistProvider"),
-                       "the endpoint client must not conform to the model seam — augmentation is 2.3")
+                       "the endpoint client must not conform to the model seam — the one conformor is the EndpointModelAssist adapter that routes through it")
         let pipeline = try endpointSource("Sources/SurgeonKit/AgentPipeline.swift")
-        XCTAssertTrue(pipeline.contains("public protocol ModelAssistProvider: Sendable {}"),
-                      "the seam stays exactly as mission 2.1 landed it")
+        XCTAssertTrue(pipeline.contains("public protocol ModelAssistProvider: Sendable {"),
+                      "the seam stays declared in the pipeline file, now carrying mission 2.3's assist requirement")
+        XCTAssertTrue(pipeline.contains("func assist(_ request: ModelAssistRequest) async -> Result<ModelAssistAnswer, EndpointCallError>"),
+                      "the seam's one requirement is the assist call — typed input, typed answer, the client's honest errors")
     }
 
     static let __endpointClientCheckSet = CheckSet(

@@ -407,13 +407,23 @@ extension SurgeonChecks {
         let sources = try nerLinkAllSources()
         let production = sources.filter { !$0.name.hasPrefix("surgeon-checks/") }
         let writers = production.filter { $0.text.contains("origin: .modelAssisted") }.map(\.name)
-        XCTAssertEqual(writers, ["SurgeonKit/NERLink.swift"],
-                       "exactly one production file writes .modelAssisted, and it is the link layer")
-        // The writer is acceptance-gated in source: the stamp lives
-        // behind resolve's accepted-set check.
+        // Mission 2.3 truth: TWO legitimate writers, both acceptance-gated —
+        // the link layer (surgeon-ACCEPTED model de-ID candidates) and the
+        // augmentation acceptance stamp (surgeon-ACCEPTED field suggestions,
+        // behind a pipeline-verified override; AgentOutputChecks pins it).
+        XCTAssertEqual(writers, ["SurgeonKit/AgentAugmentation.swift", "SurgeonKit/NERLink.swift"],
+                       "exactly two production files write .modelAssisted, each acceptance-gated: the link layer and the augmentation stamp")
+        // The link layer's writer is acceptance-gated in source: the stamp
+        // lives behind resolve's accepted-set check.
         let link = try nerLinkSource("Sources/SurgeonKit/NERLink.swift")
         XCTAssertTrue(link.contains("accepted.contains(suggestion.id)"),
                       "the stamp must be reachable only through the accepted set")
+        // The augmentation writer is acceptance-gated the same way: the
+        // stamp requires an accepted suggestion AND an override the
+        // pipeline verified and recorded.
+        let augmentation = try nerLinkSource("Sources/SurgeonKit/AgentAugmentation.swift")
+        XCTAssertTrue(augmentation.contains("appliedOverrides.contains"),
+                      "the augmentation stamp must be reachable only through the pipeline-verified override trail")
     }
 
     /// Every NER chrome key exists in both languages, non-empty, with
