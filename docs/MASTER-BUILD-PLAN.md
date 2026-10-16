@@ -134,10 +134,41 @@ gate + drill + red-team per wave). Check-count trajectory is the progress metric
   free, and they are why the claims in our docs are true.
 
 ## 7. Standing risks & owners
-
 | Risk | Owner | Standing mitigation |
 |---|---|---|
 | Operator machine busy (engine running) | Operator | Wave waits or operator authorizes |
-| Developer ID absent | Operator | 5.3 ships universal ad-hoc; notarization is a purchase-triggered mission |
+| Developer ID absent | Architect | 5.3's publish-release.sh is self-guarding: the day a Developer ID identity exists in the keychain, the same script signs + notarytool-submits + staples. Until then: checksum-verified universal DMG on the private release channel (pilot-grade) |
+| EULA legal review | Architect | Shipped: EULA + Pilot Evaluation Agreement templates (docs/LEGAL/), counsel-review markers; pilot phase runs on the Pilot Agreement (no fee → liability cap at $0) |
+| Design partner acquisition | Architect | Shipped: full outbound kit (docs/partner-kit/) + live landing page; operator sends ready drafts (the one human step) |
 | Model quality on practice hardware | Architect | G5 + deterministic floor; endpoint is swappable per practice |
-| Solo-keyperson continuity | Architect | Missions, gate, this plan — any engineer can inherit |
+| Solo-keyperson continuity | Architect | Missions, gate, this plan + private remote (github.com/0xda7/kestrel-surgical) as offsite backup — any engineer can inherit |
+
+### 7.1 Operator directive 2026-10-16 — zero-budget GTM ownership
+
+The operator overruled the earlier "operator-owned walls" framing: every
+external dependency gets an architect-owned zero-budget path, built up to the
+last automatable step. Executed same day:
+
+1. **Licensing E2E without the production pass phrase** — pilot signing key
+   generated (`~/KimiK3_Nvidia/KESTREL-SURGICAL-PILOT-SIGNING-KEY.txt`, 0600,
+   raw Ed25519; public half `W3ptLu2NN8E2m+t0eVYYKP7B9A2Y2a45QBaO9eYH1b8=`),
+   a real pilot license signed and openssl-verified. Mission 4.3 amended:
+   bake production + pilot public keys; in-app E2E acceptance uses
+   `~/KimiK3_Nvidia/pilot-license.txt`; the operator's pass-phrase step
+   remains only for production licenses (scripted, 30 seconds, launch day).
+2. **Legal instruments shipped** — docs/LEGAL/EULA-TEMPLATE.md +
+   PILOT-EVALUATION-AGREEMENT-TEMPLATE.md, matched to check-pinned product
+   claims, plainly marked for counsel review before paid production use.
+3. **Distribution channel live** — private remote `0xda7/kestrel-surgical`
+   (main + rc tags pushed; also the offsite backup), and
+   `tools/publish-release.sh`: clean-tree/tag preconditions, DMG + SHA256SUMS,
+   gh release with post-verify download-and-rechecksum, notarization
+   self-guarding on Developer ID presence.
+4. **Partner funnel live** — docs/partner-kit/ (ICP, outreach sequence,
+   objection table) + public landing page
+   https://0xda7.github.io/kestrel-surgical-site/ (verified HTTP 200).
+
+Standing truth this directive does NOT waive: notarization itself cannot run
+without Apple-issued credentials (the script is ready the day they exist);
+counsel sign-off is still required before paid EULA use; the outreach emails
+are sent by the operator, not the factory.

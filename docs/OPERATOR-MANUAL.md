@@ -50,6 +50,29 @@ openssl pkeyutl -sign -inkey "$KEY" -rawin -in claims.json | base64 > sig.b64
 
 Claims fields: `product` must be exactly `kestrel-surgical`; `expiresAt` is ISO-8601 UTC; `licensee` is free text shown to the surgeon.
 
+### Pilot licenses (no pass phrase needed — added 2026-10-16)
+
+For pilot-program licenses there is a dedicated **pilot signing key**:
+`~/KimiK3_Nvidia/KESTREL-SURGICAL-PILOT-SIGNING-KEY.txt` (0600, unencrypted
+PKCS#8 Ed25519, outside the repo, never commit). Unencrypted is deliberate:
+issuing pilot licenses is scriptable with no operator interaction, and a
+stolen pilot key grants nothing the app does not already grant (licenses fail
+open to trial). The production key above stays pass-phrase-protected and is
+the only one that signs paid licenses.
+
+```bash
+KEY=~/KimiK3_Nvidia/KESTREL-SURGICAL-PILOT-SIGNING-KEY.txt
+printf '%s' '{"product":"kestrel-surgical","licensee":"PILOT — Practice Name","expiresAt":"2027-12-31T00:00:00Z"}' > claims.json
+openssl pkeyutl -sign -inkey "$KEY" -rawin -in claims.json | base64 > sig.b64
+{ cat claims.json; printf '\n'; cat sig.b64; } > license.txt
+```
+
+No pass-phrase prompt. The pilot key's raw public half (base64, for baking in
+the app beside the production key in mission 4.3):
+`W3ptLu2NN8E2m+t0eVYYKP7B9A2Y2a45QBaO9eYH1b8=`. A reference pilot license
+signed and verified with this exact key lives at
+`~/KimiK3_Nvidia/pilot-license.txt`.
+
 ## 4. The audit trail
 
 Location: `~/Library/Application Support/Kestrel Surgical/audit/`
