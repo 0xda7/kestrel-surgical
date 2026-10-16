@@ -202,8 +202,10 @@ extension SurgeonChecks {
         REVIEWED RENDERING — the bytes the surgeon saw, accepted
         suggestion included, exports carry, and the clipboard copies.
         """
+        let walkthrough = w2CompletingWalkthrough()
         let signed = try store.sign(id: created.id, surgeon: "Dr. Sign",
-                                    renderedNote: reviewed, now: w2Instant)
+                                    renderedNote: reviewed, walkthrough: walkthrough,
+                                    now: w2Instant)
         XCTAssertEqual(signed.signedNote, reviewed,
                        "F4: the sign seam must freeze the REVIEWED rendering, not a re-derivation")
 
@@ -211,7 +213,8 @@ extension SurgeonChecks {
         let (store2, directory2, _) = w2FreshStore()
         defer { try? FileManager.default.removeItem(at: directory2) }
         let created2 = try store2.createCase(title: "F4 nil floor", dictation: w2Dictation)
-        let signed2 = try store2.sign(id: created2.id, surgeon: "Dr. Sign", now: w2Instant)
+        let signed2 = try store2.sign(id: created2.id, surgeon: "Dr. Sign",
+                                      walkthrough: walkthrough, now: w2Instant)
         let output = AgentPipeline.run(
             input: PipelineInput(dictation: w2Dictation, commsLanguage: .en))
         guard case .built(let note) = output.note else {
@@ -330,6 +333,22 @@ extension SurgeonChecks {
         let model = sources["ScribeModel.swift"] ?? ""
         XCTAssertTrue(model.contains("var agentOutputGateBlocker"),
                       "F1: the accessor the boundaries consult exists on the model")
+    }
+
+
+    /// The walkthrough that completes the fixture dictation's own
+    /// interlocks (every cataloged never-event checked; laterality
+    /// confirmed where the case implies it) — mission 3.3's seam.
+    private func w2CompletingWalkthrough() -> InterlockWalkthrough {
+        let parse = ScribeEngine.begin(dictation: w2Dictation)
+        let events = (parse.procedure.map(NeverEventCatalog.events(for:)) ?? []).flatMap { $0 }.map(\.id)
+        let bilateralImplied = parse.fragments.laterality?.lowercased() == "bilateral"
+        return InterlockWalkthrough(
+            lateralityConfirmation: bilateralImplied
+                ? LateralityConfirmation(side: "bilateral", surgeon: "Dr. Check",
+                                         at: w2Instant)
+                : nil,
+            checkedNeverEventIDs: events)
     }
 
     // MARK: - Helpers
