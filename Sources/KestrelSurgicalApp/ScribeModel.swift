@@ -24,7 +24,47 @@ final class ScribeModel: ObservableObject {
     /// current parse still suggests, so an approval always names a code the
     /// core actually stands behind.
     @Published private(set) var approvedCodes: [CPTSuggestion] = []
+    /// Mission 3.3 — the coding-step laterality confirmation. Explicit
+    /// and never inferred: it exists only because the surgeon recorded
+    /// it (left/right/bilateral) against a case whose codes imply
+    /// bilateral surgery, and it rides the bound draft into the signing
+    /// walkthrough. A fresh parse or case open starts clean.
+    @Published private(set) var lateralityConfirmation: LateralityConfirmation?
 
+    // MARK: - Safety interlocks (mission 3.3)
+
+    /// The interlock state the coding section renders: the derived
+    /// procedure's never-events, whether bilateral is implied, the
+    /// documented side, and the recorded confirmation with its current
+    /// finding. Derived through SafetyInterlocks — the same functions
+    /// the store's signing gate runs, so the surface can never disagree
+    /// with the gate.
+    var interlockPreview: SigningPreview? {
+        guard let parse else { return nil }
+        let renderings = coding.suggestions.map(\.rendered)
+            + approvedCodes.map(\.rendered)
+        return SafetyInterlocks.signingPreview(
+            parse: parse,
+            codeRenderings: renderings,
+            confirmation: lateralityConfirmation)
+    }
+
+    /// Record the explicit left/right/bilateral confirmation at the
+    /// coding step. An invalid side is not a side — ignored, never
+    /// guessed into one of the three.
+    func confirmLaterality(_ side: String) {
+        let trimmed = side.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard ["left", "right", "bilateral"].contains(trimmed) else { return }
+        lateralityConfirmation = LateralityConfirmation(
+            side: trimmed, surgeon: acceptingSurgeon, at: Date())
+    }
+
+    /// Remove the recorded confirmation (the stale-confirmation rule:
+    /// a case that no longer implies bilateral must not carry one into
+    /// its signing walkthrough).
+    func clearLateralityConfirmation() {
+        lateralityConfirmation = nil
+    }
     /// The mission-2.1 derivation record: every stage of the current
     /// note's derivation — parse, note build, code suggest, comms —
     /// runs through the ONE pipeline entry point (`AgentPipeline.run`)
@@ -346,6 +386,7 @@ final class ScribeModel: ObservableObject {
         approvedCodes = []
         clearDeIdSuggestions()
         clearAugmentation()
+        clearLateralityConfirmation()
         history.reset()
         _ = history.push(previous)
         _ = history.push(ScribeUndoState(dictation: text, parse: nil, approvedCodes: []))
@@ -371,6 +412,7 @@ final class ScribeModel: ObservableObject {
         approvedCodes = []
         clearDeIdSuggestions()
         clearAugmentation()
+        clearLateralityConfirmation()
         boundCaseID = nil
         history.reset()
     }
@@ -390,6 +432,7 @@ final class ScribeModel: ObservableObject {
         approvedCodes = []
         clearDeIdSuggestions()
         clearAugmentation()
+        clearLateralityConfirmation()
         history.reset()
     }
 
@@ -520,6 +563,7 @@ final class ScribeModel: ObservableObject {
         // suggestions and acceptances belong to the derivation they
         // were given on.
         clearAugmentation()
+        clearLateralityConfirmation()
         rerunPipeline()
         parse = pipelineOutput?.parse
         // A fresh parse means fresh coding suggestions; approvals belong to

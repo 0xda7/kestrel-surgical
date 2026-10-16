@@ -1,6 +1,15 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
+Last update: 2026-10-16 (afternoon+, MISSION 3.3 — SAFETY INTERLOCKS;
+WAVE 3 COMPLETE: 4 of 4) — **bilateral confirmation, implant unit/count
+validation, per-procedure never-events checklists — every interlock a
+named refusal; wrong-side stops hard.** Worker died at the provider
+quota mid-drill (its un-reverted sabotage found and observed red at
+takeover); supervisor completed inline. Gate: **346 checks, 0
+failures** expected on merged main (329 + 17). Journal:
+.agents/missions/2026-10-16-safety-interlocks/.
+
 Last update: 2026-10-16 (afternoon, WAVE-2 REVIEW FIX — inline supervisor
 continuation) — **all red-team findings closed: F1 boundaries enforce
 the gate, F2 (HIGH) orphan-trail rule + identity-keyed acceptance, F4

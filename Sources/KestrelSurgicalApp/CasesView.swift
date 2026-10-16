@@ -292,15 +292,24 @@ private struct NewCaseSheet: View {
     }
 }
 
-/// The sign sheet: the surgeon's name, over the case the deterministic
-/// core is willing to freeze. Refusals return to the cases surface
-/// verbatim.
+/// The sign sheet: the surgeon's name and the never-events walkthrough,
+/// over the case the deterministic core is willing to freeze. The
+/// checklist is the store's own derivation (SafetyInterlocks through
+/// the record's dictation); every item must be reviewed — an unchecked
+/// never-event, an unconfirmed bilateral case, or a wrong-side
+/// confirmation refuses the signature with the core's sentence,
+/// rendered verbatim right here in the sheet. Nothing auto-confirms.
 private struct SignCaseSheet: View {
     @ObservedObject var cases: CasesController
     let target: CaseSummary
     @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.dismiss) private var dismiss
     @State private var surgeon = ""
+    /// The store's interlock derivation for this case (checklist,
+    /// bilateral implication, recorded confirmation), loaded on appear.
+    @State private var interlock: SigningPreview?
+    /// The never-events the surgeon has reviewed, by stable catalog id.
+    @State private var checked: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -321,12 +330,29 @@ private struct SignCaseSheet: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            checklistSection
+            if let notice = cases.storeNotice {
+                Label {
+                    Text(notice)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.octagon.fill")
+                        .foregroundStyle(.orange)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.yellow.opacity(0.15)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.yellow.opacity(0.6)))
+            }
             HStack {
                 Spacer()
                 Button(chrome.s(.cancel)) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(chrome.s(.signButton)) {
-                    cases.sign(surgeon: surgeon)
+                    cases.sign(surgeon: surgeon, walkthrough: InterlockWalkthrough(
+                        lateralityConfirmation: interlock?.confirmation,
+                        checkedNeverEventIDs: checked.sorted()))
                     if cases.storeNotice == nil && cases.gateBlockerNotice == nil { dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -335,7 +361,76 @@ private struct SignCaseSheet: View {
             }
         }
         .padding(16)
-        .frame(width: 440)
+        .frame(width: 460)
+        .onAppear { interlock = cases.signingInterlock(for: target) }
+    }
+
+    /// The never-events walk: each event's sentence (the core's clinical
+    /// vocabulary, rendered verbatim as data) beside its Reviewed
+    /// toggle. When the case implies bilateral surgery, the coding-step
+    /// confirmation's state rides along — confirmed side or the
+    /// unconfirmed warning — with the wrong-side stop surfaced verbatim
+    /// when a recorded confirmation contradicts the note.
+    @ViewBuilder
+    private var checklistSection: some View {
+        if let interlock, let name = interlock.procedureName {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(chrome.s(.interlockChecklistHeading) + " — " + name)
+                    .font(.headline)
+                captionText(chrome.s(.interlockChecklistNote))
+                ForEach(interlock.events) { event in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(event.sentence)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Toggle(chrome.s(.interlockChecklistToggle), isOn: checkedBinding(event.id))
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .help("\(chrome.s(.interlockChecklistToggleHelp)): \(event.sentence)")
+                            .accessibilityLabel("\(chrome.s(.interlockChecklistToggle)): \(event.sentence)")
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+                }
+                if interlock.bilateralImplied {
+                    if let confirmation = interlock.confirmation {
+                        Text("\(chrome.s(.interlockConfirmedPrefix)): \(sideLabel(confirmation.side))")
+                            .font(.callout.weight(.semibold))
+                    } else {
+                        captionText(chrome.s(.interlockUnconfirmedNote))
+                    }
+                    if let refusal = interlock.confirmationRefusal {
+                        captionText(refusal)
+                    }
+                }
+            }
+        }
+    }
+
+    private func checkedBinding(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { checked.contains(id) },
+            set: { isOn in
+                if isOn { checked.insert(id) } else { checked.remove(id) }
+            })
+    }
+
+    private func captionText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A canonical side's display name — the side vocabulary the review
+    /// screen uses, never a second one.
+    private func sideLabel(_ side: String) -> String {
+        switch side {
+        case "left": return chrome.s(.sideLeft)
+        case "right": return chrome.s(.sideRight)
+        default: return chrome.s(.sideBilateral)
+        }
     }
 }
 

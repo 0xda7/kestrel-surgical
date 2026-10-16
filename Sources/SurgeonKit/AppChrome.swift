@@ -335,6 +335,20 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case corpusPastCitationsNote
     case corpusImportRefusedTitle
     case corpusStoreRefusedTitle
+    // Safety interlocks (mission 3.3): coding-step confirmation + sign-sheet checklist
+    case interlockBilateralHeading
+    case interlockBilateralNote
+    case interlockConfirmSide
+    case interlockConfirmSideHelp
+    case interlockConfirmedPrefix
+    case interlockClearConfirmation
+    case interlockClearHelp
+    case interlockUnconfirmedNote
+    case interlockChecklistHeading
+    case interlockChecklistNote
+    case interlockChecklistToggle
+    case interlockChecklistToggleHelp
+    case interlockSignRefusedHeading
 }
 
 public enum AppChrome {
@@ -646,6 +660,20 @@ public enum AppChrome {
             .corpusPastCitationsNote: "These citations stay complete even if their document is later removed.",
             .corpusImportRefusedTitle: "Import refused",
             .corpusStoreRefusedTitle: "Corpus store refused",
+            // Safety interlocks (mission 3.3)
+            .interlockBilateralHeading: "Bilateral confirmation",
+            .interlockBilateralNote: "The codes for this case imply bilateral surgery. Confirm the operative side explicitly here, at the coding step — an unconfirmed bilateral case cannot be signed.",
+            .interlockConfirmSide: "Confirm Side",
+            .interlockConfirmSideHelp: "Record the explicit left/right/bilateral confirmation at the coding step",
+            .interlockConfirmedPrefix: "Confirmed",
+            .interlockClearConfirmation: "Clear",
+            .interlockClearHelp: "Remove the recorded laterality confirmation",
+            .interlockUnconfirmedNote: "Not confirmed — signing stays blocked until the side is confirmed explicitly.",
+            .interlockChecklistHeading: "Never-events checklist",
+            .interlockChecklistNote: "Review every never-event before signing. An unchecked never-event blocks the signature.",
+            .interlockChecklistToggle: "Reviewed",
+            .interlockChecklistToggleHelp: "Mark this never-event reviewed",
+            .interlockSignRefusedHeading: "Signing refused",
         ]
     }
 
@@ -946,6 +974,20 @@ public enum AppChrome {
             .corpusPastCitationsNote: "Estas citas se mantienen completas aunque su documento se elimine después.",
             .corpusImportRefusedTitle: "Importación rechazada",
             .corpusStoreRefusedTitle: "Almacén del corpus rechazado",
+            // Safety interlocks (mission 3.3)
+            .interlockBilateralHeading: "Confirmación bilateral",
+            .interlockBilateralNote: "Los códigos de este caso implican cirugía bilateral. Confirme explícitamente el lado aquí, en el paso de codificación — un caso bilateral sin confirmar no puede firmarse.",
+            .interlockConfirmSide: "Confirmar lado",
+            .interlockConfirmSideHelp: "Registrar la confirmación explícita izquierda/derecha/bilateral en el paso de codificación",
+            .interlockConfirmedPrefix: "Confirmado",
+            .interlockClearConfirmation: "Quitar",
+            .interlockClearHelp: "Eliminar la confirmación de lateralidad registrada",
+            .interlockUnconfirmedNote: "Sin confirmar — la firma sigue bloqueada hasta confirmar el lado explícitamente.",
+            .interlockChecklistHeading: "Lista de eventos nunca (never events)",
+            .interlockChecklistNote: "Revise cada evento nunca antes de firmar. Un evento nunca sin revisar bloquea la firma.",
+            .interlockChecklistToggle: "Revisado",
+            .interlockChecklistToggleHelp: "Marcar este evento nunca como revisado",
+            .interlockSignRefusedHeading: "Firma rechazada",
         ]
     }
 }

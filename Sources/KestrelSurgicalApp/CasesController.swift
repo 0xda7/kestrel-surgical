@@ -82,6 +82,11 @@ final class CasesController: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.autosaveNow() }
             .store(in: &cancellables)
+        model.$lateralityConfirmation
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.autosaveNow() }
+            .store(in: &cancellables)
         // A graceful quit gets one final flush too (kill -9 is covered
         // by the per-change appends above; this closes the last gap on
         // the way out the polite way).
@@ -221,7 +226,8 @@ final class CasesController: ObservableObject {
                 id: id,
                 title: existing.title,
                 dictation: model.dictation,
-                approvedCodeRenderings: model.approvedCodes.map(\.rendered))
+                approvedCodeRenderings: model.approvedCodes.map(\.rendered),
+                lateralityConfirmation: model.lateralityConfirmation)
             refresh()
         } catch {
             report(error)
@@ -237,7 +243,8 @@ final class CasesController: ObservableObject {
             _ = try store.autosaveDraft(
                 id: id,
                 dictation: model.dictation,
-                approvedCodeRenderings: model.approvedCodes.map(\.rendered))
+                approvedCodeRenderings: model.approvedCodes.map(\.rendered),
+                lateralityConfirmation: model.lateralityConfirmation)
         } catch {
             report(error)
         }
@@ -291,8 +298,10 @@ final class CasesController: ObservableObject {
     }
 
     /// The sign sheet's commit. Refusals (note won't build, blank
-    /// surgeon) arrive verbatim from the core.
-    func sign(surgeon: String) {
+    /// surgeon, interlocks unmet) arrive verbatim from the core; the
+    /// walkthrough is what the sheet collected — the reviewed
+    /// never-events and the coding-step confirmation riding the record.
+    func sign(surgeon: String, walkthrough: InterlockWalkthrough) {
         guard let store, let target = signTarget else { return }
         // Wave-2 review (F1): the agent-output gate refuses the sign
         // seam too — the sentences surface on the sheet, verbatim data.
@@ -305,8 +314,11 @@ final class CasesController: ObservableObject {
             // Wave-2 review (F4): the frozen signed note IS the
             // reviewed rendering — accepted augmentation included, the
             // same bytes the review surface showed and exports carry.
+            // Mission 3.3: the interlock walkthrough rides the same
+            // commit — both seams, one signature.
             _ = try store.sign(id: target.id, surgeon: surgeon,
-                               renderedNote: model.notePlainText)
+                               renderedNote: model.notePlainText,
+                               walkthrough: walkthrough)
             signTarget = nil
             // A signed case is frozen; if the scribe was bound to it,
             // unbind — editing is over.
@@ -318,6 +330,14 @@ final class CasesController: ObservableObject {
         } catch {
             report(error)
         }
+    }
+    /// The interlock state the sign sheet walks, derived by the store
+    /// exactly as signing will derive it. Nil surfaces when the store
+    /// cannot answer (the sign attempt then forwards the store's
+    /// refusal verbatim — nothing is guessed here).
+    func signingInterlock(for target: CaseSummary) -> SigningPreview? {
+        guard let store else { return nil }
+        return try? store.signingPreview(id: target.id)
     }
 
     func archive(_ summary: CaseSummary) {
