@@ -84,7 +84,7 @@ private let modelContentCanary = "CANARY-ARTIFACT-CONTENT-NEVER-IN-AUDIT"
 /// pins without this suite going red.
 private let modelNERPinnedDigests: [String: String] = [
     "model.onnx": "09d2eee113d30e44e8b4d8b43f53d3d93060002ea1331afd435086bf3ec81247",
-    "tokenizer.json": "cb374d6bc042c22455946f4e09a89d29882a199dfaf8fb25be00dc8b8857a448",
+    "tokenizer.json": "cb374d6bc042c22455946f4e09a89d29882a199fdaf8fb25be00dc8b8857a448",
     "id2label.json": "40f57c6fa3d84775c7d3cd58d6ef3c4736250261f08572cbbaef1290b577c898",
 ]
 

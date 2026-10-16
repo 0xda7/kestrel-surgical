@@ -197,7 +197,7 @@ public enum ModelCatalog {
             ModelCatalogFile(
                 name: "tokenizer.json",
                 byteCount: 711_661,
-                sha256: "cb374d6bc042c22455946f4e09a89d29882a199dfaf8fb25be00dc8b8857a448",
+                sha256: "cb374d6bc042c22455946f4e09a89d29882a199fdaf8fb25be00dc8b8857a448",
                 sourceURL: URL(string: "https://huggingface.co/OpenMed/OpenMed-PII-LiteClinical-Small-66M-v1-onnx-android/resolve/48d93765f074085182b2d5e51eeaff79144846d5/tokenizer.json")!),
             ModelCatalogFile(
                 name: "id2label.json",
