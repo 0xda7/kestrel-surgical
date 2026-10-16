@@ -184,6 +184,7 @@ struct EULASheetView: View {
         }
         .frame(width: 660, height: 600)
         .interactiveDismissDisabled()
+        .textSelection(.enabled)
     }
 
     private var header: some View {

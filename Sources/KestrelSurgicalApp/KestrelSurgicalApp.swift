@@ -79,15 +79,13 @@ struct KestrelSurgicalApp: App {
         WindowGroup("Kestrel Surgical") {
             WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases)
                 .environmentObject(chromeLanguage)
-                // Mission 4.3 — first-use EULA acceptance: the sheet
-                // stands until the current template's terms are
-                // accepted and the record is proven on disk. This gate
-                // is consent, not licensing — it never touches the
+                // Mission 4.3 — first-use EULA acceptance: gated as the
+                // modal overlay attached below the alert (not a sheet —
+                // the fixed-frame sheet left a zombie CGWindow on this
+                // macOS build after dismissal, blocking the whole app;
+                // an overlay has no window machinery to haunt). This
+                // gate is consent, not licensing — it never touches the
                 // fail-open-to-trial doctrine.
-                .sheet(isPresented: $eula.showEULA) {
-                    EULASheetView(controller: eula)
-                        .environmentObject(chromeLanguage)
-                }
                 // Wave-2 review (F1): one alert surface for the
                 // agent-output gate's boundary refusals (copy /
                 // export / patient sheet), wherever they fired from.
@@ -100,6 +98,17 @@ struct KestrelSurgicalApp: App {
                     Button("OK") { exporter.clearGateNotice() }
                 } message: {
                     Text(exporter.gateNotice ?? "")
+                }
+                .disabled(eula.showEULA)
+                .overlay {
+                    if eula.showEULA {
+                        ZStack {
+                            Rectangle().fill(.quaternary.opacity(0.96))
+                            EULASheetView(controller: eula)
+                                .environmentObject(chromeLanguage)
+                                .shadow(radius: 24)
+                        }
+                    }
                 }
         }
         .defaultSize(width: 1120, height: 700)
