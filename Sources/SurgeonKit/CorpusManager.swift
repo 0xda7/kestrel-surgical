@@ -132,12 +132,25 @@ public enum CorpusImporter {
     private static let markdownExtensions: Set<String> = ["md", "markdown"]
     private static let pdfExtensions: Set<String> = ["pdf"]
 
+    /// The byte ceiling this importer will ever parse (64 MiB, public so
+    /// the check gate pins the boundary from both sides). A hostile
+    /// "huge file" must yield a sentence before any decoding or PDF
+    /// parsing starts — an unbounded parse is a resource-law violation,
+    /// not an import.
+    public static let maxIngestBytes = 67_108_864
+
     /// Parse local bytes into an imported document. The date is
     /// injected by the caller; nothing inside samples the clock, the
     /// network, or anything but the bytes themselves.
     public static func ingest(data: Data, filename: String,
                               license: String?, addedAt: Date) -> CorpusIngestOutcome {
         let name = (filename as NSString).lastPathComponent
+        guard data.count <= Self.maxIngestBytes else {
+            return .refused(reason:
+                "“\(name)” is \(data.count) bytes — over the \(Self.maxIngestBytes) " +
+                "byte (64 MiB) import ceiling. Nothing was imported — Kestrel " +
+                "will not parse a file that large on a clinical machine.")
+        }
         let ext = (name as NSString).pathExtension.lowercased()
 
         let trimmedLicense = license?

@@ -1,0 +1,18 @@
+{
+  "recordedAt": "2026-10-16",
+  "note": "Known-good supply-chain snapshot for tools/security-scan.sh. The pins below are the only dependency states a release may ship with; any drift between this snapshot and Package.resolved is a finding, never an auto-update. Re-pinning is a deliberate code review: change the value here AND Package.resolved in the same commit, with the reason in the message.",
+  "packages": [
+    {
+      "identity": "swift-onnxruntime",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/readdle/swift-onnxruntime.git",
+      "revision": "f5c95540cc857b797c0d61cc62e398ad8688e5de",
+      "version": "1.20.1"
+    }
+  ],
+  "nerArtifactSHA256": {
+    "model.onnx": "09d2eee113d30e44e8b4d8b43f53d3d93060002ea1331afd435086bf3ec81247",
+    "tokenizer.json": "cb374d6bc042c22455946f4e09a89d29882a199fdaf8fb25be00dc8b8857a448",
+    "id2label.json": "40f57c6fa3d84775c7d3cd58d6ef3c4736250261f08572cbbaef1290b577c898"
+  }
+}

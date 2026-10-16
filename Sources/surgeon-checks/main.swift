@@ -68,6 +68,7 @@ let registry: [CheckSet<SurgeonChecks>] = [
         SurgeonChecks.__phiguardCheckSet,
         SurgeonChecks.__auditCompletenessCheckSet,
         SurgeonChecks.__burnDownCheckSet,
+        SurgeonChecks.__hardeningCheckSet,
 ]
 
 var totalExecuted = 0

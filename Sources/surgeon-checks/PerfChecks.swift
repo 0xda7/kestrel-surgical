@@ -27,10 +27,11 @@ import Foundation
 
 extension SurgeonChecks {
 
-    /// Design budgets (the product promise) vs fail budgets (5x headroom,
-    /// rounded up) — both named here so a threshold change is a code
-    /// review, never an accident.
-    private enum PerfBudget {
+    /// Design budgets (the product promise) vs fail budgets — both named
+    /// here so a threshold change is a code review, never an accident.
+    /// Internal (not private) so HardeningChecks can pin the tightened
+    /// values: a budget silently loosened to hide a regression is a red.
+    enum PerfBudget {
         static let firstFrameCoreMS: Double = 50      // fail above
         static let parseMedianMS: Double = 10         // design p50
         static let parseFailMS: Double = 50           // 5x
@@ -39,7 +40,12 @@ extension SurgeonChecks {
         static let noteFailMS: Double = 5             // 5x
         static let noteWorstFailMS: Double = 50
         static let pipelineMedianMS: Double = 10      // design p50 incl. de-ID
-        static let pipelineFailMS: Double = 50        // 5x
+        // 2026-10-16 hardening: tightened from the 5x-era 50 ms to the
+        // measured honest cap (median×3 / p99×2, rounded up to a whole
+        // 5 ms — the formula and the print live in HardeningChecks).
+        // This stays a code review: HardeningChecks fails if it drifts
+        // up without the measurement being re-taken.
+        static let pipelineFailMS: Double = 25        // measured cap
         static let deidCorpusFailSeconds: Double = 10 // design 2s, 5x
     }
 
