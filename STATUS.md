@@ -1,7 +1,63 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (later, WAVE 1 REVIEW residuals) — **both
+Last update: 2026-10-15 (night, MISSION 2.1 — WAVE 2 OPENED: the agent
+pipeline framework) — **typed pipeline steps, replay log, per-step
+override, per-field provenance landed in SurgeonKit, wired into the
+scribe flow.** The four derivation stages of a note — dictation parse →
+structured note → CPT suggestions → patient comms — are typed,
+composable steps (`Sources/SurgeonKit/AgentPipeline.swift`: each step
+declares input and output types, e.g. `PipelineStep<ParseStageInput,
+ScribeParse>`) running through ONE entry point, `AgentPipeline
+.run(input:overrides:)`. Every run records a REPLAY LOG — canonical
+JSON step records (sorted keys, ISO-8601 UTC, SHA-256 digests over the
+typed input/output bytes) plus the applied overrides plus the final
+structured output — and `AgentPipeline.replay(_:)` re-runs the recorded
+derivation and proves it byte-identical; the log itself is
+deterministic (two runs of the same input, byte-identical — pinned,
+including a caller-stamped override). The derivation is pure: no
+clock, no randomness — override instants are caller-supplied data
+replayed from stored values. OVERRIDES are first-class records —
+stage, old value (VERIFIED against the step's actual output; a stale
+record refuses), new value, who, when — recorded in the log, never
+silent: every wrong override refuses loudly (stale old value, invented
+CPT code, improvised laterality, identity fields, non-seam stages) and
+changes nothing. Code approvals enter the derivation as the
+codeSuggest override: an approval can never invent a code the core did
+not suggest. PROVENANCE: every field of the structured note carries
+`deterministic` vs `modelAssisted` (complete on every field, pinned
+across all demo cases — all deterministic); the model-assist seam is
+TYPED ONLY — `ModelAssistProvider` (deliberately empty; 2.2's endpoint
+client conforms then) plus the `.modelAssisted` origin — with NO
+conformor anywhere in the codebase (source-pinned), NO network in the
+pipeline (source scan: no URLSession/socket/client constructs), and
+the deterministic floor runs end-to-end with zero model over every
+demo case. Comms still refuse uncovered procedures through the
+pipeline — never a generic sheet. App wiring (minimal diff): ScribeModel
+re-runs the pipeline on parse/edit/undo/language change — the scribe
+flow's coding/note/output-blocker/comms all read the pipeline output
+(undo/redo seeds the parse stage through a recorded `restoredParse`,
+which replays byte-exactly; a stale-seed-after-undo bug was caught in
+self-review and fixed — `beginReview` discards seeds); CommsView reads
+the pipeline's comms stage and no longer calls PatientComms directly;
+the comms language picker binds the model, re-running the derivation's
+comms stage deterministically. New **AgentPipelineChecks** suite (12
+checks): the single entry point + typed steps (app source-pinned);
+replay byte-exactness; log-byte determinism + JSON round-trip
+stability; override records (verbatim who/when/old/new, replayed
+faithfully); approval override within suggestions; override refusals
+surface; per-field provenance complete on every field; the model seam
+typed but unused; deterministic floor end-to-end; the no-network scan;
+comms refusal for uncovered procedures; restored-parse seeds replay
+deterministically. Gate: **240 checks, 0 failures** (228 + 12), run
+twice; drilled ×3 (runtime clock injected into the step records → 5
+red; override recording removed → 2 red; disposition provenance
+dropped → 2 red) — restored green each time. Stated boundary: the
+pipeline output (log + provenance) lives in the run today — surfacing
+it in the UI and persisting logs to disk are mission 2.2+ decisions;
+the interactive replay demo is the human wave drill.
+
+Previous: 2026-10-15 (later, WAVE 1 REVIEW residuals) — **both
 residuals of the review fix closed.** (1) The store's recovery report
 now carries STRUCTURED manifest facts — `manifestRebuilt`,
 `healedCaseIDs`, `droppedIndexRowIDs` — populated by `loadUnlocked()`

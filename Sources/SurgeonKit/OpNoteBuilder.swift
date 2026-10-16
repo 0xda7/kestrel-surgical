@@ -25,7 +25,7 @@ public struct ImplantRecord: Sendable, Codable {
 
 /// Free-text values a dictation pass yields, before procedure rules apply.
 /// Every field is optional: the builder decides what survives into the note.
-public struct OpNoteFragments: Sendable {
+public struct OpNoteFragments: Sendable, Codable {
     public var preopDiagnosis: String?
     public var postopDiagnosis: String?
     public var laterality: String?
@@ -60,7 +60,7 @@ public struct OpNoteFragments: Sendable {
 /// Structured operative note. Text sections are always present — an absent
 /// dictation renders "Not dictated" so the signing surgeon sees the gap
 /// instead of an empty line that prints like a completed section.
-public struct OpNote: Sendable, Codable {
+public struct OpNote: Sendable, Codable, Equatable {
     let preopDiagnosis: String
     let postopDiagnosis: String
     let procedureName: String

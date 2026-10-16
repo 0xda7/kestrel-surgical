@@ -29,7 +29,7 @@ public enum TeachingReleaseGate: Equatable, Sendable {
 /// string; numeric cases carry the parsed value. The engine validates every
 /// edit and answers a refusal for anything it will not accept — an edit can
 /// clear a refusal, but no edit can create an invalid state silently.
-public enum ScribeEdit: Equatable, Sendable {
+public enum ScribeEdit: Equatable, Sendable, Codable {
     /// Choose the library procedure by stable id (the unmatched-procedure
     /// picker). An id outside the library is refused, never mapped to the
     /// closest-looking procedure — the same doctrine parsing follows.
@@ -56,7 +56,7 @@ public enum ScribeEdit: Equatable, Sendable {
 /// `refusals` is derived state, recomputed from procedure + fragments on
 /// every transition, so the banners can never drift from what the note
 /// builder would actually do.
-public struct ScribeParse: Equatable, Sendable {
+public struct ScribeParse: Equatable, Sendable, Codable {
     public let dictation: String
     public let procedure: SurgicalProcedure?
     public var fragments: OpNoteFragments
