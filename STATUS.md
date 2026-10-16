@@ -1,6 +1,34 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
+Last update: 2026-10-16 (evening, MISSION 4.3 — LICENSING; WAVE 4,
+4 of 4) — **the licensing surface: dual-key offline validation
+(production + PILOT public halves baked; a license signed by either
+verifies and the entitlement block says WHICH anchor vouched —
+licensee verbatim with its PILOT prefix, ISO-8601 UTC licensed-until,
+seats as signed), Settings ▸ License (seventh tab: open-panel import
+→ validate → persist → entitlement shown, refusal sentences rendered
+verbatim, EN/ES), the first-use EULA sheet (the shipped template's
+terms summarized faithfully as check-pinned data — headings verbatim,
+the engineering-template disclaimer carried, LICENSE-NOTICE pointed
+at; acceptance RECORDED per machine — version, UTC instant, name —
+read back from disk before the no-dismiss sheet closes; consent, not
+licensing, so fail-open-to-trial is untouched), and seats displayed
+honestly, not enforced (no multi-user infra yet — stated plainly in
+UI and journal)** — LicensingChecks (12 checks) proves pilot-key
+acceptance through a generated public-test vector AND against the
+operator's real pilot-license.txt when present (graceful skip
+otherwise), byte-exact wrong-key refusal, the fail-open constitution
+(pinned twice — the old suite's pin went red in the drill), EULA
+first-use gating with damaged/version-mismatched records refusing,
+and local-only source pins; gate 390/0 TWICE on the branch (suite
+unregistered per the parallel-merge protocol; transient-registered
+402/0 TWICE + standalone 12/0, main.swift byte-exact,
+git-diff-proven); drills ×3 (expired-degradation deleted → 3 red
+incl. the pre-existing constitutional pin; pilot key unbaked → 2 red;
+EULA bypassable → 2 red), green restored after each. Journal:
+.agents/missions/2026-10-16-licensing/.
+
 Last update: 2026-10-16 (evening, WAVE 3 COMPLETE + WAVE 4 at 3 of 4)
 — **four missions merged in one batch: 3.2 coding workbench + G3
 golden set (bilateral/modifier/bundling shapes, recall/precision in
