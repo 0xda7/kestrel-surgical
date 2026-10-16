@@ -202,6 +202,20 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case settingsConsentGrantHelp
     case settingsConsentWithdraw
     case settingsConsentWithdrawHelp
+    // Model Manager (mission 2.4 — Settings ▸ Models)
+    case settingsModelsTab
+    case settingsInferenceTab
+    case modelsIntro
+    case modelsDownloadButton
+    case modelsStateAbsent
+    case modelsStateDownloading
+    case modelsStateVerifying
+    case modelsStateVerifiedReady
+    case modelsStateCorruptRefusedPrefix
+    case modelsPathNote
+    case modelsBadgeHeading
+    case modelsSpecFormat
+    case modelsSpecFormatNoContext
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -430,6 +444,19 @@ public enum AppChrome {
             .settingsConsentGrantHelp: "Record consent for calls to the local endpoint",
             .settingsConsentWithdraw: "Withdraw",
             .settingsConsentWithdrawHelp: "Withdraw consent — all future model calls are blocked",
+            .settingsModelsTab: "Models",
+            .settingsInferenceTab: "Inference",
+            .modelsIntro: "Local model artifacts, managed with your say-so: nothing downloads until you click Download, downloads are verified against a pinned SHA-256 before anything is installed, and a corrupt artifact is refused — never repaired. These are artifacts for a local OpenAI-compatible server or this app's own NER module; no model runs inside Kestrel Surgical, and nothing here sends patient data anywhere.",
+            .modelsDownloadButton: "Download",
+            .modelsStateAbsent: "Not downloaded",
+            .modelsStateDownloading: "Downloading…",
+            .modelsStateVerifying: "Verifying…",
+            .modelsStateVerifiedReady: "Verified — ready",
+            .modelsStateCorruptRefusedPrefix: "Refused:",
+            .modelsPathNote: "Artifacts install to %@ — place verified files there manually if you prefer; they are judged by their digests alone.",
+            .modelsBadgeHeading: "Gate status",
+            .modelsSpecFormat: "%1$@ · %2$@ M parameters · %3$@ on disk · %4$@ context · license %5$@",
+            .modelsSpecFormatNoContext: "%1$@ · %2$@ M parameters · %3$@ on disk · license %4$@",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -645,6 +672,19 @@ public enum AppChrome {
             .settingsConsentGrantHelp: "Registrar el consentimiento para llamadas al servidor local",
             .settingsConsentWithdraw: "Retirar",
             .settingsConsentWithdrawHelp: "Retirar el consentimiento — toda llamada futura al modelo queda bloqueada",
+            .settingsModelsTab: "Modelos",
+            .settingsInferenceTab: "Inferencia",
+            .modelsIntro: "Artefactos de modelos locales, gestionados con su consentimiento: nada se descarga hasta que pulse Descargar, cada descarga se verifica contra un SHA-256 fijado antes de instalar nada, y un artefacto corrupto se rechaza — nunca se «repara». Son artefactos para un servidor local compatible con OpenAI o para el módulo NER de esta app; ningún modelo se ejecuta dentro de Kestrel Surgical, y nada aquí envía datos de pacientes a ninguna parte.",
+            .modelsDownloadButton: "Descargar",
+            .modelsStateAbsent: "Sin descargar",
+            .modelsStateDownloading: "Descargando…",
+            .modelsStateVerifying: "Verificando…",
+            .modelsStateVerifiedReady: "Verificado — listo",
+            .modelsStateCorruptRefusedPrefix: "Rechazado:",
+            .modelsPathNote: "Los artefactos se instalan en %@ — coloque ahí archivos verificados manualmente si lo prefiere; se juzgan únicamente por sus resúmenes.",
+            .modelsBadgeHeading: "Estado de la puerta de evaluación",
+            .modelsSpecFormat: "%1$@ · %2$@ M parámetros · %3$@ en disco · %4$@ de contexto · licencia %5$@",
+            .modelsSpecFormatNoContext: "%1$@ · %2$@ M parámetros · %3$@ en disco · licencia %4$@",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",

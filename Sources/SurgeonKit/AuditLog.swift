@@ -25,6 +25,12 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable {
     /// host:port, model id, request/response byte counts, and the
     /// outcome: labels and counts only, never message content.
     case modelCall
+    /// A model ARTIFACT download attempt (ModelArtifactStore, mission
+    /// 2.4) — success and refusal alike. The entry carries the catalog
+    /// entry id, file name, host (never the URL), received byte count,
+    /// received digest, and the outcome: labels and counts only, never
+    /// artifact content.
+    case modelDownload
 }
 
 /// One link in the audit hash chain. `detail` carries counts and labels

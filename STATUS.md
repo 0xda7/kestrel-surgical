@@ -1,7 +1,27 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-16 (late night, MISSION 2.6 — NER v1 LINKED) —
+Last update: 2026-10-16 (small hours, MISSION 2.4 — MODEL MANAGER) —
+**the check-pinned local model catalog with verified downloads, honest
+hardware guidance, and G-gate badges that claim only evals that
+exist.** `ModelCatalog` + `ModelArtifactStore` + `ModelHardwareGuidance`
+(SurgeonKit): curated entries (3-8B instruct class + the OpenMed NER
+artifact), sha256-verified atomic installs — a corrupt or
+length-matched-but-wrong artifact is REFUSED, never repaired; downloads
+are operator-initiated only, audited content-free (host, bytes, sha256);
+VRAM/RAM guidance is honest about this CPU-only Mac (an impractical
+model says so); badge truthfulness is check-pinned — a badge claiming an
+eval that doesn't exist fails the gate. Settings is now a tabbed shell
+(Inference + Models; supervisor resolved the 2.6 overlap by threading
+the NER controller through). New ModelManagerChecks suite (10 checks),
+registered centrally per the parallel-merge protocol. Gate: **285
+checks, 0 failures** expected on merged main (275 + 10), supervisor's
+own run. Worker evidence: 263/0 twice + 273/0 transient-registered +
+10/0 standalone; drills ×3 (hash check disabled → red; badge claims
+unevaluated status → red; length-matched corrupt accepted → red).
+Journal: .agents/missions/2026-10-16-model-manager/.
+
+Previous: 2026-10-16 (late night, MISSION 2.6 — NER v1 LINKED) —
 **MedKitNER runs in the app: model suggestions merge into the review
 surface as rules-vs-model agreement, suggestion-only until the surgeon
 accepts; rules always win.** The NER artifact is operator-placed,
