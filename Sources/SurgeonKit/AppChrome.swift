@@ -264,6 +264,7 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     // Augmentation passes (mission 2.3): quarantined AI suggestions
     case augSuggestHeading
     case augQuarantineNote
+    case augBoundaryBlockedTitle
     case augGetSuggestions
     case augGetSuggestionsHelp
     case augRunning
@@ -519,6 +520,7 @@ public enum AppChrome {
             // Augmentation passes (mission 2.3)
             .augSuggestHeading: "AI suggestions (quarantined)",
             .augQuarantineNote: "Nothing enters the note until you accept it. Unaccepted or rejected suggestions never touch the note.",
+            .augBoundaryBlockedTitle: "Release blocked — resolve the AI suggestions first",
             .augGetSuggestions: "Get AI Suggestions",
             .augGetSuggestionsHelp: "Ask the local endpoint for quarantined field suggestions",
             .augRunning: "Asking the local endpoint…",
@@ -763,6 +765,7 @@ public enum AppChrome {
             // Augmentation passes (mission 2.3)
             .augSuggestHeading: "Sugerencias de IA (en cuarentena)",
             .augQuarantineNote: "Nada entra en la nota hasta que usted lo acepte. Las sugerencias no aceptadas o rechazadas nunca tocan la nota.",
+            .augBoundaryBlockedTitle: "Salida bloqueada — resuelve primero las sugerencias de IA",
             .augGetSuggestions: "Obtener sugerencias de IA",
             .augGetSuggestionsHelp: "Pedir al servidor local sugerencias de campos en cuarentena",
             .augRunning: "Consultando el servidor local…",

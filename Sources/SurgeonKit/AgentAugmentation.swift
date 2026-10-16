@@ -217,6 +217,28 @@ public enum AgentAugmentation {
     public static let systemSentence =
         "You assist a surgical note on a surgeon's own computer. Answer with ONE JSON object and nothing else — no prose, no markdown. To propose edits: {\"suggestions\":[{\"field\":\"<field name>\",\"value\":\"<proposed value>\",\"why\":\"<one short sentence>\"}]}. To decline: {\"refusal\":\"<one short sentence>\"}. Propose only the fields the task lists. Never invent clinical facts the dictation does not contain; never change clinical meaning."
 
+
+    /// Wave-2 review (F5) — the acceptance-seam caps on model-proposed
+    /// text. A value or reason that breaches its cap (or carries
+    /// control/invisible-formatting scalars) refuses the whole payload,
+    /// exactly like any other malformed entry: refuse, don't truncate.
+    /// A clinical sentence is meters, not kilometers; anything past
+    /// these caps is a hostile or broken endpoint, not a proposal.
+    public static let maxProposedValueLength = 2_000
+    public static let maxProposedRationaleLength = 500
+
+    /// True when the text carries a scalar outside the proposal
+    /// vocabulary: anything in the Unicode control (C0/C1) or format
+    /// (Cf) classes — NUL, bidi overrides, zero-width spaces — except
+    /// the two whitespace scalars a clinical sentence legitimately
+    /// uses: newline and tab.
+    static func carriesForbiddenScalars(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            if scalar == "\n" || scalar == "\t" { return false }
+            let category = scalar.properties.generalCategory
+            return category == .control || category == .format
+        }
+    }
     /// (a) Field-extraction assist.
     public static func fieldExtractionPrompt(_ context: AugmentationContext) -> String {
         passPrompt("For the listed fields whose current value is empty or \"Not documented\", propose the value the dictation supports. If no listed field has dictation support, answer with a refusal naming what is missing.",
@@ -325,7 +347,7 @@ public enum AgentAugmentation {
     /// payload — no partial salvage, ever (check-pinned): one entry
     /// Kestrel cannot stand behind poisons the batch, because a model
     /// that hallucinated one field may have hallucinated the rest.
-    static func parse(answer: ModelAssistAnswer,
+    public static func parse(answer: ModelAssistAnswer,
                       pass: (kind: AugmentationPassKind, label: String, makePrompt: (AugmentationContext) -> String),
                       context: AugmentationContext) -> PassOutcome {
         guard let data = answer.content.data(using: .utf8),
@@ -335,10 +357,13 @@ public enum AgentAugmentation {
                 notice: "The model's answer for the \(pass.label) pass was not the JSON object it was asked for — no suggestion was taken from it, and nothing was guessed.")
         }
         if let refusal = payload.refusal?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !refusal.isEmpty,
-           payload.suggestions == nil {
-            // The model declined. Its reason is model output — treated
-            // as data, never rendered; the honest sentence is ours.
+           !refusal.isEmpty {
+            // Wave-2 review (F8): a payload carrying BOTH the refusal
+            // key and suggestions is ambiguous, and ambiguous is
+            // untrustworthy — the refusal decides, the whole answer is
+            // treated as a decline, and its entries are discarded. The
+            // model's reason is data, never rendered; the honest
+            // sentence is ours.
             return PassOutcome(
                 pass: pass.kind,
                 notice: "The model declined to suggest anything for the \(pass.label) pass. No suggestion was taken; nothing was guessed.")
@@ -372,6 +397,23 @@ public enum AgentAugmentation {
             }
             guard let why = entry.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty else {
                 return refusePayload(pass, because: "field '\(field.rawValue)' carried no reason")
+            }
+            // Wave-2 review (F5): size and character-class caps at the
+            // acceptance seam. A hostile or misbehaving endpoint's
+            // oversized value or control/format bytes (NUL, bidi
+            // overrides, zero-width) refuse the WHOLE payload like any
+            // other malformed entry — refuse, don't truncate.
+            guard value.count <= Self.maxProposedValueLength else {
+                return refusePayload(pass, because: "field '\(field.rawValue)' proposed a value longer than \(Self.maxProposedValueLength) characters")
+            }
+            guard why.count <= Self.maxProposedRationaleLength else {
+                return refusePayload(pass, because: "field '\(field.rawValue)' carried a reason longer than \(Self.maxProposedRationaleLength) characters")
+            }
+            guard !Self.carriesForbiddenScalars(value) else {
+                return refusePayload(pass, because: "field '\(field.rawValue)' carried control or invisible formatting characters in its value")
+            }
+            guard !Self.carriesForbiddenScalars(why) else {
+                return refusePayload(pass, because: "field '\(field.rawValue)' carried control or invisible formatting characters in its reason")
             }
             let current = AgentPipeline.renderedFieldValue(field, of: context.note.note)
             if field == .laterality {
@@ -457,6 +499,35 @@ public enum AugmentationAcceptance {
             }
         }
         return ProvenancedNote(note: note.note, provenance: provenance)
+    }
+
+    /// The ONE rendering of the reviewed note (wave-2 review, F4): the
+    /// note's plain text — accepted overrides already applied by the
+    /// pipeline — plus, only when model-assisted values were applied, a
+    /// provenance footer naming them in canonical field order. Signed
+    /// note, exports, and clipboard copy all derive from THIS text,
+    /// byte-for-byte; the CaseStore freeze hash covers the accepted
+    /// values and their provenance because both are inside it. The
+    /// footer derives from the override records alone, so the review
+    /// surface and the sign seam cannot disagree about what was
+    /// accepted. Zero applied overrides ⇒ no footer ⇒ today's bytes
+    /// exactly (the deterministic floor).
+    public static func reviewedNoteText(note: OpNote,
+                                        appliedOverrides: [PipelineOverride]) -> String {
+        var acceptedFields: [NoteField] = []
+        for field in NoteField.allCases {
+            let applied = appliedOverrides.contains { override in
+                guard case .noteField(let overrideField, _) = override.newValue else { return false }
+                return overrideField == field
+            }
+            if applied { acceptedFields.append(field) }
+        }
+        let plain = note.renderedPlainText()
+        guard !acceptedFields.isEmpty else { return plain }
+        return plain + "\n\n"
+            + "AI-assisted fields accepted by the surgeon: "
+            + acceptedFields.map(\.rawValue).joined(separator: ", ")
+            + "."
     }
 }
 
@@ -551,7 +622,28 @@ public enum AgentOutputGate {
             }
         }
 
-        // Rule 4 — provenance completeness, the 2.1 contract: one
+        // Rule 4 — the trail never outlives its acceptance (wave-2
+        // review, F2): every APPLIED note-field override must stand
+        // behind a currently-accepted suggestion — same field, same
+        // proposed value. A re-review that replaces the report orphans
+        // stale acceptances; an override still applying model text
+        // after that is an orphan trail — model text in the note with
+        // no live acceptance record, indistinguishable from smuggled
+        // text. The gate makes that state LOUD; the release boundaries
+        // refuse on it until the surgeon resolves it.
+        for override in evidence.appliedOverrides {
+            guard case .noteField(let field, let newValue) = override.newValue else { continue }
+            let standsBehind = evidence.accepted.contains {
+                $0.field == field && $0.proposedValue == newValue
+            }
+            guard standsBehind else {
+                failures.append(
+                    "The note's '\(field.rawValue)' carries an applied, pipeline-verified override that no currently-accepted suggestion stands behind — a newer review orphaned its acceptance. Re-accept or reject the suggestion on the review screen.")
+                continue
+            }
+        }
+
+        // Rule 5 — provenance completeness, the 2.1 contract: one
         // entry per field, canonical order.
         if evidence.note.provenance.map(\.field) != NoteField.allCases {
             failures.append(
@@ -559,5 +651,16 @@ public enum AgentOutputGate {
         }
 
         return failures.isEmpty ? .pass : .fail(failures)
+    }
+    /// The release-boundary refusal for a verdict (wave-2 review, F1):
+    /// nil when nothing blocks (a nil verdict — no augmentation state,
+    /// the deterministic floor — or a pass), otherwise one fixed lead
+    /// sentence plus every failure sentence, one per line. Copy Note,
+    /// both exports, the patient sheet, and Sign render exactly this
+    /// at their boundaries and refuse while it is non-nil.
+    public static func releaseRefusal(for verdict: Verdict?) -> String? {
+        guard case .fail(let sentences)? = verdict, !sentences.isEmpty else { return nil }
+        return (["The agent-output gate refused this release:"] + sentences)
+            .joined(separator: "\n")
     }
 }

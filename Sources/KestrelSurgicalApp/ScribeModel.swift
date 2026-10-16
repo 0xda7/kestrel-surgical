@@ -71,6 +71,7 @@ final class ScribeModel: ObservableObject {
     let augmentation = AugmentationController()
 
     private var augmentationCancellable: AnyCancellable?
+    private var augmentationReportCancellable: AnyCancellable?
 
     init() {
         // Live partial results stream into the dictation field while
@@ -87,6 +88,13 @@ final class ScribeModel: ObservableObject {
         // suggestions section the same way.
         augmentationCancellable = augmentation.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
+        // Wave-2 review (F2): every report the controller lands routes
+        // through the check-gated acceptance session — a re-review
+        // REPLACES the report the acceptances were made against, and
+        // orphaned acceptances surface (never re-keyed, never silent).
+        augmentationReportCancellable = augmentation.$report
+            .dropFirst()
+            .sink { [weak self] report in self?.augmentationReportLanded(report) }
         dictationController.$transcript
             .sink { [weak self] partial in self?.liveTranscriptArrived(partial) }
             .store(in: &dictationCancellables)
@@ -207,7 +215,6 @@ final class ScribeModel: ObservableObject {
     /// in the model's own fields and persists only through the encrypted
     /// case store, when the surgeon saves.
     @Published private(set) var boundCaseID: String?
-
     /// One structural undo state: everything a review-screen action can
     /// change. Dictation text itself undoes natively in the editor;
     /// this stack carries the app-level changes (edits, approvals,
@@ -216,6 +223,11 @@ final class ScribeModel: ObservableObject {
         var dictation: String
         var parse: ScribeParse?
         var approvedCodes: [CPTSuggestion]
+        /// Wave-2 review (F3): the augmentation acceptance state rides
+        /// the undo timeline — ⌘Z restores an acceptance a re-review
+        /// or an edit dropped, never loses it silently.
+        var acceptedAugmentationIDs: Set<String> = []
+        var augmentationOverrides: [PipelineOverride] = []
     }
 
     /// The structural undo/redo timeline (SurgeonKit's check-gated
@@ -234,7 +246,9 @@ final class ScribeModel: ObservableObject {
     /// Record the present as an undo point after a structural change.
     /// A push that changes nothing is a no-op — the redo tail survives.
     private func pushUndoState() {
-        let state = ScribeUndoState(dictation: dictation, parse: parse, approvedCodes: approvedCodes)
+        let state = ScribeUndoState(dictation: dictation, parse: parse, approvedCodes: approvedCodes,
+                                    acceptedAugmentationIDs: acceptedAugmentationIDs,
+                                    augmentationOverrides: augmentationOverrides)
         guard history.push(state) else { return }
         if let manager = undoManager {
             manager.registerUndo(withTarget: self) { model in
@@ -260,8 +274,14 @@ final class ScribeModel: ObservableObject {
         }
         guard let state else { return }
         dictation = state.dictation
-        parse = state.parse
         approvedCodes = state.approvedCodes
+        // Wave-2 review (F3): the acceptance state restores WITH the
+        // review state — the session re-derives its accepted set from
+        // the override records the undo snapshot carried.
+        augmentationSession.restore(ids: state.acceptedAugmentationIDs,
+                                    overrides: state.augmentationOverrides)
+        syncAugmentationState()
+        parse = state.parse
         // The restored review state seeds the derivation (the edit
         // fold cannot reproduce an undo), and the pipeline re-runs so
         // the derivation accessors read the restored truth.
@@ -282,7 +302,9 @@ final class ScribeModel: ObservableObject {
 
     /// The present as an undo state (what a restore must remember).
     var currentUndoState: ScribeUndoState {
-        ScribeUndoState(dictation: dictation, parse: parse, approvedCodes: approvedCodes)
+        ScribeUndoState(dictation: dictation, parse: parse, approvedCodes: approvedCodes,
+                        acceptedAugmentationIDs: acceptedAugmentationIDs,
+                        augmentationOverrides: augmentationOverrides)
     }
 
     /// A version restore: the scribe opens the restored content with the
@@ -508,11 +530,20 @@ final class ScribeModel: ObservableObject {
     }
 
     // MARK: - Augmentation (mission 2.3 — quarantined AI suggestions)
-    /// The accepted suggestions, by id. Acceptance is the ONLY event
-    /// that lets model text enter a note — through a PipelineOverride
-    /// the pipeline itself verifies — and a fresh parse or case open
-    /// starts clean: acceptances belong to the derivation state they
-    /// were given on.
+    /// The accepted suggestions, keyed by override identity. Acceptance
+    /// is the ONLY event that lets model text enter a note — through a
+    /// PipelineOverride the pipeline itself verifies — and a fresh
+    /// parse or case open starts clean: acceptances belong to the
+    /// derivation state they were given on. The decisions live in the
+    /// check-gated `AugmentationSession`; this model holds and
+    /// forwards (the doctrine every other derivation decision
+    /// already follows).
+    private var augmentationSession = AugmentationSession()
+    /// The accepted suggestions' identity keys, mirrored from the
+    /// session for the surfaces that watch acceptance bookkeeping (the
+    /// undo timeline, the case draft's autosave). Identity is
+    /// field + quoted-old + proposed-new (wave-2 review, F2): the
+    /// `pass:field` id is display bookkeeping, never acceptance.
     @Published private(set) var acceptedAugmentationIDs: Set<String> = []
 
     /// The override records riding the derivation (built on
@@ -525,11 +556,18 @@ final class ScribeModel: ObservableObject {
     var augmentationSuggestions: [FieldSuggestion] {
         augmentation.report?.suggestions ?? []
     }
-
-    /// The accepted subset that is still live in the current report.
+    /// The accepted subset that is still live in the current report
+    /// (identity-keyed, wave-2 review F2 — the same id with different
+    /// values after a re-review is NOT accepted).
     var acceptedAugmentationSuggestions: [FieldSuggestion] {
-        augmentationSuggestions.filter { acceptedAugmentationIDs.contains($0.id) }
+        augmentationSession.acceptedSuggestions
     }
+
+    /// Honest sentences for acceptances a re-review orphaned or an
+    /// edit invalidated — rendered on the review surface like the
+    /// passes' own notices (data, not chrome). A drop is never
+    /// silent.
+    @Published private(set) var augmentationDropNotices: [String] = []
 
     /// The Mac's user, recorded as the accepting surgeon on the
     /// override trail. The scribe surface has no signed-in identity;
@@ -554,22 +592,18 @@ final class ScribeModel: ObservableObject {
     /// value and applies the new one. Rejection (or un-acceptance)
     /// removes the record; the value returns to what the core built.
     func toggleAugmentationSuggestion(_ suggestion: FieldSuggestion) {
-        if acceptedAugmentationIDs.contains(suggestion.id) {
-            acceptedAugmentationIDs.remove(suggestion.id)
-            augmentationOverrides.removeAll { override in
-                Self.isOverride(override, for: suggestion)
-            }
+        if augmentationSession.isAccepted(suggestion) {
+            augmentationSession.reject(suggestion)
         } else {
-            acceptedAugmentationIDs.insert(suggestion.id)
-            augmentationOverrides.append(contentsOf: AugmentationAcceptance.overrides(
-                for: [suggestion], surgeon: acceptingSurgeon, at: Date()))
+            augmentationSession.accept(suggestion, surgeon: acceptingSurgeon, at: Date())
         }
+        syncAugmentationState()
         rerunPipeline()
         reconcileAugmentation()
     }
 
     func isAccepted(_ suggestion: FieldSuggestion) -> Bool {
-        acceptedAugmentationIDs.contains(suggestion.id)
+        augmentationSession.isAccepted(suggestion)
     }
 
     /// True when the suggestion's override was verified and carried by
@@ -588,19 +622,19 @@ final class ScribeModel: ObservableObject {
     /// Drop acceptances the pipeline refused (a parse edit changed the
     /// note, so the override's old value no longer quotes it). The
     /// suggestion returns to pending — the surgeon re-reviews it
-    /// against the new state; nothing re-applies silently.
+    /// against the new state; nothing re-applies silently. Wave-2
+    /// review (F3): the drop is never silent — it surfaces a notice
+    /// and an undo point, so ⌘Z restores the acceptance.
     private func reconcileAugmentation() {
         guard let applied = pipelineOutput?.log.overrides else { return }
-        let live = acceptedAugmentationSuggestions.filter { suggestion in
-            applied.contains { Self.isOverride($0, for: suggestion) }
+        let dropped = augmentationSession.reconcile(appliedOverrides: applied)
+        syncAugmentationState()
+        guard !dropped.isEmpty else { return }
+        augmentationDropNotices = dropped.map { suggestion in
+            "The accepted '\(suggestion.field.rawValue)' suggestion no longer matches the note the deterministic core built — the acceptance returned to pending. Nothing was re-applied silently; ⌘Z restores it."
         }
-        let liveIDs = Set(live.map(\.id))
-        if liveIDs != acceptedAugmentationIDs {
-            acceptedAugmentationIDs = liveIDs
-            augmentationOverrides = AugmentationAcceptance.overrides(
-                for: live, surgeon: acceptingSurgeon, at: Date())
-            rerunPipeline()
-        }
+        rerunPipeline()
+        pushUndoState()
     }
 
     /// The note as the surgeon signs it: the derivation's note with
@@ -613,25 +647,75 @@ final class ScribeModel: ObservableObject {
             appliedOverrides: pipelineOutput?.log.overrides ?? [])
     }
 
-    /// The G5 agent-output gate's verdict on the current state —
-    /// evidence only (note + suggestions + acceptance + trail), never
-    /// a network call. `.pass` is the product's promise: no unaccepted
-    /// AI text in the note, provenance complete on every model-touched
-    /// field.
+    /// The G5 agent-output gate's verdict on the current state — the
+    /// check-gated session's computation, forwarded (evidence only:
+    /// note + suggestions + acceptance + trail, never a network
+    /// call). `.pass` is the product's promise: no unaccepted AI text
+    /// in the note, provenance complete on every model-touched field.
     var agentOutputGateVerdict: AgentOutputGate.Verdict? {
-        guard let stamped = stampedNote, let report = augmentation.report else { return nil }
-        return AgentOutputGate.inspect(AgentOutputGate.Evidence(
-            note: stamped,
-            suggestions: report.suggestions,
-            accepted: acceptedAugmentationSuggestions,
-            appliedOverrides: pipelineOutput?.log.overrides ?? []))
+        guard case .built(let note)? = pipelineOutput?.note else { return nil }
+        return augmentationSession.gateVerdict(
+            note: note, appliedOverrides: pipelineOutput?.log.overrides ?? [])
     }
+
+    /// The gate verdict as the artifact boundaries consume it (wave-2
+    /// review, F1): nil when nothing blocks (no augmentation state —
+    /// the deterministic floor never blocks — or a pass); the refusal
+    /// sentences rendered otherwise.
+    var agentOutputGateBlocker: String? {
+        AgentOutputGate.releaseRefusal(for: agentOutputGateVerdict)
+    }
+
+    /// A report landed from the controller: route it through the
+    /// session (a re-review REPLACES the report the acceptances were
+    /// made against — orphans surface, never re-key); nil is a reset.
+    private func augmentationReportLanded(_ report: AugmentationReport?) {
+        guard let report else {
+            // A reset (fresh parse, new note, case open): the
+            // acceptance state clears with the report it belonged to.
+            augmentationSession.reset()
+            acceptedAugmentationIDs = []
+            augmentationOverrides = []
+            augmentationDropNotices = []
+            return
+        }
+        augmentationDropNotices = []
+        let orphaned = augmentationSession.replaceReport(report)
+        if !orphaned.isEmpty {
+            // Wave-2 review (F2): the acceptance's value STAYS in the
+            // note (nothing changes silently under the surgeon); the
+            // gate now fails the orphan trail, and every release
+            // boundary refuses until the surgeon re-accepts or
+            // rejects the new proposal.
+            augmentationDropNotices = orphaned.map { suggestion in
+                "A newer review replaced the report behind the accepted '\(suggestion.field.rawValue)' suggestion — its value stays in the note, and every release (copy, export, patient sheet, sign) refuses until you re-accept or reject the new proposal."
+            }
+        }
+        syncAugmentationState()
+    }
+
+    /// Mirror the session's state into the published bookkeeping the
+    /// surfaces and the undo timeline watch.
+    private func syncAugmentationState() {
+        acceptedAugmentationIDs = augmentationSession.acceptedIdentities
+        augmentationOverrides = augmentationSession.ridingOverrides
+    }
+
+    /// The riding override records as a publisher (the case draft's
+    /// autosave watches it so an acceptance is durable the moment the
+    /// review screen shows it — the kill -9 doctrine).
+    var augmentationOverridesPublished: Published<[PipelineOverride]>.Publisher {
+        $augmentationOverrides
+    }
+
     /// Drop the report, every acceptance, and the override trail (a
     /// fresh parse, a new note, a case open).
     private func clearAugmentation() {
-        augmentation.reset()
+        augmentationSession.reset()
         acceptedAugmentationIDs = []
         augmentationOverrides = []
+        augmentationDropNotices = []
+        augmentation.reset()
     }
 
     // MARK: - Review step
@@ -764,8 +848,17 @@ final class ScribeModel: ObservableObject {
         return (output.coding.suggestions, output.coding.refusals)
     }
 
+    /// The ONE rendering of the reviewed note (wave-2 review, F4):
+    /// the pipeline's note — accepted overrides applied — plus the
+    /// provenance footer when model-assisted values ride it. Copy
+    /// Note, the exports, and the sign seam all derive from this
+    /// text; with zero acceptances it is byte-identical to the
+    /// pipeline's own plain text (the deterministic floor).
     var notePlainText: String? {
-        pipelineOutput?.notePlainText
+        guard case .built(let note)? = pipelineOutput?.note else { return nil }
+        return AugmentationAcceptance.reviewedNoteText(
+            note: note.note,
+            appliedOverrides: pipelineOutput?.log.overrides ?? [])
     }
 
     /// The refusal that blocks Output, or nil when the note builds. This is
@@ -792,11 +885,14 @@ final class ScribeModel: ObservableObject {
 
     /// The complete export artifact — note, approved codes, teaching copy,
     /// De-ID report footer — exactly as the .txt export writes it. The
-    /// surgeon's accepted de-ID suggestions ride the same acceptance gate.
+    /// note section is the ONE rendering (wave-2 review, F4); the
+    /// surgeon's accepted de-ID suggestions ride the same acceptance
+    /// gate.
     var exportDocument: String {
         guard let parse else { return "" }
         return ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes,
-                                           augmenting: acceptedAugmentingProvider)
+                                           augmenting: acceptedAugmentingProvider,
+                                           renderedNote: notePlainText)
     }
 
     // MARK: - Audit persistence
@@ -841,7 +937,8 @@ final class ScribeModel: ObservableObject {
             reportAuditRefusal(refusal)
         }
         let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes,
-                                                   augmenting: acceptedAugmentingProvider)
+                                                   augmenting: acceptedAugmentingProvider,
+                                                   renderedNote: notePlainText)
         guard storeIsProvable else { return PreparedExport(document: document, entry: nil) }
         let entry = ScribeEngine.exportAuditEntry(
             for: parse, approvedCodes: approvedCodes, augmenting: acceptedAugmentingProvider,

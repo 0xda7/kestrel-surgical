@@ -260,13 +260,15 @@ public enum ScribeEngine {
     /// accepted model candidates into the teaching copy (nil = today's
     /// bytes exactly).
     public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion],
-                                      augmenting provider: (any NERProvider)? = nil) -> String {
+                                      augmenting provider: (any NERProvider)? = nil,
+                                      renderedNote: String? = nil) -> String {
         // Swift allows no default for `inout`, so the optional-audit contract
         // is this delegate: call sites stay unchanged, and the throwaway log
         // changes nothing about the document bytes.
         var unusedAudit = AuditLog()
         return exportDocument(from: parse, approvedCodes: approvedCodes,
-                              augmenting: provider, audit: &unusedAudit)
+                              augmenting: provider, renderedNote: renderedNote,
+                              audit: &unusedAudit)
     }
 
     /// The export document plus one `exportPerformed` entry on the caller's
@@ -274,13 +276,18 @@ public enum ScribeEngine {
     /// classes — so the audit trail stays PHI-free even though the dictation
     /// is full of identifiers. The appended entry does not feed the document:
     /// the returned string is byte-identical to the no-audit overload.
+    /// `renderedNote` (wave-2 review, F4): when non-nil, the note section
+    /// carries EXACTLY that rendering — the one rendering the review surface
+    /// showed and the sign seam froze — instead of re-deriving the plain
+    /// text; nil keeps today's bytes exactly (the deterministic floor).
     public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion],
                                       augmenting provider: (any NERProvider)? = nil,
+                                      renderedNote: String? = nil,
                                       audit: inout AuditLog) -> String {
         var sections: [String] = []
         switch note(from: parse) {
         case .success(let built):
-            sections.append(built.renderedPlainText())
+            sections.append(renderedNote ?? built.renderedPlainText())
         case .failure(let refusal):
             sections.append("NOTE NOT BUILT — " + refusal)
         }

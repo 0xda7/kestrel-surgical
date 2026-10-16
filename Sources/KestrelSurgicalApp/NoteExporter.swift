@@ -36,14 +36,36 @@ final class NoteExporter: ObservableObject {
     /// Patient Sheet item and the Output button present one sheet.
     @Published var showPatientSheet = false
 
+    /// The agent-output gate's refusal, surfaced as an alert when a
+    /// release boundary (copy / export / patient sheet) refused (wave-2
+    /// review, F1): the sentences render verbatim as data.
+    @Published private(set) var gateNotice: String?
+
+    /// Dismiss the boundary-refusal alert once read (wave-2 review, F1).
+    func clearGateNotice() {
+        gateNotice = nil
+    }
+
     // MARK: - Entry points (Output action bar + File/Edit menus)
 
-    /// Copy the operative note to the pasteboard and audit it (⌘⇧C from
-    /// the Edit menu; the Output action bar's Copy Note button).
     func copyNote(model: ScribeModel) {
+        if let blocker = model.agentOutputGateBlocker {
+            gateNotice = blocker
+            return
+        }
         guard let text = model.notePlainText else { return }
         copyToPasteboard(text)
         model.recordNoteCopied()
+    }
+
+    /// The gate boundary for the patient sheet (wave-2 review, F1): a
+    /// refused state never opens a new PHI exit.
+    func requestPatientSheet(model: ScribeModel) {
+        if let blocker = model.agentOutputGateBlocker {
+            gateNotice = blocker
+            return
+        }
+        showPatientSheet = true
     }
 
     /// The de-ID release doctrine as a gate: a grade A/B teaching copy
@@ -51,6 +73,10 @@ final class NoteExporter: ObservableObject {
     /// first — the residual review-candidate count is acknowledged,
     /// never ignored.
     func requestTeachingRelease(_ intent: TeachingReleaseIntent, model: ScribeModel) {
+        if let blocker = model.agentOutputGateBlocker {
+            gateNotice = blocker
+            return
+        }
         guard let parse = model.parse else { return }
         switch ScribeEngine.teachingReleaseGate(from: parse) {
         case .ready:

@@ -276,6 +276,16 @@ struct ReviewView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        if !model.augmentationDropNotices.isEmpty {
+            // Wave-2 review (F2/F3): orphaned or dropped acceptances
+            // surface here — never silent, never re-keyed.
+            ForEach(model.augmentationDropNotices, id: \.self) { notice in
+                Text(notice)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// One suggestion card: the pass, the field, current → proposed,
