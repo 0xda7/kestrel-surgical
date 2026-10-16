@@ -26,6 +26,10 @@ struct KestrelSurgicalApp: App {
     // controller, shared by the scribe model (the derivation's catalog)
     // and Settings ▸ Procedures (the manager surface).
     @StateObject private var proceduresLibrary: ProcedureLibraryController
+    // Mission 4.4 — the data lifecycle controller: backup, restore,
+    // retention, and secure wipe, driven by Settings ▸ Data and
+    // File ▸ Back Up Case Store. One controller, one truth.
+    @StateObject private var dataLifecycle: DataLifecycleController
 
     init() {
         // One scribe model, shared by every window, every menu, and the
@@ -50,6 +54,7 @@ struct KestrelSurgicalApp: App {
         _cases = StateObject(wrappedValue: CasesController(model: model, store: store, chrome: chrome))
         _chromeLanguage = StateObject(wrappedValue: chrome)
         _proceduresLibrary = StateObject(wrappedValue: proceduresLibrary)
+        _dataLifecycle = StateObject(wrappedValue: DataLifecycleController(store: store))
     }
 
     var body: some Scene {
@@ -69,10 +74,42 @@ struct KestrelSurgicalApp: App {
                 } message: {
                     Text(exporter.gateNotice ?? "")
                 }
+                // Mission 4.4 — the File ▸ Data surface's confirmations,
+                // on the main window: restore (the operator picked a
+                // backup directory in the open panel) and the whole-store
+                // wipe. Same sentences, same controller, one truth with
+                // the Settings ▸ Data tab.
+                .confirmationDialog(
+                    chromeLanguage.s(.dataRestoreConfirmTitle),
+                    isPresented: Binding(
+                        get: { dataLifecycle.menuRestoreTarget != nil },
+                        set: { if !$0 { dataLifecycle.menuRestoreTarget = nil } }),
+                    titleVisibility: .visible
+                ) {
+                    Button(chromeLanguage.s(.dataRestoreConfirmButton)) {
+                        if let target = dataLifecycle.menuRestoreTarget {
+                            dataLifecycle.menuRestoreTarget = nil
+                            dataLifecycle.performRestore(from: target)
+                        }
+                    }
+                } message: {
+                    Text(chromeLanguage.s(.dataRestoreConfirmMessage))
+                }
+                .confirmationDialog(
+                    chromeLanguage.s(.dataWipeStoreConfirmTitle),
+                    isPresented: $dataLifecycle.menuWipeDialogWanted,
+                    titleVisibility: .visible
+                ) {
+                    Button(chromeLanguage.s(.menuWipeStore), role: .destructive) {
+                        dataLifecycle.wipeStore()
+                    }
+                } message: {
+                    Text(chromeLanguage.s(.dataWipeStoreConfirmMessage))
+                }
         }
         .defaultSize(width: 1120, height: 700)
         .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter,
-                                      cases: cases, chrome: chromeLanguage) }
+                                      cases: cases, data: dataLifecycle, chrome: chromeLanguage) }
         // The clinician-facing knowledge query surface: answers rendered
         // with citations, abstention with its reason. A sidebar section
         // AND its own window — the id is pinned in SurgeonKit.
@@ -93,9 +130,11 @@ struct KestrelSurgicalApp: App {
         // check-pinned artifact catalog with gate badges, honest
         // VRAM/RAM guidance, and operator-initiated verified downloads.
         // The NER model section shares the scribe model's artifact
-        // controller: one probe, one provider, one truth.
+        // controller: one probe, one provider, one truth. The Data
+        // pane (mission 4.4) is the store's lifecycle surface.
         Settings {
-            SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary)
+            SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary,
+                             data: dataLifecycle)
                 .environmentObject(chromeLanguage)
         }
     }
@@ -111,6 +150,7 @@ private struct WorkspaceCommands: Commands {
     @ObservedObject var workspace: WorkspaceController
     @ObservedObject var exporter: NoteExporter
     @ObservedObject var cases: CasesController
+    @ObservedObject var data: DataLifecycleController
     @ObservedObject var chrome: ChromeLanguage
     @Environment(\.openWindow) private var openWindow
 
@@ -164,6 +204,22 @@ private struct WorkspaceCommands: Commands {
                 .disabled(model.exportDocument.isEmpty)
                 Button(chrome.s(.menuPatientSheet)) { exporter.requestPatientSheet(model: model) }
                     .disabled(model.parse?.procedure == nil)
+            }
+            // Mission 4.4 — File ▸ Data, the store's life cycle: seal a
+            // verified backup, restore one all-or-nothing behind its
+            // confirmation, wipe the store behind its own. The same
+            // controller and the same sentences Settings ▸ Data uses —
+            // one truth, two surfaces.
+            Section(chrome.s(.menuDataSection)) {
+                Button(chrome.s(.menuBackUpCaseStore)) { data.backupNow() }
+                    .disabled(data.store == nil)
+                    .help(chrome.s(.menuBackUpCaseStore))
+                Button(chrome.s(.menuRestoreBackup)) { data.chooseBackupToRestore() }
+                    .disabled(data.store == nil)
+                    .help(chrome.s(.menuRestoreBackup))
+                Button(chrome.s(.menuWipeStore)) { data.menuWipeDialogWanted = true }
+                    .disabled(data.store == nil)
+                    .help(chrome.s(.menuWipeStore))
             }
         }
         // Edit — the finished note, one keystroke to the pasteboard,
