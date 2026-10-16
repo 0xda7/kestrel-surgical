@@ -26,7 +26,7 @@ public enum DictationPermission: Sendable, Equatable {
 /// Why dictation refused. Each case carries the user-facing message that
 /// names the fix; every fix ends in "type instead" because typing is the
 /// one path that always exists.
-public enum DictationRefusal: Sendable, Equatable {
+public enum DictationRefusal: Sendable, Equatable, CaseIterable {
     /// Permission for the microphone and/or speech recognition is withheld.
     case permissionDenied
     /// A recognizer exists but cannot run on this machine for the locale.

@@ -47,6 +47,10 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case dictateMatchFound
     case dictateMatchNone
     case dictateListening
+    case dictatePause
+    case dictateResume
+    case dictatePausedStatus
+    case dictateVoiceCommandHint
     case dictateEditorHint
     case dictateParseButton
     case loadDemoMenu
@@ -258,6 +262,10 @@ public enum AppChrome {
             .dictateMatchFound: "Library match",
             .dictateMatchNone: "No library match yet — name a procedure (for example \"breast aug\"), or pick one on the review screen.",
             .dictateListening: "Listening — recognition is running on this Mac.",
+            .dictatePause: "Pause",
+            .dictateResume: "Resume",
+            .dictatePausedStatus: "Paused — the microphone is muted; Resume continues the same dictation.",
+            .dictateVoiceCommandHint: "Voice commands: “new paragraph”, “period”, “comma”, “stop dictation” — they punctuate and control, and never transcribe as text.",
             .dictateEditorHint: "Type, paste, or dictate on this Mac. Recognition and extraction are deterministic — the same text always parses the same way. Dictation runs entirely on-device; nothing is sent to any server.",
             .dictateParseButton: "Parse → Review",
             .loadDemoMenu: "Load Demo…",
@@ -449,6 +457,10 @@ public enum AppChrome {
             .dictateMatchFound: "Coincidencia en la biblioteca",
             .dictateMatchNone: "Aún sin coincidencia en la biblioteca — nombre un procedimiento (por ejemplo \"aumento de mama\"), o elija uno en la pantalla de revisión.",
             .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",
+            .dictatePause: "Pausar",
+            .dictateResume: "Reanudar",
+            .dictatePausedStatus: "En pausa — el micrófono está silenciado; Reanudar continúa el mismo dictado.",
+            .dictateVoiceCommandHint: "Comandos de voz: «nuevo párrafo», «punto», «coma», «detener dictado» — puntúan y controlan, nunca se transcriben como texto.",
             .dictateEditorHint: "Escriba, pegue o dicte en esta Mac. El reconocimiento y la extracción son deterministas — el mismo texto siempre se interpreta igual. El dictado corre por completo en el equipo; nada se envía a ningún servidor.",
             .dictateParseButton: "Interpretar → Revisar",
             .loadDemoMenu: "Cargar demo…",
