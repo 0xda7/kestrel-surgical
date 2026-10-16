@@ -134,4 +134,15 @@ public enum InferenceProvider {
         let base = valid.hasSuffix("/") ? String(valid.dropLast()) : valid
         return URL(string: base + "/models")
     }
+
+    /// The OpenAI-compatible chat-completions URL for an endpoint
+    /// (`{endpoint}/chat/completions`, e.g.
+    /// `http://127.0.0.1:8080/v1/chat/completions`) — where the endpoint
+    /// client's POST goes. Same rule as the probe: invalid endpoints
+    /// yield nil, and a trailing slash on the endpoint never doubles.
+    public static func chatCompletionsURL(for endpoint: String) -> URL? {
+        guard case .success(let valid) = validatedEndpoint(endpoint) else { return nil }
+        let base = valid.hasSuffix("/") ? String(valid.dropLast()) : valid
+        return URL(string: base + "/chat/completions")
+    }
 }

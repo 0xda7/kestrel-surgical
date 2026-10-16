@@ -20,6 +20,11 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable {
     /// Teaching Copy) — recorded so the audit trail's coverage matches
     /// what the product tells clinicians it records.
     case noteCopied
+    /// A model call left through the inference endpoint — probe or chat
+    /// (EndpointClient, mission 2.2). The entry carries endpoint
+    /// host:port, model id, request/response byte counts, and the
+    /// outcome: labels and counts only, never message content.
+    case modelCall
 }
 
 /// One link in the audit hash chain. `detail` carries counts and labels

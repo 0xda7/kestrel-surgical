@@ -187,11 +187,17 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case settingsResetHelp
     case settingsBodyOne
     case settingsBodyTwo
-    case settingsBadURL
-    case settingsNoStatus
     case settingsReachableModels
     case settingsReachable
-    case settingsUnreachableSuffix
+    // Settings (consent gate — mission 2.2)
+    case settingsConsentTitle
+    case settingsConsentCaption
+    case settingsConsentGranted
+    case settingsConsentAbsent
+    case settingsConsentGrant
+    case settingsConsentGrantHelp
+    case settingsConsentWithdraw
+    case settingsConsentWithdrawHelp
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -391,11 +397,16 @@ public enum AppChrome {
             .settingsResetHelp: "Return to the default loopback endpoint",
             .settingsBodyOne: "This endpoint is used only for verification passes against an OpenAI-compatible server you run locally (ADR-003 §4: protocol-level, never a build-time dependency). Operative notes, CPT suggestions, and knowledge-base answers are produced entirely by the deterministic core on this Mac — none of them call a model, and none of them change when this endpoint is unreachable.",
             .settingsBodyTwo: "There are no cloud options, and the field enforces it: only loopback addresses on this Mac (localhost, 127.x.x.x, ::1) can be saved — anything else is refused. Local servers need no API key — none is stored.",
-            .settingsBadURL: "The endpoint is not a valid http(s) URL.",
-            .settingsNoStatus: "The endpoint answered without an HTTP status.",
             .settingsReachableModels: "Reachable — the server lists model(s) at",
             .settingsReachable: "Reachable at",
-            .settingsUnreachableSuffix: "No OpenAI-compatible server answered. This is expected if no local engine is running; the product works fully without it.",
+            .settingsConsentTitle: "Model-Call Consent",
+            .settingsConsentCaption: "No request leaves this Mac without recorded consent. Withdraw it at any time; every model call stops.",
+            .settingsConsentGranted: "Granted — model calls may proceed.",
+            .settingsConsentAbsent: "Not granted — no model call will be made.",
+            .settingsConsentGrant: "Grant Consent",
+            .settingsConsentGrantHelp: "Record consent for calls to the local endpoint",
+            .settingsConsentWithdraw: "Withdraw",
+            .settingsConsentWithdrawHelp: "Withdraw consent — all future model calls are blocked",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -582,11 +593,16 @@ public enum AppChrome {
             .settingsResetHelp: "Volver al servidor de bucle local predeterminado",
             .settingsBodyOne: "Este servidor se usa solo para verificaciones contra un servidor compatible con OpenAI que usted ejecute localmente (ADR-003 §4: a nivel de protocolo, nunca una dependencia de compilación). Las notas operatorias, las sugerencias de CPT y las respuestas de la base de conocimientos las produce por completo el núcleo determinista en esta Mac — ninguna llama a un modelo y ninguna cambia cuando este servidor no responde.",
             .settingsBodyTwo: "No hay opciones de nube, y el campo lo exige: solo direcciones de bucle local en esta Mac (localhost, 127.x.x.x, ::1) pueden guardarse — cualquier otra se rechaza. Los servidores locales no necesitan clave de API — ninguna se almacena.",
-            .settingsBadURL: "El servidor no es una URL http(s) válida.",
-            .settingsNoStatus: "El servidor respondió sin estado HTTP.",
             .settingsReachableModels: "Disponible — el servidor lista modelo(s) en",
             .settingsReachable: "Disponible en",
-            .settingsUnreachableSuffix: "Ningún servidor compatible con OpenAI respondió. Es lo esperado si no hay motor local en marcha; el producto funciona plenamente sin él.",
+            .settingsConsentTitle: "Consentimiento para llamadas al modelo",
+            .settingsConsentCaption: "Ninguna solicitud sale de esta Mac sin un consentimiento registrado. Retírelo cuando quiera; toda llamada al modelo se detiene.",
+            .settingsConsentGranted: "Concedido — las llamadas al modelo pueden proceder.",
+            .settingsConsentAbsent: "No concedido — no se realizará ninguna llamada al modelo.",
+            .settingsConsentGrant: "Conceder consentimiento",
+            .settingsConsentGrantHelp: "Registrar el consentimiento para llamadas al servidor local",
+            .settingsConsentWithdraw: "Retirar",
+            .settingsConsentWithdrawHelp: "Retirar el consentimiento — toda llamada futura al modelo queda bloqueada",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",
