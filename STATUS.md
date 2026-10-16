@@ -1,7 +1,28 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-16 (night, MISSION 2.5 — LIVE ASR) — **live
+Last update: 2026-10-16 (late night, MISSION 2.6 — NER v1 LINKED) —
+**MedKitNER runs in the app: model suggestions merge into the review
+surface as rules-vs-model agreement, suggestion-only until the surgeon
+accepts; rules always win.** The NER artifact is operator-placed,
+hash-verified from disk (no fetch, ever); absent artifact = full rules
+protection with an honest message (no crash — drilled). Accepted
+candidates reach the document ONLY through the ADR-004
+`process(augmenting:)` seam and stamp `.modelAssisted` provenance —
+the first and only legitimate writer of that origin (the
+ModelAssistProvider seam itself stays conformor-free, check-pinned).
+Real-model numbers from the standalone run: suggest pass over a
+typical 535-byte note — median 188 ms, worst 204 ms; G2 subsample:
+rules alone 0.954, shipped 1.000, model-augmented 1.000. New
+NERLinkChecks suite (12 checks), registered centrally per the
+parallel-merge protocol; merge conflicts with 2.2 (seam-check
+allowlist + Provider pane) resolved by the supervisor keeping both
+sides' sections. Gate: **275 checks, 0 failures** expected on merged
+main (263 + 12), supervisor's own run. Drills ×3 (auto-apply → 2 red;
+rules demoted → 4 red; absent-artifact force-load → FATAL caught) —
+restored green each. Journal: .agents/missions/2026-10-16-ner-linked/.
+
+Previous: 2026-10-16 (night, MISSION 2.5 — LIVE ASR) — **live
 on-device dictation with pause/resume; EN+ES voice commands that
 punctuate and control and NEVER transcribe as text (boundary-aware:
 "periodontal", "comatose" pass through); medical vocabulary biasing —

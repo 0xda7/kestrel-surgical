@@ -57,6 +57,13 @@ final class ScribeModel: ObservableObject {
     /// place without ever duplicating committed text.
     private var recordingBase: String?
 
+    /// Mission 2.6 — the operator-owned NER artifact controller. The
+    /// model holds and forwards (nested ObservableObject, forwarded
+    /// below like the dictation controller); the link layer decides.
+    let nerModel = NERModelController()
+
+    private var nerCancellable: AnyCancellable?
+
     init() {
         // Live partial results stream into the dictation field while
         // recording; controller changes re-render the views that show
@@ -64,6 +71,10 @@ final class ScribeModel: ObservableObject {
         dictationController.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &dictationCancellables)
+        // NER artifact state changes (probe/load landing) re-render the
+        // surfaces that show it — same forwarding pattern.
+        nerCancellable = nerModel.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
         dictationController.$transcript
             .sink { [weak self] partial in self?.liveTranscriptArrived(partial) }
             .store(in: &dictationCancellables)
@@ -274,6 +285,7 @@ final class ScribeModel: ObservableObject {
         restoredParseSeed = nil
         editsSinceParse = []
         approvedCodes = []
+        clearDeIdSuggestions()
         history.reset()
         _ = history.push(previous)
         _ = history.push(ScribeUndoState(dictation: text, parse: nil, approvedCodes: []))
@@ -297,6 +309,7 @@ final class ScribeModel: ObservableObject {
         restoredParseSeed = nil
         editsSinceParse = []
         approvedCodes = []
+        clearDeIdSuggestions()
         boundCaseID = nil
         history.reset()
     }
@@ -314,6 +327,7 @@ final class ScribeModel: ObservableObject {
         restoredParseSeed = nil
         editsSinceParse = []
         approvedCodes = []
+        clearDeIdSuggestions()
         history.reset()
     }
 
@@ -445,6 +459,7 @@ final class ScribeModel: ObservableObject {
         // A fresh parse means fresh coding suggestions; approvals belong to
         // the parse they were given on, so a re-parse starts clean.
         approvedCodes = []
+        clearDeIdSuggestions()
         step = .review
     }
 
@@ -500,6 +515,77 @@ final class ScribeModel: ObservableObject {
         approvedCodes.contains(suggestion)
     }
 
+    // MARK: - De-ID suggestions (mission 2.6 — the NER link layer)
+
+    /// The model-flagged spans the surgeon accepted, by suggestion id.
+    /// Acceptance is the ONLY event that lets a model span reach a
+    /// document (`acceptedAugmentingProvider`), and a fresh parse or
+    /// case open starts clean — acceptances belong to the candidates
+    /// they were given on.
+    @Published private(set) var acceptedSuggestionIDs: Set<String> = []
+
+    /// Suggestion cache, keyed by the dictation text: the NER pass is
+    /// real work (tens of ms) and the dictation is fixed while a parse
+    /// is live, so the candidates compute once per parse, lazily.
+    private var deIdSuggestionCache: (dictation: String, suggestions: [DeIdSuggestion])?
+
+    /// The combined rules-vs-model candidate list for the current
+    /// dictation (document order). With no provider — artifact absent,
+    /// unverified, or unloaded — this is the rules-only list: the
+    /// deterministic floor, honestly labeled.
+    var deIdSuggestions: [DeIdSuggestion] {
+        guard let dictationText = parse?.dictation,
+              !dictationText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return [] }
+        if let cache = deIdSuggestionCache, cache.dictation == dictationText {
+            return cache.suggestions
+        }
+        let suggestions = NERLink.suggestions(for: dictationText,
+                                              augmenting: nerModel.provider)
+        deIdSuggestionCache = (dictationText, suggestions)
+        return suggestions
+    }
+
+    /// The suggestions with provenance resolved: accepted model
+    /// candidates carry `.modelAssisted`, everything else stays
+    /// `.deterministic` (the one legitimate writer is acceptance).
+    var resolvedDeIdSuggestions: [DeIdSuggestion] {
+        NERLink.resolve(deIdSuggestions, accepted: acceptedSuggestionIDs)
+    }
+
+    func isAccepted(_ suggestion: DeIdSuggestion) -> Bool {
+        acceptedSuggestionIDs.contains(suggestion.id)
+    }
+
+    /// Accept or reject one model-flagged candidate. Nothing else
+    /// changes here — the teaching copy, grade, release gate, and
+    /// export all re-derive from the acceptance set on next read, and
+    /// nothing applies without this explicit decision.
+    func toggleDeIdSuggestion(_ suggestion: DeIdSuggestion) {
+        if acceptedSuggestionIDs.contains(suggestion.id) {
+            acceptedSuggestionIDs.remove(suggestion.id)
+        } else {
+            acceptedSuggestionIDs.insert(suggestion.id)
+        }
+    }
+
+    /// The acceptance gate for every augmented surface: the provider
+    /// filtered to exactly the accepted spans — or nil when nothing is
+    /// accepted, which is byte-for-byte today's rules-only output.
+    private var acceptedAugmentingProvider: (any NERProvider)? {
+        guard let provider = nerModel.provider, !acceptedSuggestionIDs.isEmpty else {
+            return nil
+        }
+        return NERLink.acceptedSpans(from: provider, accepted: acceptedSuggestionIDs)
+    }
+
+    /// Drop the cached candidates and every acceptance (a fresh parse,
+    /// a new note, a case open — candidates belong to their dictation).
+    private func clearDeIdSuggestions() {
+        deIdSuggestionCache = nil
+        acceptedSuggestionIDs = []
+    }
+
     // MARK: - Derived output
     /// The comms stage of the current derivation — the comms surface
     /// reads this instead of calling PatientComms directly, so every
@@ -542,18 +628,20 @@ final class ScribeModel: ObservableObject {
 
     var teachingCopy: (scrubbed: String, report: String) {
         guard let parse else { return ("", "") }
-        return ScribeEngine.teachingCopy(from: parse)
+        return ScribeEngine.teachingCopy(from: parse, augmenting: acceptedAugmentingProvider)
     }
 
     var teachingRiskGrade: DeIdRiskGrade? {
-        parse.map(ScribeEngine.teachingRiskGrade(from:))
+        parse.map { ScribeEngine.teachingRiskGrade(from: $0, augmenting: acceptedAugmentingProvider) }
     }
 
     /// The complete export artifact — note, approved codes, teaching copy,
-    /// De-ID report footer — exactly as the .txt export writes it.
+    /// De-ID report footer — exactly as the .txt export writes it. The
+    /// surgeon's accepted de-ID suggestions ride the same acceptance gate.
     var exportDocument: String {
         guard let parse else { return "" }
-        return ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes)
+        return ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes,
+                                           augmenting: acceptedAugmentingProvider)
     }
 
     // MARK: - Audit persistence
@@ -597,10 +685,12 @@ final class ScribeModel: ObservableObject {
         case .failure(let refusal):
             reportAuditRefusal(refusal)
         }
-        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes)
+        let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes,
+                                                   augmenting: acceptedAugmentingProvider)
         guard storeIsProvable else { return PreparedExport(document: document, entry: nil) }
         let entry = ScribeEngine.exportAuditEntry(
-            for: parse, approvedCodes: approvedCodes, previousHash: head, timestamp: Date())
+            for: parse, approvedCodes: approvedCodes, augmenting: acceptedAugmentingProvider,
+            previousHash: head, timestamp: Date())
         return PreparedExport(document: document, entry: entry)
     }
 

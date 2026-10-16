@@ -202,15 +202,26 @@ public enum ScribeEngine {
     /// report. The scrub runs on the original narrative because identifiers
     /// live in the prose — the structured fields the review screen edits
     /// carry clinical facts, not identities.
-    public static func teachingCopy(from parse: ScribeParse) -> (scrubbed: String, report: String) {
-        let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
+    ///
+    /// `augmenting` is mission 2.6's acceptance gate: an accepted-only
+    /// NER provider (`NERLink.acceptedSpans`) adds exactly the model
+    /// spans the surgeon stood behind; nil — every caller without
+    /// acceptances — is byte-for-byte the original rules-only output.
+    public static func teachingCopy(from parse: ScribeParse,
+                                    augmenting provider: (any NERProvider)? = nil) -> (scrubbed: String, report: String) {
+        let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
+                                          augmenting: provider)
         return (result.scrubbed, result.redactionReport())
     }
 
     /// Release-risk grade of the teaching copy, so the output screen can
-    /// badge the artifact without re-parsing the report string.
-    public static func teachingRiskGrade(from parse: ScribeParse) -> DeIdRiskGrade {
-        DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching).riskGrade
+    /// badge the artifact without re-parsing the report string. Same
+    /// `augmenting` contract as `teachingCopy` — the badge can never
+    /// disagree with the copy it grades.
+    public static func teachingRiskGrade(from parse: ScribeParse,
+                                         augmenting provider: (any NERProvider)? = nil) -> DeIdRiskGrade {
+        DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
+                             augmenting: provider).riskGrade
     }
 
     /// What releasing THIS parse's teaching copy requires from a human —
@@ -219,8 +230,10 @@ public enum ScribeEngine {
     /// Grades A/B are ready; grades C/D demand an explicit acknowledgment
     /// of the residual review-candidate count before the artifact leaves
     /// the machine.
-    public static func teachingReleaseGate(from parse: ScribeParse) -> TeachingReleaseGate {
-        let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
+    public static func teachingReleaseGate(from parse: ScribeParse,
+                                           augmenting provider: (any NERProvider)? = nil) -> TeachingReleaseGate {
+        let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
+                                          augmenting: provider)
         switch result.releaseRequirement {
         case .none:
             return .ready
@@ -243,13 +256,17 @@ public enum ScribeEngine {
     /// their rationale, the teaching copy, and the De-ID report as the audit
     /// footer — one artifact that can be filed and re-audited as a whole.
     /// A refused note is exported as an explicit refusal line, never as a
-    /// silently truncated document.
-    public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion]) -> String {
+    /// silently truncated document. `augmenting` carries the surgeon's
+    /// accepted model candidates into the teaching copy (nil = today's
+    /// bytes exactly).
+    public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion],
+                                      augmenting provider: (any NERProvider)? = nil) -> String {
         // Swift allows no default for `inout`, so the optional-audit contract
         // is this delegate: call sites stay unchanged, and the throwaway log
         // changes nothing about the document bytes.
         var unusedAudit = AuditLog()
-        return exportDocument(from: parse, approvedCodes: approvedCodes, audit: &unusedAudit)
+        return exportDocument(from: parse, approvedCodes: approvedCodes,
+                              augmenting: provider, audit: &unusedAudit)
     }
 
     /// The export document plus one `exportPerformed` entry on the caller's
@@ -257,7 +274,9 @@ public enum ScribeEngine {
     /// classes — so the audit trail stays PHI-free even though the dictation
     /// is full of identifiers. The appended entry does not feed the document:
     /// the returned string is byte-identical to the no-audit overload.
-    public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion], audit: inout AuditLog) -> String {
+    public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion],
+                                      augmenting provider: (any NERProvider)? = nil,
+                                      audit: inout AuditLog) -> String {
         var sections: [String] = []
         switch note(from: parse) {
         case .success(let built):
@@ -269,7 +288,7 @@ public enum ScribeEngine {
             ? ["none — no codes approved at export"]
             : approvedCodes.map { "\($0.rendered) — \($0.rationale)" }
         sections.append("Approved CPT codes:\n" + codeLines.joined(separator: "\n"))
-        let teaching = teachingCopy(from: parse)
+        let teaching = teachingCopy(from: parse, augmenting: provider)
         sections.append("Teaching copy (de-identified dictation):\n" + teaching.scrubbed)
         // The audit timestamp is operational (the moment of export), unlike
         // every other engine input which is caller-supplied for determinism;
@@ -277,6 +296,7 @@ public enum ScribeEngine {
         let previousHash = audit.entries.last?.entryHash ?? AuditLog.genesisPreviousHash
         audit.append(preBuilt: exportAuditEntry(
             for: parse, approvedCodes: approvedCodes,
+            augmenting: provider,
             previousHash: previousHash, timestamp: Date()))
         return sections.joined(separator: "\n\n") + "\n\n" + teaching.report
     }
@@ -288,14 +308,18 @@ public enum ScribeEngine {
     /// the write succeeded, so a failed write is never recorded as a
     /// performed export. `previousHash` must name the store head at
     /// prepare time; `AuditLogStore.append(contentsOf:)` re-proves the
-    /// chain (and refuses if the head moved) at commit time.
+    /// chain (and refuses if the head moved) at commit time. `augmenting`
+    /// keeps the audit's de-ID class counts truthful about accepted model
+    /// candidates (nil = today's counts exactly).
     public static func exportAuditEntry(
         for parse: ScribeParse,
         approvedCodes: [CPTSuggestion],
+        augmenting provider: (any NERProvider)? = nil,
         previousHash: String,
         timestamp: Date
     ) -> AuditEntry {
-        let deid = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching)
+        let deid = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
+                                        augmenting: provider)
         let deidClasses = Set(deid.findings.map(\.kind.rawValue)).sorted().joined(separator: "+")
         let detail = "procedures=\(parse.procedure == nil ? 0 : 1);codes=\(approvedCodes.count);deidClasses=\(deidClasses.isEmpty ? "none" : deidClasses)"
         return AuditEntry(

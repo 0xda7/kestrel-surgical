@@ -328,9 +328,13 @@ extension SurgeonChecks {
 
     /// The model-assist seam exists as a typed step-level plug point
     /// (`.modelAssisted` provenance, the `ModelAssistProvider` protocol)
-    /// and is provably unused: no conformor exists anywhere in the
-    /// codebase, the pipeline takes no provider, and no production code
-    /// writes the `.modelAssisted` origin.
+    /// and stays conformor-free: no type conforms to
+    /// `ModelAssistProvider` anywhere, and the pipeline takes no
+    /// provider. Since mission 2.6 the `.modelAssisted` ORIGIN has
+    /// exactly ONE legitimate production writer — the NER link layer
+    /// (`SurgeonKit/NERLink.swift`), which stamps it ONLY for
+    /// surgeon-ACCEPTED model candidates (pinned by NERLinkChecks);
+    /// every other production source still refuses to write it.
     func testModelSeamIsTypedButUnused() throws {
         // The seam is typed: both halves compile as real API.
         let seamOrigin: FieldProvenance = .modelAssisted
@@ -338,11 +342,13 @@ extension SurgeonChecks {
         XCTAssertEqual(seamOrigin, .modelAssisted)
         XCTAssertNil(seamProvider, "no provider exists — the deterministic floor is the only path")
 
-        // And it is unused: the ONLY files that mention the seam are
-        // the pipeline itself and its checks (the pipeline's own suite,
-        // and the endpoint suite's no-conformor pin — mission 2.2's
-        // client is transport only) — no conformor, no half-wired
-        // assistant, anywhere in the product.
+        // And it stays unconformed: the ONLY files that mention the
+        // ModelAssistProvider seam are the pipeline itself and its
+        // checks (the pipeline's suite and the endpoint suite's
+        // no-conformor pin — mission 2.2's client is transport only)
+        // — no conformor, no half-wired assistant, anywhere in the
+        // product. (The NER provider is a NERProvider, behind the
+        // ADR-004 seam — deliberately NOT a ModelAssistProvider.)
         let sources = try pipelineAllSources()
         let allowlist = ["SurgeonKit/AgentPipeline.swift",
                          "surgeon-checks/AgentPipelineChecks.swift",
@@ -351,9 +357,14 @@ extension SurgeonChecks {
             XCTAssertFalse(text.contains("ModelAssistProvider"),
                            "\(name): the model seam must not be referenced outside the pipeline and its checks — no conformor exists in this mission")
         }
+        // The origin's one legitimate writer: the NER link layer, which
+        // writes `.modelAssisted` exclusively for surgeon-accepted model
+        // candidates. Anything else writing the origin is drift.
+        let originWriter = "SurgeonKit/NERLink.swift"
         let productionSources = sources.filter { !$0.name.hasPrefix("surgeon-checks/") }
-        for (name, text) in productionSources where text.contains("origin: .modelAssisted") {
-            XCTFail("\(name): production code must not write .modelAssisted — no model exists in this mission")
+        for (name, text) in productionSources
+        where text.contains("origin: .modelAssisted") && name != originWriter {
+            XCTFail("\(name): production code must not write .modelAssisted — the only writer is the NER link layer, on surgeon acceptance (NERLinkChecks pins it)")
         }
         let pipelineSource = try pipelineSource("Sources/SurgeonKit/AgentPipeline.swift")
         XCTAssertFalse(pipelineSource.contains("ModelAssistProvider?"),

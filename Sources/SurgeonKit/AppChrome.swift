@@ -232,6 +232,21 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case menuSpanish
     case languageEnglish
     case languageSpanish
+    // NER link (mission 2.6): de-ID suggestions + operator artifact state
+    case nerSuggestHeading
+    case nerRulesFloorNote
+    case nerFlaggedByRules
+    case nerFlaggedByModel
+    case nerAccept
+    case nerAcceptHelp
+    case nerModelNothingNew
+    case nerModelSectionTitle
+    case nerModelVerifiedLine
+    case nerModelAbsentLine
+    case nerModelMismatchLine
+    case nerModelLoadFailedLine
+    case nerModelPathCaption
+    case nerModelPathLabel
 }
 
 public enum AppChrome {
@@ -443,6 +458,21 @@ public enum AppChrome {
             .menuSpanish: "Español",
             .languageEnglish: "English",
             .languageSpanish: "Español",
+            // NER link (mission 2.6)
+            .nerSuggestHeading: "De-ID suggestions",
+            .nerRulesFloorNote: "Rules findings always apply. A model candidate enters the teaching copy only when you accept it.",
+            .nerFlaggedByRules: "Rules",
+            .nerFlaggedByModel: "Model",
+            .nerAccept: "Accept",
+            .nerAcceptHelp: "Include this model candidate in the teaching-copy scrub",
+            .nerModelNothingNew: "The model found nothing the rules missed.",
+            .nerModelSectionTitle: "Neural NER model",
+            .nerModelVerifiedLine: "Installed — fingerprint verified (SHA-256).",
+            .nerModelAbsentLine: "Not installed — rules-only protection is fully active.",
+            .nerModelMismatchLine: "Installed, but the fingerprint does not match the pinned hash — the model will not load. Rules-only protection is fully active.",
+            .nerModelLoadFailedLine: "Installed and verified, but the runtime refused to load it — rules-only protection is fully active.",
+            .nerModelPathCaption: "The operator installs this model by hand per OPERATOR-MANUAL §7. The app never downloads it.",
+            .nerModelPathLabel: "Artifact path",
         ]
     }
 
@@ -643,6 +673,21 @@ public enum AppChrome {
             .menuSpanish: "Español",
             .languageEnglish: "English",
             .languageSpanish: "Español",
+            // NER link (mission 2.6)
+            .nerSuggestHeading: "Sugerencias de desidentificación",
+            .nerRulesFloorNote: "Los hallazgos de las reglas siempre se aplican. Un candidato del modelo entra en la copia docente solo cuando usted lo acepta.",
+            .nerFlaggedByRules: "Reglas",
+            .nerFlaggedByModel: "Modelo",
+            .nerAccept: "Aceptar",
+            .nerAcceptHelp: "Incluir este candidato del modelo en la depuración de la copia docente",
+            .nerModelNothingNew: "El modelo no encontró nada que las reglas hayan pasado por alto.",
+            .nerModelSectionTitle: "Modelo neuronal de NER",
+            .nerModelVerifiedLine: "Instalado — huella verificada (SHA-256).",
+            .nerModelAbsentLine: "No instalado — la protección con solo reglas está plenamente activa.",
+            .nerModelMismatchLine: "Instalado, pero la huella no coincide con el hash fijado — el modelo no se cargará. La protección con solo reglas está plenamente activa.",
+            .nerModelLoadFailedLine: "Instalado y verificado, pero el entorno de ejecución se negó a cargarlo — la protección con solo reglas está plenamente activa.",
+            .nerModelPathCaption: "El operador instala este modelo a mano según el MANUAL DEL OPERADOR §7. La aplicación nunca lo descarga.",
+            .nerModelPathLabel: "Ruta del artefacto",
         ]
     }
 }
