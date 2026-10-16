@@ -19,14 +19,17 @@ import SwiftUI
 /// third (mission 3.1 — the practice's own procedures), the Practice
 /// tab fourth (mission 4.1 — profile + surgeon roster, the roster
 /// feeding de-identification), the Admin Console fifth (mission 4.2 —
-/// role-gated, show-only), and the Data pane sixth (mission 4.4 —
-/// backup, restore, retention, wipe).
+/// role-gated, show-only), the Data pane sixth (mission 4.4 —
+/// backup, restore, retention, wipe), and the License tab seventh
+/// (mission 4.3 — import a license file, see the entitlement it
+/// grants, fail-open-to-trial).
 struct SettingsTabsView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var ner: NERModelController
     @ObservedObject var procedures: ProcedureLibraryController
     @ObservedObject var practice: PracticeSettingsController
     @ObservedObject var data: DataLifecycleController
+    @ObservedObject var license: LicenseController
 
     var body: some View {
         TabView {
@@ -42,6 +45,8 @@ struct SettingsTabsView: View {
                 .tabItem { Label(chrome.s(.settingsAdminTab), systemImage: "lock.shield") }
             DataLifecyclePaneView(controller: data)
                 .tabItem { Label(chrome.s(.settingsDataTab), systemImage: "externaldrive") }
+            LicensePaneView(controller: license)
+                .tabItem { Label(chrome.s(.settingsLicenseTab), systemImage: "key") }
         }
     }
 }

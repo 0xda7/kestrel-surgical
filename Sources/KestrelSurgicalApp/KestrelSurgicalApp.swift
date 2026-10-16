@@ -35,6 +35,12 @@ struct KestrelSurgicalApp: App {
     // retention, and secure wipe, driven by Settings ▸ Data and
     // File ▸ Back Up Case Store. One controller, one truth.
     @StateObject private var dataLifecycle: DataLifecycleController
+    // Mission 4.3 — the licensing surface: one license controller
+    // (Settings ▸ License; the persisted license file's verdict) and
+    // one EULA controller (the first-use acceptance record, per
+    // machine, before first clinical use).
+    @StateObject private var licenseSurface: LicenseController
+    @StateObject private var eula: EULAController
 
     init() {
         // One scribe model, shared by every window, every menu, and the
@@ -65,12 +71,23 @@ struct KestrelSurgicalApp: App {
         _chromeLanguage = StateObject(wrappedValue: chrome)
         _proceduresLibrary = StateObject(wrappedValue: proceduresLibrary)
         _dataLifecycle = StateObject(wrappedValue: DataLifecycleController(store: store))
+        _licenseSurface = StateObject(wrappedValue: LicenseController())
+        _eula = StateObject(wrappedValue: EULAController())
     }
 
     var body: some Scene {
         WindowGroup("Kestrel Surgical") {
             WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases)
                 .environmentObject(chromeLanguage)
+                // Mission 4.3 — first-use EULA acceptance: the sheet
+                // stands until the current template's terms are
+                // accepted and the record is proven on disk. This gate
+                // is consent, not licensing — it never touches the
+                // fail-open-to-trial doctrine.
+                .sheet(isPresented: $eula.showEULA) {
+                    EULASheetView(controller: eula)
+                        .environmentObject(chromeLanguage)
+                }
                 // Wave-2 review (F1): one alert surface for the
                 // agent-output gate's boundary refusals (copy /
                 // export / patient sheet), wherever they fired from.
@@ -112,12 +129,16 @@ struct KestrelSurgicalApp: App {
         // adds the Practice tab — profile and roster, the roster
         // feeding de-identification.
         // The Data pane (mission 4.4) is the store's lifecycle
-        // surface. Six tabs: Inference, Models, Procedures, Practice,
-        // Admin, Data — one Settings window.
+        // surface. The License tab (mission 4.3) imports the two-line
+        // license file and shows the entitlement it grants — offline,
+        // local-only, failing open to trial. Seven tabs: Inference,
+        // Models, Procedures, Practice, Admin, Data, License — one
+        // Settings window.
         Settings {
             SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary,
                              practice: practiceSettings,
-                             data: dataLifecycle)
+                             data: dataLifecycle,
+                             license: licenseSurface)
                 .environmentObject(chromeLanguage)
         }
     }

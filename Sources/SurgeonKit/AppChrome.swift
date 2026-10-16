@@ -300,6 +300,21 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case dataWipeHonestyNote
     case dataNoticePrefix
     case menuBackUpCaseStore
+    // Licensing (mission 4.3 — Settings ▸ License + first-use EULA sheet)
+    case settingsLicenseTab
+    case licenseIntro
+    case licenseEntitlementHeading
+    case licenseImportButton
+    case licenseImportHint
+    case licenseLocalOnlyNote
+    case licenseSeatsHonestyNote
+    case eulaSheetTitle
+    case eulaSheetPreamble
+    case eulaAcceptButton
+    case eulaDeclineButton
+    case eulaDeclinedSentence
+    case eulaRecordFailedSentence
+    case eulaTemplateVersionFormat
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -720,6 +735,20 @@ public enum AppChrome {
             .dataWipeHonestyNote: "Wipe honesty: files are overwritten with three fsynced passes before removal. On SSD storage, wear-leveling means no software can guarantee every physical cell is rewritten — FileVault volume encryption is the real at-rest control, and this product states that plainly rather than promising more.",
             .dataNoticePrefix: "Data lifecycle:",
             .menuBackUpCaseStore: "Back Up Case Store",
+            .settingsLicenseTab: "License",
+            .licenseIntro: "This Mac's license: import the two-line license file issued to your practice and the entitlement it grants shows below, honestly. An absent, invalid, or expired license never blocks clinical work — the app runs in trial-equivalent mode.",
+            .licenseEntitlementHeading: "Entitlement",
+            .licenseImportButton: "Choose License File…",
+            .licenseImportHint: "A license file is two lines: the JSON claims, then the signature — issued by Northlatch Labs with the production or the pilot signing key.",
+            .licenseLocalOnlyNote: "Validation is offline and local-only: the file stays on this Mac, no server is contacted, and no network is used anywhere in licensing.",
+            .licenseSeatsHonestyNote: "Seats are licensed honestly, not enforced: this product has no multi-user infrastructure yet, so the count is displayed exactly as signed and nothing more is claimed.",
+            .eulaSheetTitle: "End User License Agreement",
+            .eulaSheetPreamble: "Kestrel Surgical is used under the EULA summarized below, rendered faithfully from the shipped template. Acceptance is recorded on this Mac before first clinical use — by name, version, and time — and the full text ships with the documentation.",
+            .eulaAcceptButton: "Accept",
+            .eulaDeclineButton: "Decline",
+            .eulaDeclinedSentence: "Clinical use requires acceptance of these terms. You can accept now or quit the app — nothing is assumed.",
+            .eulaTemplateVersionFormat: "Template version %1$@ — %2$@",
+            .eulaRecordFailedSentence: "The acceptance could not be recorded on this Mac — nothing was assumed. Try accepting again, or quit.",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -1126,6 +1155,20 @@ public enum AppChrome {
             .dataWipeHonestyNote: "Honestidad del borrado: los archivos se sobrescriben con tres pasadas sincronizadas antes de eliminarse. En almacenamiento SSD, el nivelado de desgaste impide que cualquier software garantice que cada celda física se reescriba — el cifrado de volumen FileVault es el control real en reposo, y este producto lo dice claramente en vez de prometer más.",
             .dataNoticePrefix: "Ciclo de vida de datos:",
             .menuBackUpCaseStore: "Hacer copia del almacén de casos",
+            .settingsLicenseTab: "Licencia",
+            .licenseIntro: "La licencia de este Mac: importe el archivo de licencia de dos líneas emitido para su consulta y el derecho que otorga se muestra abajo, con honestidad. Una licencia ausente, inválida o caducada nunca bloquea el trabajo clínico — la app funciona en modo equivalente a prueba.",
+            .licenseEntitlementHeading: "Derecho de uso",
+            .licenseImportButton: "Elegir archivo de licencia…",
+            .licenseImportHint: "Un archivo de licencia son dos líneas: los datos JSON y la firma — emitido por Northlatch Labs con la clave de firma de producción o con la piloto.",
+            .licenseLocalOnlyNote: "La validación es sin conexión y solo local: el archivo permanece en este Mac, no se contacta con ningún servidor y no se usa red alguna en el licenciamiento.",
+            .licenseSeatsHonestyNote: "Los puestos están licenciados con honestidad, no se aplican: este producto aún no tiene infraestructura multiusuario, así que el número se muestra exactamente como fue firmado y no se afirma nada más.",
+            .eulaSheetTitle: "Acuerdo de licencia de usuario final",
+            .eulaSheetPreamble: "Kestrel Surgical se usa conforme al EULA resumido abajo, reproducido fielmente de la plantilla entregada. La aceptación queda registrada en este Mac antes del primer uso clínico — con nombre, versión y hora — y el texto completo se entrega con la documentación.",
+            .eulaAcceptButton: "Aceptar",
+            .eulaDeclineButton: "Rechazar",
+            .eulaDeclinedSentence: "El uso clínico requiere la aceptación de estos términos. Puede aceptar ahora o salir de la app — no se asume nada.",
+            .eulaTemplateVersionFormat: "Versión de la plantilla %1$@ — %2$@",
+            .eulaRecordFailedSentence: "La aceptación no pudo registrarse en este Mac — no se asumió nada. Intente aceptar de nuevo, o salga.",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",
