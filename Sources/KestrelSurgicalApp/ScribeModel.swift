@@ -65,6 +65,41 @@ final class ScribeModel: ObservableObject {
     func clearLateralityConfirmation() {
         lateralityConfirmation = nil
     }
+
+    // MARK: - Coding workbench (mission 3.2)
+
+    /// The surgeon's favorite coding rows — catalog procedure ids ONLY
+    /// (the no-PHI invariant CodingFavoritesStore pins), persisted on
+    /// this Mac the moment they change. Loaded once at init; every
+    /// toggle re-reads the store so the sheet and the picker can never
+    /// disagree with what is on disk.
+    @Published private(set) var favoriteProcedureIDs: Set<String> =
+        CodingFavoritesStore.favorites(defaults: .standard)
+
+    /// Favorite or unfavorite one catalog row. Catalog identifiers only
+    /// — the toggle is offered on catalog rows, so nothing else ever
+    /// reaches the store through the app.
+    func toggleFavorite(procedureID: String) {
+        _ = CodingFavoritesStore.toggle(procedureID, defaults: .standard)
+        favoriteProcedureIDs = CodingFavoritesStore.favorites(defaults: .standard)
+    }
+
+    /// The named warnings at the coding step — bilateral, bundling, and
+    /// the engine's refusals, every sentence a byte-slice of the core's
+    /// own output (CodingWorkbenchWarnings derives; this renders).
+    var codingWarnings: [CodingWarning] {
+        let coding = coding
+        return CodingWorkbenchWarnings.warnings(
+            suggestions: coding.suggestions, refusals: coding.refusals)
+    }
+
+    /// Workbench search over the derivation's own catalog (built-ins
+    /// plus active customs), favorites first. The logic is the core's;
+    /// the sheet only renders what this returns.
+    func workbenchSearch(_ query: String) -> [CodingSearchResult] {
+        CodingWorkbench.search(query: query, favorites: favoriteProcedureIDs,
+                               catalog: procedureCatalog)
+    }
     /// The mission-2.1 derivation record: every stage of the current
     /// note's derivation — parse, note build, code suggest, comms —
     /// runs through the ONE pipeline entry point (`AgentPipeline.run`)
@@ -1022,6 +1057,63 @@ final class ScribeModel: ObservableObject {
     /// is reported; the export itself has already succeeded, so the
     /// failure is a notice, never a lost file.
     func commitExport(_ prepared: PreparedExport) {
+        guard let entry = prepared.entry else { return }
+        do {
+            try auditStore.append(contentsOf: [entry])
+        } catch {
+            reportAuditRefusal((error as? AuditLogStoreError)
+                ?? .entryDoesNotChain(index: 0, problem: "\(error)"))
+        }
+    }
+
+    // MARK: - Claim-bundle export (mission 3.2 — the workbench's own
+    // audited exit, the same write-then-commit contract as the note)
+
+    /// A claim bundle plus its prepared (NOT yet committed) audit
+    /// entry, or the refusal that stopped the export before any write
+    /// — SafetyInterlocks' own sentence when the coding step carries a
+    /// live confirmation refusal (unconfirmed/contradicted bilateral).
+    struct PreparedClaimBundle {
+        let document: String
+        let entry: AuditEntry?
+        let refusal: String?
+    }
+
+    /// Build the claim bundle and its audit entry WITHOUT touching the
+    /// store. The interlock derivation gates first: a bilateral case
+    /// whose side is unconfirmed (or contradicted) refuses here, so an
+    /// unconfirmed-bilateral claim never leaves the app. A store that
+    /// refuses to prove its chain is reported through `auditNotice` and
+    /// receives no writes — the same never-reset doctrine as the note.
+    func prepareClaimBundleExport() -> PreparedClaimBundle {
+        if let blocker = ClaimBundleComposer.exportBlocker(interlockPreview: interlockPreview) {
+            return PreparedClaimBundle(document: "", entry: nil, refusal: blocker)
+        }
+        guard let parse else { return PreparedClaimBundle(document: "", entry: nil, refusal: nil) }
+        var head = AuditLog.genesisPreviousHash
+        var storeIsProvable = false
+        switch auditStore.load() {
+        case .success(let loaded):
+            head = loaded.log.entries.last?.entryHash ?? AuditLog.genesisPreviousHash
+            storeIsProvable = true
+        case .failure(let refusal):
+            reportAuditRefusal(refusal)
+        }
+        let document = ClaimBundleComposer.compose(
+            approvedCodes: approvedCodes, procedureID: parse.procedure?.id, at: Date())
+        guard storeIsProvable else {
+            return PreparedClaimBundle(document: document, entry: nil, refusal: nil)
+        }
+        let entry = ClaimBundleComposer.auditEntry(
+            approvedCodes: approvedCodes, procedureID: parse.procedure?.id,
+            previousHash: head, timestamp: Date())
+        return PreparedClaimBundle(document: document, entry: entry, refusal: nil)
+    }
+
+    /// Commit the prepared claim-bundle entry — ONLY after the bundle
+    /// file was written. The write already succeeded, so a refusing
+    /// store is a notice, never a lost file.
+    func commitClaimBundleExport(_ prepared: PreparedClaimBundle) {
         guard let entry = prepared.entry else { return }
         do {
             try auditStore.append(contentsOf: [entry])

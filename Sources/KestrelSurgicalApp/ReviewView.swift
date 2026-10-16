@@ -391,11 +391,21 @@ struct ReviewView: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.yellow.opacity(0.6)))
     }
 
+    /// Mission 3.2: the coding step's own surface opens here — the
+    /// workbench sheet carries search, favorites, the visible modifier
+    /// logic, and the audited claim-bundle export.
+    @State private var showCodingWorkbench = false
+
     private var codingSection: some View {
         let coding = model.coding
         return VStack(alignment: .leading, spacing: 8) {
-            Text(chrome.s(.reviewCPTHeading))
-                .font(.headline)
+            HStack {
+                Text(chrome.s(.reviewCPTHeading))
+                    .font(.headline)
+                Spacer()
+                Button(chrome.s(.reviewOpenWorkbench)) { showCodingWorkbench = true }
+                    .help(chrome.s(.workbenchTitle))
+            }
             if coding.suggestions.isEmpty && coding.refusals.isEmpty {
                 caption(chrome.s(.reviewNoSuggestions))
             }
@@ -405,6 +415,9 @@ struct ReviewView: View {
             ForEach(coding.refusals, id: \.self) { refusal in
                 warningBanner(refusal)
             }
+        }
+        .sheet(isPresented: $showCodingWorkbench) {
+            CodingWorkbenchView(model: model)
         }
     }
     // MARK: - Safety interlocks (mission 3.3)

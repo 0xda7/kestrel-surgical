@@ -349,6 +349,23 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case interlockChecklistToggle
     case interlockChecklistToggleHelp
     case interlockSignRefusedHeading
+    // Coding workbench (mission 3.2): the coding step's own surface
+    case workbenchTitle
+    case reviewOpenWorkbench
+    case workbenchSuggestionsHeading
+    case workbenchModifierNote
+    case workbenchWarningsHeading
+    case workbenchWarningBilateral
+    case workbenchWarningBundling
+    case workbenchSearchPrompt
+    case workbenchFavoritesNote
+    case workbenchFavoriteToggle
+    case workbenchFavoriteToggleHelp
+    case workbenchNoApprovedCodes
+    case workbenchApprovedCountFormat
+    case workbenchExportClaimBundle
+    case workbenchExportClaimBundleHelp
+    case workbenchExportRefusedTitle
 }
 
 public enum AppChrome {
@@ -657,6 +674,23 @@ public enum AppChrome {
             .corpusSectionsFormat: "Sections: %@",
             .corpusPastCitationsHeading: "Past citations",
             .corpusPastCitationsEmpty: "No answer has cited a document yet.",
+            // Coding workbench (mission 3.2)
+            .workbenchTitle: "Coding workbench",
+            .reviewOpenWorkbench: "Coding workbench…",
+            .workbenchSuggestionsHeading: "The engine's suggested codes",
+            .workbenchModifierNote: "Every modifier renders as the sentence the engine applied — the why, not just the code.",
+            .workbenchWarningsHeading: "Warnings",
+            .workbenchWarningBilateral: "Bilateral",
+            .workbenchWarningBundling: "Bundling",
+            .workbenchSearchPrompt: "Search procedures and CPT codes",
+            .workbenchFavoritesNote: "Favorites first — kept on this Mac only, never patient data.",
+            .workbenchFavoriteToggle: "Favorite",
+            .workbenchFavoriteToggleHelp: "Pin or unpin this procedure at the top of search",
+            .workbenchNoApprovedCodes: "No codes approved yet — approve at least one suggestion to export.",
+            .workbenchApprovedCountFormat: "Approved codes: %d",
+            .workbenchExportClaimBundle: "Export claim bundle…",
+            .workbenchExportClaimBundleHelp: "Export the approved codes with their rationale as an audited claim bundle",
+            .workbenchExportRefusedTitle: "Export refused",
             .corpusPastCitationsNote: "These citations stay complete even if their document is later removed.",
             .corpusImportRefusedTitle: "Import refused",
             .corpusStoreRefusedTitle: "Corpus store refused",
@@ -988,6 +1022,23 @@ public enum AppChrome {
             .interlockChecklistToggle: "Revisado",
             .interlockChecklistToggleHelp: "Marcar este evento nunca como revisado",
             .interlockSignRefusedHeading: "Firma rechazada",
+            // Coding workbench (mission 3.2)
+            .workbenchTitle: "Estación de codificación",
+            .reviewOpenWorkbench: "Estación de codificación…",
+            .workbenchSuggestionsHeading: "Códigos sugeridos por el motor",
+            .workbenchModifierNote: "Cada modificador se muestra con la frase que aplicó el motor — el porqué, no solo el código.",
+            .workbenchWarningsHeading: "Advertencias",
+            .workbenchWarningBilateral: "Bilateral",
+            .workbenchWarningBundling: "Agrupación",
+            .workbenchSearchPrompt: "Buscar procedimientos y códigos CPT",
+            .workbenchFavoritesNote: "Favoritos primero — guardados solo en este Mac, nunca datos de pacientes.",
+            .workbenchFavoriteToggle: "Favorito",
+            .workbenchFavoriteToggleHelp: "Fijar o quitar este procedimiento al principio de la búsqueda",
+            .workbenchNoApprovedCodes: "Aún no hay códigos aprobados; apruebe al menos una sugerencia para exportar.",
+            .workbenchApprovedCountFormat: "Códigos aprobados: %d",
+            .workbenchExportClaimBundle: "Exportar paquete de reclamación…",
+            .workbenchExportClaimBundleHelp: "Exportar los códigos aprobados con su justificación como paquete de reclamación auditado",
+            .workbenchExportRefusedTitle: "Exportación rechazada",
         ]
     }
 }

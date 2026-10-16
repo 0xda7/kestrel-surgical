@@ -13,6 +13,11 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable {
     case codesApproved
     case exportPerformed
     case teachingCopyExported
+    /// A claim bundle left the app as a .txt file (the coding
+    /// workbench's own export button, mission 3.2). The entry carries
+    /// the approved-code count and the stable procedure id — labels
+    /// and counts only, never note prose, never patient data.
+    case claimBundleExported
     /// A patient instruction sheet + consent explainer left the app as a
     /// .txt file (the patient-comms surface's own export button).
     case patientSheetExported
