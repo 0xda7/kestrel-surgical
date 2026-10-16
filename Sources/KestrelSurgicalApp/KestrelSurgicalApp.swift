@@ -31,6 +31,10 @@ struct KestrelSurgicalApp: App {
     // roster feeds de-identification's knownNames) and Settings ▸
     // Practice (the manager surface).
     @StateObject private var practiceSettings: PracticeSettingsController
+    // Mission 4.4 — the data lifecycle controller: backup, restore,
+    // retention, and secure wipe, driven by Settings ▸ Data and
+    // File ▸ Back Up Case Store. One controller, one truth.
+    @StateObject private var dataLifecycle: DataLifecycleController
 
     init() {
         // One scribe model, shared by every window, every menu, and the
@@ -60,6 +64,7 @@ struct KestrelSurgicalApp: App {
         _cases = StateObject(wrappedValue: CasesController(model: model, store: store, chrome: chrome))
         _chromeLanguage = StateObject(wrappedValue: chrome)
         _proceduresLibrary = StateObject(wrappedValue: proceduresLibrary)
+        _dataLifecycle = StateObject(wrappedValue: DataLifecycleController(store: store))
     }
 
     var body: some Scene {
@@ -82,7 +87,7 @@ struct KestrelSurgicalApp: App {
         }
         .defaultSize(width: 1120, height: 700)
         .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter,
-                                      cases: cases, chrome: chromeLanguage) }
+                                      cases: cases, data: dataLifecycle, chrome: chromeLanguage) }
         // The clinician-facing knowledge query surface: answers rendered
         // with citations, abstention with its reason. A sidebar section
         // AND its own window — the id is pinned in SurgeonKit.
@@ -106,9 +111,13 @@ struct KestrelSurgicalApp: App {
         // controller: one probe, one provider, one truth. Mission 4.1
         // adds the Practice tab — profile and roster, the roster
         // feeding de-identification.
+        // The Data pane (mission 4.4) is the store's lifecycle
+        // surface. Six tabs: Inference, Models, Procedures, Practice,
+        // Admin, Data — one Settings window.
         Settings {
             SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary,
-                             practice: practiceSettings)
+                             practice: practiceSettings,
+                             data: dataLifecycle)
                 .environmentObject(chromeLanguage)
         }
     }
@@ -124,6 +133,7 @@ private struct WorkspaceCommands: Commands {
     @ObservedObject var workspace: WorkspaceController
     @ObservedObject var exporter: NoteExporter
     @ObservedObject var cases: CasesController
+    @ObservedObject var data: DataLifecycleController
     @ObservedObject var chrome: ChromeLanguage
     @Environment(\.openWindow) private var openWindow
 
@@ -177,6 +187,16 @@ private struct WorkspaceCommands: Commands {
                 .disabled(model.exportDocument.isEmpty)
                 Button(chrome.s(.menuPatientSheet)) { exporter.requestPatientSheet(model: model) }
                     .disabled(model.parse?.procedure == nil)
+            }
+            // Mission 4.4 — the store's life cycle. One command, the
+            // same path Settings ▸ Data drives: seal a verified,
+            // timestamped backup (never torn), then the notice says
+            // what landed. Restore, retention, and wipe live on the
+            // Data pane behind their own confirmations.
+            Section {
+                Button(chrome.s(.menuBackUpCaseStore)) { data.backupNow() }
+                    .disabled(data.store == nil)
+                    .help(chrome.s(.menuBackUpCaseStore))
             }
         }
         // Edit — the finished note, one keystroke to the pasteboard,

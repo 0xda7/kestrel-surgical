@@ -397,7 +397,11 @@ public final class CaseStore {
     private static let caseMagic = Data("KSCASE01".utf8)
     /// Magic prefix of a sealed template file.
     private static let templateMagic = Data("KSTPL01".utf8)
-    private static let lockFilename = "case-store.lock"
+    /// Internal (mission 4.4): the data-lifecycle module opens THIS
+    /// lock file — same path, same flock — so a backup, restore, or
+    /// wipe serializes with every CaseStore mutation instead of racing
+    /// it. One lock, one naming truth.
+    static let lockFilename = "case-store.lock"
     private static let quarantineDirectoryName = "quarantine"
     private static let fileExtension = "case"
     private static let templateExtension = "tpl"
@@ -1228,5 +1232,26 @@ public final class CaseStore {
             }
             try FileManager.default.removeItem(at: url)
         }
+    }
+
+    // MARK: Data-lifecycle facts (mission 4.4)
+
+    /// The manifest's rows, read under the store lock — the plaintext
+    /// facts (id, status, updatedAt) the retention policy computes
+    /// expiry from. Retention never decrypts a case to decide its
+    /// fate: the manifest is the index of record, and this is it,
+    /// verbatim. Internal — the data-lifecycle module is the only
+    /// consumer, and it holds no key.
+    func manifestFacts() throws -> [CaseManifest.Entry] {
+        try withStoreLock { try readManifestForMutation().entries }
+    }
+
+    /// The files backing one case — the sealed record plus its version
+    /// journal — as names relative to the store directory: the wipe set
+    /// for data-lifecycle case deletion. Internal so the lifecycle
+    /// wipes exactly the files the store itself names (one naming
+    /// truth; the extensions never drift).
+    static func dataFileNames(caseID: String) -> [String] {
+        ["\(caseID).\(fileExtension)", CaseVersionJournal.filename(caseID: caseID)]
     }
 }

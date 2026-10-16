@@ -94,16 +94,73 @@ files exist after the first export from the app):
 tail -5 ~/Library/Application\ Support/Kestrel\ Surgical/audit/entries.jsonl
 ```
 
-## 5. Backup / restore
+## 5. Backup / restore / secure wipe / retention
 
-Everything user-authored lives in two places:
+Everything user-authored lives in these places:
 
 | What | Where |
 |---|---|
+| Case store (cases, journals, templates, manifest — sealed) | `~/Library/Application Support/Kestrel Surgical/cases/` |
+| Sealed backups + pre-restore safety copies | `~/Library/Application Support/Kestrel Surgical/Backups/` |
+| Retention policy (absent = off) | `~/Library/Application Support/Kestrel Surgical/retention-policy.json` |
 | Audit trail | `~/Library/Application Support/Kestrel Surgical/audit/` |
 | Preferences (language, onboarding, inference endpoint) | `defaults export com.northlatch.kestrel-surgical prefs.plist` |
 
-Back up both; restore by copying back. Notes are exported by the surgeon at Output — the app keeps no note database.
+### Back up (Settings ▸ Data, or File ▸ Back Up Case Store)
+
+One command seals a timestamped backup of the whole case store directory
+into `Backups/` (name like `case-store-2026-10-16-154233`). The copy is
+made into a hidden staging directory, every written byte is re-read and
+checksummed against the backup's own manifest (`backup-manifest.json`,
+SHA-256 per file), and only a fully verified tree is moved to its final
+name — a running app (or a Finder window) never sees a torn backup, and
+only backups that verify are ever offered for restore. The audit trail
+records each backup (file count, byte count, backup name).
+
+### Restore (Settings ▸ Data — all-or-nothing)
+
+Restore REPLACES the entire case store with the backup's contents — it
+never merges. Before anything is touched, every file in the backup is
+re-verified against the checksum manifest: a corrupt file refuses with
+the file name and both digests, a torn backup (a listed file missing, or
+an unlisted file present) refuses, and the live store is left exactly as
+it was. A verified restore runs under the store's own inter-process
+lock, keeps a safety copy of the pre-restore state under
+`Backups/restore-safety/`, and re-verifies the restored bytes in place.
+The restored store loads through the app's ordinary load path — there is
+no special "restored" mode and nothing to repair afterward. Delete the
+safety copy yourself once you trust the restore.
+
+### Secure wipe — what is guaranteed, honestly
+
+Case deletion (Settings ▸ Data ▸ Secure wipe) and whole-store wipe
+overwrite every file in place with three fsynced passes (zeros, ones,
+random) across its full length BEFORE removing it. That is the
+guarantee: the bytes the volume serves for that file name no longer hold
+the old content, and both commands are operator-initiated, confirmed,
+and audited (file counts and pass counts in the audit trail — a wipe
+whose audit trail cannot prove itself refuses to run). The honest limit:
+on SSD/APFS storage, wear-leveling means no software can guarantee every
+physical cell holding old copies is rewritten. FileVault volume
+encryption is the real at-rest control for a lost or decommissioned Mac;
+the multi-pass wipe is defense in depth on top, and this product states
+that plainly rather than promising more.
+
+### Retention (Settings ▸ Data — OFF by default)
+
+Retention is off by default: no policy file exists on a fresh install,
+and nothing archives or deletes anything until you explicitly enable it.
+When enabled, expiry is computed from the store's manifest facts only
+(each case's status and last-updated timestamp — never decrypted
+content): signed cases older than the auto-archive window are archived
+through the app's ordinary archive path, and archived cases older than
+the purge window are securely wiped as above. Every retention run is
+audited with counts. Saving an invalid window (less than one day)
+refuses; a damaged policy file refuses and never resets itself.
+
+Back up the audit trail and preferences as before (`cp -R` the `audit/`
+directory; `defaults export` for preferences). Notes are exported by the
+surgeon at Output — the app keeps no note database.
 
 ## 6. The inference endpoint setting
 
@@ -155,6 +212,10 @@ the deterministic rules engine either way.
 | "Audit log needs attention" alert | audit chain tampered/interrupted | read the alert text (exact finding); if it offers **Repair Interrupted Write**, that is the verified recovery for a crash during an append and preserves the whole trail — otherwise contact Northlatch with the finding |
 | Test Connection unreachable | no local server running at the endpoint | expected; nothing in the product depends on it |
 | Onboarding reappears | `onboarded` default removed | complete it once; it will not return |
+| Restore refuses with a checksum finding | the backup is corrupt or torn — the finding names the file and both digests | the live store was not touched; use an earlier backup, or back up again |
+| A backup directory is not offered for restore | it does not verify against its checksum manifest (torn or foreign) | it is never a restore candidate; keep it for review or delete it |
+| Retention did nothing | retention is OFF until explicitly enabled on Settings ▸ Data | enable it and set your windows; nothing deletes without that explicit enable |
+| Wipe refused with "never destroyed unaudited" | the audit trail cannot prove its own state | fix the audit trail first (see the audit row above); the wipe refuses rather than destroy unaudited |
 
 ## 9. Updating
 

@@ -1,6 +1,17 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
+Last update: 2026-10-16 (evening, WAVE 3 COMPLETE + WAVE 4 at 3 of 4)
+— **four missions merged in one batch: 3.2 coding workbench + G3
+golden set (bilateral/modifier/bundling shapes, recall/precision in
+the gate), 4.1 practice settings (roster feeds de-ID end to end,
+roles, template governance), 4.2 admin console (show-only chain
+viewer, honest health indicator, audited compliance export), 4.4 data
+lifecycle (sealed backups, all-or-nothing restore, retention
+off-by-default).** Parallel-merge conflicts resolved as unions:
+Settings is a six-tab shell; PracticeRole canonicalized in 4.1's
+store. Remaining: 4.3 licensing (launches next), then Wave 5.
+
 Last update: 2026-10-16 (afternoon+, MISSION 3.3 — SAFETY INTERLOCKS;
 WAVE 3: 3 of 4 — 3.2 coding workbench + G3 NOT YET STARTED) — **bilateral confirmation, implant unit/count
 validation, per-procedure never-events checklists — every interlock a
