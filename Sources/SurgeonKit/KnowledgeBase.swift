@@ -104,6 +104,17 @@ public enum KnowledgeBase {
     /// with a reason naming what was missing. Deterministic and pure: no
     /// clock, no randomness, no dictionary-order dependence.
     public static func ask(_ question: String) -> KnowledgeAnswer {
+        ask(question, over: corpus)
+    }
+
+    /// The same deterministic retrieval over ANY corpus in the bundled
+    /// format — the seam the CorpusManager (mission 3.4) passes the
+    /// combined corpus through: bundled documents first (stable order),
+    /// then imported documents in add order. Over the bundled corpus the
+    /// result is identical to `ask(_:)` by construction — one code path,
+    /// one corpus order, unchanged thresholds, stopwords, sentence
+    /// logic, and abstention copy.
+    static func ask(_ question: String, over documents: [KnowledgeDocument]) -> KnowledgeAnswer {
         if hasDosageTerm(question) {
             return .abstained(reason:
                 "This knowledge base never answers questions about medicine " +
@@ -126,7 +137,7 @@ public enum KnowledgeBase {
         var bestScore = 0.0
         var bestMatched: Set<String> = []
         var anyHit = false
-        for (index, section) in sectionIndexes.enumerated() {
+        for (index, section) in sectionIndexes(in: documents).enumerated() {
             var score = 0.0
             var matched = Set<String>()
             for term in queryTerms {
@@ -171,8 +182,8 @@ public enum KnowledgeBase {
                 "partial matches — ask your surgical team.")
         }
 
-        let section = sectionIndexes[bestIndex]
-        let sentenceList = sentences(in: corpusSectionBody(section))
+        let section = sectionIndexes(in: documents)[bestIndex]
+        let sentenceList = sentences(in: sectionBody(section, in: documents))
         let candidates = sentenceList.enumerated().map { pair -> (index: Int, hits: Int) in
             let terms = Set(indexedTerms(in: sentenceList[pair.offset]))
             return (pair.offset, queryTerms.filter { terms.contains($0) }.count)
@@ -314,7 +325,7 @@ public enum KnowledgeBase {
     // MARK: - Section index
 
     /// One scored unit: a section's stemmed heading and body term sets.
-    /// Built once, in corpus order — array order only, never set order.
+    /// Built in corpus order — array order only, never set order.
     private struct SectionIndex {
         let documentID: String
         let heading: String
@@ -322,17 +333,23 @@ public enum KnowledgeBase {
         let bodyTerms: Set<String>
     }
 
-    private static let sectionIndexes: [SectionIndex] = corpus.flatMap { document in
-        document.sections.map { section in
-            SectionIndex(documentID: document.id,
-                         heading: section.heading,
-                         headingTerms: Set(indexedTerms(in: section.heading)),
-                         bodyTerms: Set(indexedTerms(in: section.body)))
+    /// The passed corpus's section index, in document order. Built per
+    /// call so the same builder serves the bundled corpus and the
+    /// CorpusManager's combined corpus — identical behavior by
+    /// construction, array order only, never set order.
+    private static func sectionIndexes(in documents: [KnowledgeDocument]) -> [SectionIndex] {
+        documents.flatMap { document in
+            document.sections.map { section in
+                SectionIndex(documentID: document.id,
+                             heading: section.heading,
+                             headingTerms: Set(indexedTerms(in: section.heading)),
+                             bodyTerms: Set(indexedTerms(in: section.body)))
+            }
         }
     }
 
-    private static func corpusSectionBody(_ section: SectionIndex) -> String {
-        corpus.first { $0.id == section.documentID }?
+    private static func sectionBody(_ section: SectionIndex, in documents: [KnowledgeDocument]) -> String {
+        documents.first { $0.id == section.documentID }?
             .sections.first { $0.heading == section.heading }?.body ?? ""
     }
 

@@ -64,7 +64,6 @@ final class ScribeModel: ObservableObject {
 
     private var nerCancellable: AnyCancellable?
 
-<<<<<<< HEAD
     /// Mission 2.3 — the quarantined augmentation controller (the
     /// review surface's "Get AI Suggestions" runs the four typed
     /// passes through it). Same forwarding pattern; acceptance and its
@@ -73,8 +72,6 @@ final class ScribeModel: ObservableObject {
 
     private var augmentationCancellable: AnyCancellable?
 
-    init() {
-=======
     /// Mission 3.1 — the practice procedure library (the sealed store's
     /// controller, shared with Settings ▸ Procedures). The derivation
     /// consumes its active customs exactly like built-ins through the
@@ -101,7 +98,6 @@ final class ScribeModel: ObservableObject {
                     self?.objectWillChange.send()
                 }
         }
->>>>>>> factory/library-manager
         // Live partial results stream into the dictation field while
         // recording; controller changes re-render the views that show
         // dictation state (nested ObservableObject, forwarded).
@@ -525,14 +521,10 @@ final class ScribeModel: ObservableObject {
                 dictation: dictation,
                 edits: editsSinceParse,
                 restoredParse: restoredParseSeed,
-<<<<<<< HEAD
-                commsLanguage: commsLanguage),
-            overrides: augmentationOverrides)
-=======
                 commsLanguage: commsLanguage,
                 customProcedures: procedureCatalog.customProcedures.isEmpty
-                    ? nil : procedureCatalog.customProcedures))
->>>>>>> factory/library-manager
+                    ? nil : procedureCatalog.customProcedures),
+            overrides: augmentationOverrides)
     }
 
     /// A review state restored wholesale (undo/redo, version restore)
