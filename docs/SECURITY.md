@@ -1,6 +1,6 @@
 # Kestrel Surgical — Security & Privacy
 
-*The architecture statements here are check-gated claims: `swift run surgeon-checks` (179 checks) fails if any of them regresses. Last verified 2026-10-15.*
+*The architecture statements here are check-gated claims: `swift run surgeon-checks` fails if any of them regresses. Last verified 2026-10-16.*
 
 ## Local-only, by construction
 
@@ -32,17 +32,33 @@ Wherever the deterministic core is not certain, it refuses with a reason instead
 
 ## The audit chain
 
-Every artifact that leaves the app writes an entry to a hash-chained log on disk (`~/Library/Application Support/Kestrel Surgical/audit/`): `entries.jsonl` (append-only) plus `anchor.json` (entry count + head hash, written atomically after a fsynced entry write). Exports (.txt, PDF), patient-sheet exports, and clipboard copies of the note or teaching copy each record their own kind of entry — counts and labels only, no PHI. The `exportPerformed` entry is committed only **after** the exported file was written, so a failed write is never recorded as a performed export (`testExportAuditEntryPreparesThenCommitsAfterWrite`).
+Every path data leaves the app writes an entry to a hash-chained log on disk (`~/Library/Application Support/Kestrel Surgical/audit/`): `entries.jsonl` (append-only) plus `anchor.json` (entry count + head hash, written atomically after a fsynced entry write). The exit inventory is itself check-gated — every row below is proven by a check that drives the real path and reads the trail afterwards, and the vocabulary is pinned so a new exit kind that is not inventoried, driven, and documented fails the gate (`testExitVocabularyIsCompleteAndStable`, `testEveryAuditKindIsClassifiedWithAnExistingPin`, `testSecurityDocNamesEveryExitKind`):
+
+| Exit | Entry kind(s) | Pinned by |
+|---|---|---|
+| Note export .txt / PDF | `exportPerformed` | `testNoteFileExportsTxtAndPDFAreAuditedEndToEnd`, `testExportAuditEntryPreparesThenCommitsAfterWrite` |
+| Claim bundle (.txt) | `claimBundleExported` | `testClaimBundleExportIsAuditedEndToEnd`, `testClaimExportAuditedWriteThenCommit` |
+| Patient sheet (.txt + pasteboard copy) | `patientSheetExported`, `noteCopied` | `testPatientSheetFileAndCopyExitsAreAuditedEndToEnd` |
+| Compliance bundle | `exportPerformed` | `testComplianceBundleExportIsInTheExitInventory`, `testComplianceExportIsAuditedThroughTheWriteThenCommitDoctrine` |
+| Clipboard copies (note / teaching copy) | `noteCopied`, `teachingCopyExported` | `testClipboardExitsCommitAfterTheCopyInTheApp`, `testAuditEventVocabularyCoversCopiesAndPatientSheets` |
+| Backup / restored backup | `storeBackedUp`, `storeRestored` | `testBackupAndRestoreExitsAreAuditedEndToEnd`, `testBackupRoundTripsThroughRestoreOnARealStore` |
+| Loopback model traffic / artifact downloads | `modelCall`, `modelDownload` | `testEveryCallCommitsAContentFreeAuditEntry`, `testDownloadAuditIsContentFree` |
+| Secure wipes / retention | `caseSecureWiped`, `storeSecureWiped`, `retentionApplied` | `testWipeCaseRemovesFilesJournalAndManifestRow`, `testWholeStoreSecureWipeRemovesEverythingButTheLock`, `testRetentionExplicitEnableUsesManifestFactsOnly` |
+
+Entry details are counts and labels only, never note prose, never patient data — judged across every exit family at once, so a new exit kind inherits the discipline automatically (`testEveryExitDetailIsContentFreeLabelsAndCountsOnly`, `testAuditStorePersistsPHIFreeBytesForRealExports`). File exports commit their entry only **after** the bytes landed, so a failed write is never recorded as a performed export (`testExportAuditEntryPreparesThenCommitsAfterWrite`).
 
 Properties (each drill-verified by a check that breaks it on purpose):
 
-- Any **edit** to a stored entry breaks the chain → load refuses with the exact entry index.
-- **Tail truncation** — a valid prefix of the chain, which hashes alone cannot see — is caught by the anchor (count/head mismatch).
-- A **deleted entries file** with an anchor present refuses (never recreated, never silently reset).
-- The store **refuses to extend** a log whose chain or anchor it cannot prove; the export still completes — the note is never hostage to the trail, and the refusal surfaces as a notice.
-- One-sided edits, torn lines, and foreign anchor formats each refuse with their specific finding.
+- Any **edit** to a stored entry breaks the chain → load refuses with the exact entry index (`testAuditStoreTamperDrillOnDiskEditIsDetected`).
+- **Tail truncation** — a valid prefix of the chain, which hashes alone cannot see — is caught by the anchor: count/head mismatch (`testAuditStoreDetectsTailTruncationViaAnchor`).
+- A **deleted entries file** with an anchor present refuses, and entries without an anchor refuse too — never recreated, never silently reset (`testAuditStoreMissingFilesAreFreshNeverSilentReset`).
+- The store **refuses to extend** a log whose chain or anchor it cannot prove; the export still completes — the note is never hostage to the trail, and the refusal surfaces as a notice (`testAuditStoreRefusesToExtendBrokenOrUnchainedLogs`).
+- One-sided edits, torn lines, and foreign anchor formats each refuse with their specific finding (`testAuditStoreRefusesCorruptAndTornLines`).
 - **Concurrent instances serialize**: every load→append→anchor sequence holds an inter-process `flock` over the store (`audit.lock`), so two copies of the app (`open -n`) cannot interleave entry lines into a permanent chain break (`testAuditStoreSerializesConcurrentWriters`).
-- **Interrupted append recovers without losing history**: the crash window between the fsynced entry write and the anchor rewrite leaves entries ahead of the anchor; load still refuses, but the app diagnoses exactly that shape and offers an operator-initiated repair that re-anchors **forward** to the verified tail — every stored entry survives byte-for-byte, and truncation or a lying anchor head is still never repaired (`testAuditStoreRecoversInterruptedAppendPreservingHistory`).
+- **Interrupted append recovers without losing history**: the crash window between the fsynced entry write and the anchor rewrite leaves entries ahead of the anchor; load still refuses — load never repairs (`testRepairAcceptsEveryInterruptedAppendDepthPreservingBytes`) — but the app diagnoses exactly that shape and offers an operator-initiated repair that re-anchors **forward** to the verified tail, every stored entry surviving byte-for-byte, at every append depth the crash window can actually produce (`testAuditStoreRecoversInterruptedAppendPreservingHistory`, `testRepairAcceptsEveryInterruptedAppendDepthPreservingBytes`).
+- **The repair refuses everything else — no repair-shaped hole**: a deterministic fuzz drives edits, mid-byte truncations, torn tails, deleted or injected lines, foreign and graft entries, anchor count drift both ways, lying heads, corrupt and foreign anchors, and one-sided deletions past the store; every one refuses with both files left byte-identical, and acceptance happens only when an independently re-proved predicate says the tail is the store's own write-ahead (`testRepairRefusesEveryFuzzedDamageShapeAndNeverMutates`). A chaining extension whose anchor head names its count is indistinguishable from the store's own write-ahead and is recovered — the anchor pins shape, not secrecy (below).
+- **Repair is operator-initiated, never automatic**: no kit source outside the store names it, the app holds exactly one call site inside the explicit repair action, and load/append paths never invoke it (`testRepairIsOperatorInitiatedOnlyNeverAutomatic`).
+- **The doc claims map to pins 1:1**: every claim here names its check, every named check exists, and every exit kind is named — drift in either direction fails the gate (`testSecurityDocClaimsEachNameAnExistingPin`, `testSecurityDocNamesEveryExitKind`).
 
 The anchor pins shape, not secrecy: anyone with write access to the directory can rewrite both files together. The chain's guarantee is tamper-**evidence** for accidental damage and unilateral edits, backed by Time Machine/backup for tamper-resistance — documented honestly rather than oversold.
 

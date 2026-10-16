@@ -66,6 +66,7 @@ let registry: [CheckSet<SurgeonChecks>] = [
         SurgeonChecks.__dataLifecycleCheckSet,
         SurgeonChecks.__licensingCheckSet,
         SurgeonChecks.__phiguardCheckSet,
+        SurgeonChecks.__auditCompletenessCheckSet,
 ]
 
 var totalExecuted = 0

@@ -1,6 +1,30 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
+Last update: 2026-10-16 (MISSION 5.2 — AUDIT COMPLETENESS; WAVE 5) —
+**every PHI exit is audited and now PROVEN audited: the exit inventory
+(note .txt/PDF, claim bundle, patient sheet file+copy, compliance
+bundle, clipboard note/teaching-copy copies, backups, restored
+backups) is pinned end-to-end — each exit driven through its real
+path and read back from the trail on disk; the audit vocabulary is
+CaseIterable-pinned so a new exit kind fails the gate until it is
+inventoried, driven, and documented; NO unaudited exit existed to fix
+(the write-then-commit doctrine already held everywhere — this
+mission closes the proof, and the repair story: the interrupted-append
+repair recovers EVERY append depth the crash window can produce with
+entry bytes preserved, a 51-trial seeded fuzz across 17 damage shapes
+proves it refuses everything else with both files byte-identical and
+accepts only an independently re-proved write-ahead predicate, and
+repair stays operator-initiated (one call site, one button); SECURITY.md's
+audit section now maps every claim to a named check and every exit
+kind is named — claim-without-pin and pin-without-check are both gate
+failures)** — AuditCompletenessChecks (14 checks) unregistered per
+protocol: transient-registered 416/0 ×3, standalone 14/0, committed
+gate 402/0 ×2 with main.swift byte-exact; drills ×3 (Copy Note
+de-audited → red; doc pin removed → red; repair guard deleted → 2 red
+incl. the pre-existing constitutional pin), green restored after
+each. Journal: .agents/missions/2026-10-16-audit-complete/.
+
 Last update: 2026-10-16 (MISSION 5.1 — PHI GUARDIAN WORKSPACE; WAVE
 5, TRUST) — **the scrub surface as a first-class destination: the PHI
 Guardian window (pinned WorkspaceWindowID.phiguard, opened from the
