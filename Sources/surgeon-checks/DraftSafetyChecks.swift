@@ -180,7 +180,8 @@ extension SurgeonChecks {
         _ = try store.autosaveDraft(id: created.id, dictation: second)
         try store.saveDraft(id: created.id, dictation: third)
         _ = try store.restoreVersion(id: created.id, sequence: 1)
-        _ = try store.sign(id: created.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: created.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: created.id))
 
         let versions = try store.versions(id: created.id)
         XCTAssertEqual(versions.map(\.why), [.created, .autosave, .manual, .restore, .sign],
@@ -215,7 +216,8 @@ extension SurgeonChecks {
                        "the restore itself is a version")
 
         // Frozen cases refuse restore, like every mutation.
-        _ = try store.sign(id: created.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: created.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: created.id))
         XCTAssertThrowsError(try store.restoreVersion(id: created.id, sequence: 2)) { error in
             XCTAssertEqual(error as? CaseStoreError,
                            .refusesEditOfFrozenCase(id: created.id, status: .signed))
@@ -322,7 +324,8 @@ extension SurgeonChecks {
         _ = try store.autosaveDraft(id: created.id, dictation: buildableDictation)
         XCTAssertEqual(try store.versions(id: created.id).count, before,
                        "an autosave that changes nothing appends nothing")
-        _ = try store.sign(id: created.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: created.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: created.id))
         XCTAssertThrowsError(try store.autosaveDraft(id: created.id, dictation: buildableDictation + " Tamper.")) { error in
             XCTAssertEqual(error as? CaseStoreError,
                            .refusesEditOfFrozenCase(id: created.id, status: .signed),

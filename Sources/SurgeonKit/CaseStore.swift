@@ -69,6 +69,14 @@ public struct CaseRecord: Codable, Sendable, Equatable {
     public var signedAt: Date?
     public var signedNote: String?
     public var contentHash: String?
+    /// Mission 3.3 — the coding-step laterality confirmation riding the
+    /// draft (nil until the surgeon records one; carried into the
+    /// signing walkthrough by the sign sheet).
+    public var lateralityConfirmation: LateralityConfirmation?
+    /// Mission 3.3 — the never-events walkthrough frozen at signing: the
+    /// reviewed events and the confirmation the signature stands
+    /// behind. Set once, at sign time.
+    public var signedWalkthrough: InterlockWalkthrough?
     /// The version-journal sequence this record has applied (mission
     /// 1.3). The journal's last complete entry wins when it is higher —
     /// the crash rule. Absent in records from before 1.3: decodes as 0,
@@ -86,7 +94,9 @@ public struct CaseRecord: Codable, Sendable, Equatable {
                 signedAt: Date? = nil,
                 signedNote: String? = nil,
                 contentHash: String? = nil,
-                appliedSequence: Int = 0) {
+                appliedSequence: Int = 0,
+                lateralityConfirmation: LateralityConfirmation? = nil,
+                signedWalkthrough: InterlockWalkthrough? = nil) {
         self.id = id
         self.title = title
         self.dictation = dictation
@@ -99,6 +109,8 @@ public struct CaseRecord: Codable, Sendable, Equatable {
         self.signedNote = signedNote
         self.contentHash = contentHash
         self.appliedSequence = appliedSequence
+        self.lateralityConfirmation = lateralityConfirmation
+        self.signedWalkthrough = signedWalkthrough
     }
 
     /// A display summary without carrying the full record around.
@@ -110,6 +122,7 @@ public struct CaseRecord: Codable, Sendable, Equatable {
         case id, title, dictation, approvedCodeRenderings, status
         case createdAt, updatedAt, signedBy, signedAt, signedNote, contentHash
         case appliedSequence
+        case lateralityConfirmation, signedWalkthrough
     }
 
     public init(from decoder: Decoder) throws {
@@ -127,6 +140,10 @@ public struct CaseRecord: Codable, Sendable, Equatable {
         contentHash = try container.decodeIfPresent(String.self, forKey: .contentHash)
         // Records from before 1.3 carry no sequence: 0, no linkage.
         appliedSequence = try container.decodeIfPresent(Int.self, forKey: .appliedSequence) ?? 0
+        // Records from before 3.3 carry no interlock fields: no coding-
+        // step confirmation, no frozen walkthrough.
+        lateralityConfirmation = try container.decodeIfPresent(LateralityConfirmation.self, forKey: .lateralityConfirmation)
+        signedWalkthrough = try container.decodeIfPresent(InterlockWalkthrough.self, forKey: .signedWalkthrough)
     }
 }
 
@@ -762,6 +779,7 @@ public final class CaseStore {
     /// only when the scan betrays a torn tail or a foreign writer.
     private func mutateDraft(id: String, title: String?, dictation: String,
                              approvedCodeRenderings: [String], why: CaseVersionWhy,
+                             lateralityConfirmation: LateralityConfirmation? = nil,
                              now: Date = Date()) throws -> CaseRecord {
         var record = try readRecord(id: id)
         guard record.status == .draft else {
@@ -774,7 +792,8 @@ public final class CaseStore {
         if why == .autosave,
            nextTitle == record.title,
            dictation == record.dictation,
-           approvedCodeRenderings == record.approvedCodeRenderings {
+           approvedCodeRenderings == record.approvedCodeRenderings,
+           lateralityConfirmation == record.lateralityConfirmation {
             return record
         }
         let journal = journal(for: id)
@@ -801,6 +820,7 @@ public final class CaseStore {
         record.title = nextTitle
         record.dictation = dictation
         record.approvedCodeRenderings = approvedCodeRenderings
+        record.lateralityConfirmation = lateralityConfirmation
         record.updatedAt = now
         record.appliedSequence = sequence
         try writeRecord(record)
@@ -825,11 +845,13 @@ public final class CaseStore {
     /// Save a draft's content (⌘S — the surgeon asked). Refuses for
     /// signed or archived cases — the surgeon's signature froze them.
     public func saveDraft(id: String, title: String? = nil, dictation: String,
-                          approvedCodeRenderings: [String] = []) throws {
+                          approvedCodeRenderings: [String] = [],
+                          lateralityConfirmation: LateralityConfirmation? = nil) throws {
         try withStoreLock {
             _ = try mutateDraft(id: id, title: title, dictation: dictation,
                                 approvedCodeRenderings: approvedCodeRenderings,
-                                why: .manual)
+                                why: .manual,
+                                lateralityConfirmation: lateralityConfirmation)
         }
     }
 
@@ -840,20 +862,28 @@ public final class CaseStore {
     /// compact.
     @discardableResult
     public func autosaveDraft(id: String, dictation: String,
-                              approvedCodeRenderings: [String] = []) throws -> CaseRecord {
+                              approvedCodeRenderings: [String] = [],
+                              lateralityConfirmation: LateralityConfirmation? = nil) throws -> CaseRecord {
         try withStoreLock {
             try mutateDraft(id: id, title: nil, dictation: dictation,
                             approvedCodeRenderings: approvedCodeRenderings,
-                            why: .autosave)
+                            why: .autosave,
+                            lateralityConfirmation: lateralityConfirmation)
         }
     }
 
     /// Sign a case. The deterministic core must be willing to build the
     /// note from the dictation (refusals forward verbatim); the surgeon
-    /// must be named; the signed record freezes behind a SHA-256 content
-    /// hash of dictation + note + approved codes.
+    /// must be named; the mission-3.3 interlocks must pass — the
+    /// never-events walkthrough complete, the bilateral confirmation
+    /// present and matched when the case implies bilateral, the implant
+    /// fields sane (each refusal forwards verbatim); the signed record
+    /// freezes behind a SHA-256 content hash of dictation + note +
+    /// approved codes.
     @discardableResult
-    public func sign(id: String, surgeon: String, now: Date = Date()) throws -> CaseRecord {
+    public func sign(id: String, surgeon: String,
+                     walkthrough: InterlockWalkthrough,
+                     now: Date = Date()) throws -> CaseRecord {
         let name = surgeon.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             throw CaseStoreError.refusesToSignWithoutSurgeon(id: id)
@@ -869,6 +899,18 @@ public final class CaseStore {
             case .success(let built): note = built
             case .failure(let refusal):
                 throw CaseStoreError.refusesToSign(id: id, reason: refusal)
+            }
+            // Mission 3.3 — the safety interlocks. The gate composes the
+            // same parse the willingness ruling just used; every refusal
+            // is a named sentence, forwarded verbatim. Interlocks inform
+            // the signature, never bypass it: passing them still demands
+            // the named surgeon above and freezes the walkthrough below.
+            let interlockRefusals = SafetyInterlocks.signingRefusals(
+                parse: parse,
+                approvedCodeRenderings: record.approvedCodeRenderings,
+                walkthrough: walkthrough)
+            guard interlockRefusals.isEmpty else {
+                throw CaseStoreError.refusesToSign(id: id, reason: interlockRefusals.joined(separator: "\n"))
             }
             let rendered = note.renderedPlainText()
             let hash = Self.contentHash(dictation: record.dictation,
@@ -889,6 +931,7 @@ public final class CaseStore {
             record.signedAt = now
             record.signedNote = rendered
             record.contentHash = hash
+            record.signedWalkthrough = walkthrough
             record.updatedAt = now
             record.appliedSequence = sequence
             try writeRecord(record)
@@ -923,6 +966,22 @@ public final class CaseStore {
     /// One case, decrypted, for the view surface.
     public func view(id: String) throws -> CaseRecord {
         try withStoreLock { try readRecord(id: id) }
+    }
+    /// Mission 3.3 — the interlock state of a case, derived exactly as
+    /// signing will derive it (the record's dictation, approved
+    /// renderings, and coding-step confirmation): the never-events
+    /// checklist the sign sheet walks, whether bilateral is implied,
+    /// the documented side, and the recorded confirmation with its
+    /// current finding. Read-only; the gate at `sign` is the authority.
+    public func signingPreview(id: String) throws -> SigningPreview {
+        try withStoreLock {
+            let record = try readRecord(id: id)
+            let parse = ScribeEngine.begin(dictation: record.dictation)
+            return SafetyInterlocks.signingPreview(
+                parse: parse,
+                codeRenderings: record.approvedCodeRenderings,
+                confirmation: record.lateralityConfirmation)
+        }
     }
 
     /// SHA-256 over the signed content, hex-formatted. Field order and

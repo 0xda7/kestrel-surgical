@@ -205,6 +205,7 @@ struct ReviewView: View {
                     refusalBanners(parse)
                     augmentationSection
                     codingSection
+                    interlockSection
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,6 +392,72 @@ struct ReviewView: View {
             ForEach(coding.refusals, id: \.self) { refusal in
                 warningBanner(refusal)
             }
+        }
+    }
+    // MARK: - Safety interlocks (mission 3.3)
+
+    /// The coding-step bilateral confirmation: surfaced exactly when
+    /// the case's codes imply bilateral surgery (or a confirmation is
+    /// already recorded), rendered from the same SafetyInterlocks
+    /// derivation the signing gate enforces. Confirming is an explicit
+    /// act — pick a side, press Confirm — and a confirmation that
+    /// contradicts the documented laterality shows the wrong-side stop
+    /// banner verbatim. The engine's sentences are data here, rendered
+    /// as-is like every other refusal.
+    @ViewBuilder
+    private var interlockSection: some View {
+        if let interlock = model.interlockPreview,
+           interlock.bilateralImplied || interlock.confirmation != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(chrome.s(.interlockBilateralHeading))
+                    .font(.headline)
+                caption(chrome.s(.interlockBilateralNote))
+                if let confirmation = interlock.confirmation {
+                    HStack {
+                        Text("\(chrome.s(.interlockConfirmedPrefix)): \(sideLabel(confirmation.side))")
+                            .font(.callout.weight(.semibold))
+                        Spacer()
+                        Button(chrome.s(.interlockClearConfirmation)) {
+                            model.clearLateralityConfirmation()
+                        }
+                        .help(chrome.s(.interlockClearHelp))
+                    }
+                } else {
+                    Picker(chrome.s(.fieldLaterality), selection: $confirmSide) {
+                        Text(chrome.s(.sideLeft)).tag("left")
+                        Text(chrome.s(.sideRight)).tag("right")
+                        Text(chrome.s(.sideBilateral)).tag("bilateral")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel(chrome.s(.fieldLaterality))
+                    HStack {
+                        Button(chrome.s(.interlockConfirmSide)) {
+                            model.confirmLaterality(confirmSide)
+                        }
+                        .help(chrome.s(.interlockConfirmSideHelp))
+                        Spacer()
+                    }
+                    caption(chrome.s(.interlockUnconfirmedNote))
+                }
+                if let refusal = interlock.confirmationRefusal {
+                    warningBanner(refusal)
+                }
+            }
+        }
+    }
+
+    /// The pending confirmation's picked side (defaults to the side the
+    /// codes imply; the surgeon confirms it explicitly or changes it).
+    @State private var confirmSide = "bilateral"
+
+    /// A canonical side's display name — the same side vocabulary the
+    /// laterality picker uses, never a second one.
+    private func sideLabel(_ side: String) -> String {
+        switch side {
+        case "left": return chrome.s(.sideLeft)
+        case "right": return chrome.s(.sideRight)
+        default: return chrome.s(.sideBilateral)
         }
     }
 

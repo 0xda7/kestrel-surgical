@@ -90,7 +90,8 @@ extension SurgeonChecks {
         XCTAssertTrue(edited.dictation.hasSuffix("Extra line."), "draft saves carry the new content")
 
         // Signing: named surgeon, buildable note, frozen behind a hash.
-        let signed = try store.sign(id: created.id, surgeon: "Dr. A. Synth")
+        let signed = try store.sign(id: created.id, surgeon: "Dr. A. Synth",
+                                   walkthrough: try completeWalkthrough(store: store, id: created.id))
         XCTAssertEqual(signed.status, .signed)
         XCTAssertEqual(signed.signedBy, "Dr. A. Synth")
         XCTAssertTrue(signed.signedNote != nil, "signing freezes the rendered note")
@@ -123,7 +124,8 @@ extension SurgeonChecks {
                            .refusesEditOfFrozenCase(id: created.id, status: .archived))
         }
         // And signing an archived case cannot happen either.
-        XCTAssertThrowsError(try store.sign(id: created.id, surgeon: "Dr. A. Synth")) { error in
+        XCTAssertThrowsError(try store.sign(id: created.id, surgeon: "Dr. A. Synth",
+                                             walkthrough: InterlockWalkthrough())) { error in
             XCTAssertEqual(error as? CaseStoreError,
                            .illegalTransition(id: created.id, from: .archived, to: .signed))
         }
@@ -134,7 +136,8 @@ extension SurgeonChecks {
     func testCaseSigningRequiresBuildableNoteAndNamedSurgeon() throws {
         let (store, _, _) = freshCaseStore()
         let refused = try store.createCase(title: "Ambiguous case", dictation: unbuildableDictation)
-        XCTAssertThrowsError(try store.sign(id: refused.id, surgeon: "Dr. A. Synth")) { error in
+        XCTAssertThrowsError(try store.sign(id: refused.id, surgeon: "Dr. A. Synth",
+                                            walkthrough: InterlockWalkthrough())) { error in
             guard case .refusesToSign(let id, let reason) = error as? CaseStoreError else {
                 return XCTFail("expected refusesToSign, got \(error)")
             }
@@ -143,7 +146,8 @@ extension SurgeonChecks {
         }
         // A blank surgeon refuses before anything is written.
         let buildable = try store.createCase(title: "Signable", dictation: buildableDictation)
-        XCTAssertThrowsError(try store.sign(id: buildable.id, surgeon: "   ")) { error in
+        XCTAssertThrowsError(try store.sign(id: buildable.id, surgeon: "   ",
+                                              walkthrough: InterlockWalkthrough())) { error in
             XCTAssertEqual(error as? CaseStoreError,
                            .refusesToSignWithoutSurgeon(id: buildable.id),
                            "a blank signature line must refuse")
@@ -161,7 +165,8 @@ extension SurgeonChecks {
         let (store, directory, key) = freshCaseStore()
         let draft = try store.createCase(title: "Draft case", dictation: buildableDictation)
         let toSign = try store.createCase(title: "Signed case", dictation: buildableDictation)
-        _ = try store.sign(id: toSign.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: toSign.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: toSign.id))
 
         let reopened = CaseStore(directory: directory, key: key)
         let summaries = try reopened.load()
@@ -245,9 +250,11 @@ extension SurgeonChecks {
         let (store, directory, _) = freshCaseStore()
         let draft = try store.createCase(title: "Draft case", dictation: buildableDictation)
         let signed = try store.createCase(title: "Signed case", dictation: buildableDictation)
-        _ = try store.sign(id: signed.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: signed.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: signed.id))
         let archived = try store.createCase(title: "Archived case", dictation: buildableDictation)
-        _ = try store.sign(id: archived.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: archived.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: archived.id))
         _ = try store.archive(id: archived.id)
 
         // (a) A torn temporary write is quarantined, cases intact.
@@ -397,7 +404,8 @@ extension SurgeonChecks {
                       "a rebuilt manifest is a structured fact, not just an English note")
 
         // (b) A stale manifest status heals — and names the case.
-        _ = try store.sign(id: try XCTUnwrap(try store.load().first).id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: try XCTUnwrap(try store.load().first).id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: try XCTUnwrap(try store.load().first).id))
         let manifestData = try Data(contentsOf: manifestURL)
         var manifestObject = try XCTUnwrap(
             try JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
@@ -443,7 +451,8 @@ extension SurgeonChecks {
             title: "Augmentation",
             dictation: "This is Dr. Synth dictating. We proceeded with bilateral breast augmentation. No complications.")
         let signed = try store.createCase(title: "Signed augmentation", dictation: buildableDictation)
-        _ = try store.sign(id: signed.id, surgeon: "Dr. A. Synth")
+        _ = try store.sign(id: signed.id, surgeon: "Dr. A. Synth",
+                           walkthrough: try completeWalkthrough(store: store, id: signed.id))
 
         let before = try directoryContents(directory)
 
