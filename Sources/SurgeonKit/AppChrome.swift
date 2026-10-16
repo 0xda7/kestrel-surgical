@@ -261,6 +261,31 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case nerModelLoadFailedLine
     case nerModelPathCaption
     case nerModelPathLabel
+    // Corpus Manager (mission 3.4 — Knowledge ▸ Manage Corpus)
+    case knowledgeManageCorpus
+    case corpusManagerTitle
+    case corpusManagerIntro
+    case corpusBundledHeading
+    case corpusBundledLine
+    case corpusImportedHeading
+    case corpusImportedEmpty
+    case corpusImportButton
+    case corpusRemoveButton
+    case corpusRemoveConfirmTitle
+    case corpusRemoveConfirmMessage
+    case corpusLicenseHeading
+    case corpusLicensePlaceholder
+    case corpusLicenseSaveButton
+    case corpusUnverifiedBadge
+    case corpusLicenseBadgeFormat
+    case corpusSourceFormat
+    case corpusAddedFormat
+    case corpusSectionsFormat
+    case corpusPastCitationsHeading
+    case corpusPastCitationsEmpty
+    case corpusPastCitationsNote
+    case corpusImportRefusedTitle
+    case corpusStoreRefusedTitle
 }
 
 public enum AppChrome {
@@ -500,6 +525,30 @@ public enum AppChrome {
             .nerModelLoadFailedLine: "Installed and verified, but the runtime refused to load it — rules-only protection is fully active.",
             .nerModelPathCaption: "The operator installs this model by hand per OPERATOR-MANUAL §7. The app never downloads it.",
             .nerModelPathLabel: "Artifact path",
+            .knowledgeManageCorpus: "Manage Corpus…",
+            .corpusManagerTitle: "Corpus Manager",
+            .corpusManagerIntro: "Import a local PDF or Markdown file and it becomes a citable document of the knowledge base. Everything is parsed on this Mac — nothing is ever fetched from the network. A document without a license declaration imports anyway and is badged License unverified: honesty, never a block.",
+            .corpusBundledHeading: "Bundled corpus",
+            .corpusBundledLine: "Bundled patient-education documents: %@ — product-authored, always present.",
+            .corpusImportedHeading: "Imported documents",
+            .corpusImportedEmpty: "No imported documents yet. Choose Import… to add a local PDF or Markdown file.",
+            .corpusImportButton: "Import…",
+            .corpusRemoveButton: "Remove",
+            .corpusRemoveConfirmTitle: "Remove this document?",
+            .corpusRemoveConfirmMessage: "“%@” stops being retrievable. Citations already given for it stay complete.",
+            .corpusLicenseHeading: "License declaration",
+            .corpusLicensePlaceholder: "e.g. CC BY 4.0, internal use only, public domain",
+            .corpusLicenseSaveButton: "Save License",
+            .corpusUnverifiedBadge: "License unverified",
+            .corpusLicenseBadgeFormat: "License: %@",
+            .corpusSourceFormat: "Source: %@",
+            .corpusAddedFormat: "Added: %@",
+            .corpusSectionsFormat: "Sections: %@",
+            .corpusPastCitationsHeading: "Past citations",
+            .corpusPastCitationsEmpty: "No answer has cited a document yet.",
+            .corpusPastCitationsNote: "These citations stay complete even if their document is later removed.",
+            .corpusImportRefusedTitle: "Import refused",
+            .corpusStoreRefusedTitle: "Corpus store refused",
         ]
     }
 
@@ -728,6 +777,30 @@ public enum AppChrome {
             .nerModelLoadFailedLine: "Instalado y verificado, pero el entorno de ejecución se negó a cargarlo — la protección con solo reglas está plenamente activa.",
             .nerModelPathCaption: "El operador instala este modelo a mano según el MANUAL DEL OPERADOR §7. La aplicación nunca lo descarga.",
             .nerModelPathLabel: "Ruta del artefacto",
+            .knowledgeManageCorpus: "Gestionar corpus…",
+            .corpusManagerTitle: "Gestor de corpus",
+            .corpusManagerIntro: "Importe un archivo PDF o Markdown local y se convertirá en un documento citable de la base de conocimiento. Todo se procesa en este Mac: nunca se descarga nada de la red. Un documento sin declaración de licencia se importa igualmente y se marca como Licencia no verificada: honestidad, nunca un bloqueo.",
+            .corpusBundledHeading: "Corpus incluido",
+            .corpusBundledLine: "Documentos de educación para pacientes incluidos: %@ — creados por el producto, siempre presentes.",
+            .corpusImportedHeading: "Documentos importados",
+            .corpusImportedEmpty: "Aún no hay documentos importados. Elija Importar… para añadir un archivo PDF o Markdown local.",
+            .corpusImportButton: "Importar…",
+            .corpusRemoveButton: "Quitar",
+            .corpusRemoveConfirmTitle: "¿Quitar este documento?",
+            .corpusRemoveConfirmMessage: "«%@» dejará de ser recuperable. Las citas ya emitidas sobre él se mantienen completas.",
+            .corpusLicenseHeading: "Declaración de licencia",
+            .corpusLicensePlaceholder: "p. ej., CC BY 4.0, uso interno, dominio público",
+            .corpusLicenseSaveButton: "Guardar licencia",
+            .corpusUnverifiedBadge: "Licencia no verificada",
+            .corpusLicenseBadgeFormat: "Licencia: %@",
+            .corpusSourceFormat: "Origen: %@",
+            .corpusAddedFormat: "Añadido: %@",
+            .corpusSectionsFormat: "Secciones: %@",
+            .corpusPastCitationsHeading: "Citas anteriores",
+            .corpusPastCitationsEmpty: "Ninguna respuesta ha citado un documento todavía.",
+            .corpusPastCitationsNote: "Estas citas se mantienen completas aunque su documento se elimine después.",
+            .corpusImportRefusedTitle: "Importación rechazada",
+            .corpusStoreRefusedTitle: "Almacén del corpus rechazado",
         ]
     }
 }

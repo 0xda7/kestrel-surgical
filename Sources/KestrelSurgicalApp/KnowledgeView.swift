@@ -17,9 +17,14 @@ struct KnowledgeView: View {
     /// The answer on screen, paired with the question that produced it so
     /// the header can echo exactly what was asked.
     @State private var result: (question: String, answer: KnowledgeAnswer)?
+    /// The corpus controller (mission 3.4): asking routes through the
+    /// combined corpus (bundled + operator imports), and every answered
+    /// result's citations are recorded in the manager's ledger.
+    @StateObject private var corpus = CorpusController()
+    @State private var showingManager = false
 
     private var documentTitles: [String: String] {
-        Dictionary(uniqueKeysWithValues: KnowledgeBase.documents.map { ($0.id, $0.title) })
+        Dictionary(uniqueKeysWithValues: corpus.combinedCorpus.map { ($0.id, $0.title) })
     }
 
     var body: some View {
@@ -35,6 +40,26 @@ struct KnowledgeView: View {
             }
         }
         .frame(minWidth: 560, minHeight: 480)
+        .toolbar {
+            Button(chrome.s(.knowledgeManageCorpus)) {
+                showingManager = true
+            }
+            .help(chrome.s(.corpusManagerTitle))
+        }
+        .sheet(isPresented: $showingManager) {
+            CorpusManagerSheet(corpus: corpus)
+                .environmentObject(chrome)
+        }
+        .alert(
+            chrome.s(corpus.refusalMessage?.title ?? .corpusStoreRefusedTitle),
+            isPresented: Binding(
+                get: { corpus.refusalMessage != nil },
+                set: { if !$0 { corpus.refusalMessage = nil } })
+        ) {
+            Button(chrome.s(.recoveryDismiss)) { corpus.refusalMessage = nil }
+        } message: {
+            Text(corpus.refusalMessage?.message ?? "")
+        }
     }
 
     // MARK: - Header
@@ -71,13 +96,13 @@ struct KnowledgeView: View {
     private func ask() {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        result = (trimmed, KnowledgeBase.ask(trimmed))
+        result = (trimmed, corpus.askAndRecord(trimmed))
     }
 
     /// A suggested question fills the field AND asks, in one click.
     private func askSuggested(_ suggested: String) {
         question = suggested
-        result = (suggested, KnowledgeBase.ask(suggested))
+        result = (suggested, corpus.askAndRecord(suggested))
     }
 
     // MARK: - Result
