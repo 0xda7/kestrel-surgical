@@ -46,6 +46,8 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case dictateMatchEmpty
     case dictateMatchFound
     case dictateMatchNone
+    case dictateNoTranscriptYet
+    case dictateOpenDictationSettings
     case dictateListening
     case dictatePause
     case dictateResume
@@ -532,6 +534,8 @@ public enum AppChrome {
             .dictateMatchEmpty: "Start dictating, or load the synthetic sample.",
             .dictateMatchFound: "Library match",
             .dictateMatchNone: "No library match yet — name a procedure (for example \"breast aug\"), or pick one on the review screen.",
+            .dictateNoTranscriptYet: "No transcription yet. If nothing appears while you speak, this Mac has no on-device speech model — enable Dictation once in System Settings ▸ Keyboard ▸ Dictation, then press Dictate again.",
+            .dictateOpenDictationSettings: "Open Dictation Settings…",
             .dictateListening: "Listening — recognition is running on this Mac.",
             .dictatePause: "Pause",
             .dictateResume: "Resume",
@@ -989,6 +993,8 @@ public enum AppChrome {
             .dictateMatchEmpty: "Comience a dictar, o cargue la muestra sintética.",
             .dictateMatchFound: "Coincidencia en la biblioteca",
             .dictateMatchNone: "Aún sin coincidencia en la biblioteca — nombre un procedimiento (por ejemplo \"aumento de mama\"), o elija uno en la pantalla de revisión.",
+            .dictateNoTranscriptYet: "Aún sin transcripción. Si no aparece nada mientras habla, este Mac no tiene el modelo de voz local — active Dictado una vez en Ajustes ▸ Teclado ▸ Dictado y pulse Dictar de nuevo.",
+            .dictateOpenDictationSettings: "Abrir ajustes de Dictado…",
             .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",
             .dictatePause: "Pausar",
             .dictateResume: "Reanudar",

@@ -41,6 +41,7 @@ struct DictateView: View {
                 demoMenu
             }
             matchIndicator
+            hangNotice
             TextEditor(text: $model.dictation)
                 .font(.body)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,7 +104,29 @@ struct DictateView: View {
             Label(chrome.s(.dictateMatchNone), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         }
+    }    /// The honesty notice: the engine runs but recognition has said
+    /// nothing for 8s — the model-absent hang gets a sentence and a
+    /// one-click path to the exact setting, never silence.
+    private var hangNotice: some View {
+        Group {
+            if model.dictationController.noTranscriptYet {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(chrome.s(.dictateNoTranscriptYet))
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Button(chrome.s(.dictateOpenDictationSettings)) {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.dictation") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            }
+        }
     }
+
+
 
     /// The microphone toggle, wearing its readiness state: recording (stop
     /// icon, prominent), idle, or refused. The label restates the state so

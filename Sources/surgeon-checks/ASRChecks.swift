@@ -327,5 +327,26 @@ extension SurgeonChecks {
             .init(name: "testPauseSuspendsAudioWithoutEndingTheRequest") { try $0.testPauseSuspendsAudioWithoutEndingTheRequest() },
             .init(name: "testDictationRefusalsDegradeHonestlyToTyping") { $0.testDictationRefusalsDegradeHonestlyToTyping() },
             .init(name: "testChromeCarriesTheNewDictationStrings") { try $0.testChromeCarriesTheNewDictationStrings() },
+            .init(name: "testDictationHangPublishesTheHonestSentenceAndSettingPath") { try $0.testDictationHangPublishesTheHonestSentenceAndSettingPath() },
         ])
+
+    /// The model-absent hang gets a sentence, never silence (the
+    /// refuse-don't-guess doctrine): a Mac whose on-device speech model
+    /// was never installed makes Apple's recognizer hang with zero
+    /// callbacks — proven live on the operator's machine (engine starts,
+    /// 48 kHz input, no result and no error, ever). The controller
+    /// publishes the hang after 8s, the view renders the honest
+    /// sentence plus the one-click path to the exact setting.
+    func testDictationHangPublishesTheHonestSentenceAndSettingPath() throws {
+        let controller = try asrSource("Sources/KestrelSurgicalApp/DictationController.swift")
+        XCTAssertTrue(controller.contains("hangNoticeSeconds"), "a bounded honesty window exists")
+        XCTAssertTrue(controller.contains("noTranscriptYet"), "the hang publishes a flag the UI can render")
+        let view = try asrSource("Sources/KestrelSurgicalApp/DictateView.swift")
+        XCTAssertTrue(view.contains("hangNotice"), "the view renders the notice")
+        XCTAssertTrue(view.contains("com.apple.Keyboard-Settings.dictation"), "the notice carries the one-click path to the exact setting")
+        let chrome = try asrSource("Sources/SurgeonKit/AppChrome.swift")
+        for pin in ["dictateNoTranscriptYet", "dictateOpenDictationSettings"] {
+            XCTAssertTrue(chrome.contains(pin), "chrome key \(pin) exists (EN/ES parity audited below)")
+        }
+    }
 }

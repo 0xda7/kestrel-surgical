@@ -29,6 +29,16 @@ final class DictationController: ObservableObject {
 
     @Published private(set) var isRecording = false
 
+    /// True when the engine runs but recognition has produced NOTHING
+    /// (no result, no error) for longer than the honesty window. On a
+    /// Mac whose on-device speech model was never installed, Apple's
+    /// framework hangs exactly like this — the doctrine answers with a
+    /// sentence, never silence.
+    @Published private(set) var noTranscriptYet = false
+
+    private var hangNoticeTask: Task<Void, Never>?
+    private static let hangNoticeSeconds: TimeInterval = 8
+
     /// True while a recording session is PAUSED: the audio engine pulls
     /// no microphone audio, the recognition request stays open, and
     /// Resume continues the SAME dictation — pausing never finalizes.
@@ -70,6 +80,7 @@ final class DictationController: ObservableObject {
             try beginRecording(with: recognizer)
             transcript = ""
             isRecording = true
+            beginHangNotice()
         } catch {
             // The audio machinery refused to start. Report through the
             // refusal vocabulary rather than half-starting; never record
@@ -82,6 +93,9 @@ final class DictationController: ObservableObject {
     /// responsible for committing it into the dictation field.
     func stop() {
         guard isRecording else { return }
+        hangNoticeTask?.cancel()
+        hangNoticeTask = nil
+        noTranscriptYet = false
         isRecording = false
         isPaused = false
         recognitionRequest?.endAudio()
@@ -157,11 +171,28 @@ final class DictationController: ObservableObject {
     }
 
     private func handleRecognition(result: SFSpeechRecognitionResult?, error: Error?) {
+        hangNoticeTask?.cancel()
+        hangNoticeTask = nil
+        noTranscriptYet = false
         if let result {
             transcript = result.bestTranscription.formattedString
         }
         if error != nil || result?.isFinal == true {
             stop()
+        }
+    }
+
+    /// After `hangNoticeSeconds` of a live session with zero recognition
+    /// callbacks, publish the honesty flag. The UI's sentence is
+    /// conditional by design — a quiet room also yields no partials —
+    /// but the model-absent hang never yields ANY callback, ever.
+    private func beginHangNotice() {
+        hangNoticeTask?.cancel()
+        noTranscriptYet = false
+        hangNoticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.hangNoticeSeconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await MainActor.run { self?.noTranscriptYet = self?.isRecording == true && self?.transcript.isEmpty == true }
         }
     }
 
