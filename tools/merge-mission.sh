@@ -14,8 +14,8 @@ BRANCH="${1:?branch required}"
 MISSION="${2:?mission dir name}"
 JOURNAL=".agents/missions/${MISSION}/journal.md"
 
+[ -n "$(git show "$BRANCH:$JOURNAL" 2>/dev/null)" ] || { echo "REFUSING: journal not found on $BRANCH at $JOURNAL"; exit 1; }
 [ "$(git status --porcelain | wc -l | tr -d ' ')" -eq 0 ] || { echo "REFUSING: main worktree not clean"; exit 1; }
-[ -f "$JOURNAL" ] || { echo "REFUSING: journal not found at $JOURNAL (was the mission committed?)"; exit 1; }
 
 echo "== Merging ${BRANCH}"
 if ! git merge "$BRANCH" --no-commit; then
@@ -25,8 +25,8 @@ if ! git merge "$BRANCH" --no-commit; then
 fi
 
 echo "== Applying suite registration"
-REG="$(awk '/Suite registration line/{f=1} f && /SurgeonChecks\.__[a-zA-Z]+CheckSet,/ && !/append|after|journal/ {print $1; exit}' "$JOURNAL")"
-if [ -n "$REG" ] && ! grep -q "${REG//,/}" Sources/surgeon-checks/main.swift 2>/dev/null && ! grep -q "$REG" Sources/surgeon-checks/main.swift; then
+REG="$(grep -oE "SurgeonChecks\.__[a-zA-Z]+CheckSet," "$JOURNAL" | tail -1)"
+if [ -n "$REG" ] && ! grep -q "$REG" Sources/surgeon-checks/main.swift; then
   LAST="$(grep -E "SurgeonChecks\.__[a-zA-Z]+CheckSet," Sources/surgeon-checks/main.swift | tail -1)"
   python3 - "$LAST" "$REG" <<'EOF'
 import sys
