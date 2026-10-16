@@ -15,8 +15,9 @@ import SwiftUI
 // manages artifacts only (inference wiring is mission 2.3+).
 
 /// The Settings window's panes behind ⌘,: the existing inference pane
-/// first (unchanged), the Model Manager second, and the Procedure
-/// Manager third (mission 3.1 — the practice's own procedures).
+/// first (unchanged), the Model Manager second, the Procedure Manager
+/// third (mission 3.1 — the practice's own procedures), and the Admin
+/// Console fourth (mission 4.2 — role-gated, show-only).
 struct SettingsTabsView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var ner: NERModelController
@@ -30,6 +31,8 @@ struct SettingsTabsView: View {
                 .tabItem { Label(chrome.s(.settingsModelsTab), systemImage: "shippingbox") }
             ProcedureManagerPaneView(controller: procedures)
                 .tabItem { Label(chrome.s(.settingsProceduresTab), systemImage: "list.bullet.rectangle") }
+            AdminConsolePaneView()
+                .tabItem { Label(chrome.s(.settingsAdminTab), systemImage: "lock.shield") }
         }
     }
 }
