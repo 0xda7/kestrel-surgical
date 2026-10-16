@@ -25,6 +25,13 @@ echo "version: $VERSION"
 # disclosure needed on either.
 # -j2 under nice: the operator resource ceiling (STATUS.md) applies to
 # release builds too — the operator's foreground work always wins the CPU.
+# LIBRARY_PATH: SPM's double-arch ("apple destination") build does not
+# propagate binary-target dylib search paths at the CONNXRuntime module
+# link step (single-arch builds resolve fine) — the linker needs the
+# xcframework's macOS directory on its library path or it fails with
+# "Library not found for -lonnxruntime.1.20.1" (first hit when mission
+# 2.6 linked ONNX into the app target; rc1/rc2 shipped without it).
+export LIBRARY_PATH="$PWD/.build/artifacts/swift-onnxruntime/ONNXRuntimeBinary/onnxruntime.xcframework/macos-arm64_x86_64"
 nice -n 10 swift build -c release --product KestrelSurgicalApp --arch arm64 --arch x86_64 --jobs 2
 SWIFT_BIN=".build/apple/Products/Release/KestrelSurgicalApp"
 if [ ! -x "$SWIFT_BIN" ]; then
@@ -39,6 +46,17 @@ fi
 APP="dist/Kestrel Surgical.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+# Embed the ONNX Runtime dylib the binary links via @rpath (mission 2.6
+# linked it into the app target). Without it the bundle crashes on any
+# machine that doesn't have the SPM artifact on disk.
+ONNX_DYLIB="$LIBRARY_PATH/libonnxruntime.1.20.1.dylib"
+if [ -f "$ONNX_DYLIB" ]; then
+    mkdir -p "$APP/Contents/lib"
+    cp "$ONNX_DYLIB" "$APP/Contents/lib/"
+else
+    echo "ERROR: ONNX Runtime dylib not found at $ONNX_DYLIB — refusing to package a bundle that crashes on launch" >&2
+    exit 1
+fi
 cp "$SWIFT_BIN" "$APP/Contents/MacOS/KestrelSurgicalApp"
 # The licensing notice ships inside the bundle: a buyer who opens the .app
 # finds the commercial terms state next to the binary (LICENSE-NOTICE.md

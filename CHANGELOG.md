@@ -5,6 +5,50 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc3 — 2026-10-16
+
+Wave 2 — the Agent Core: the "AI" becomes real, quarantined every step
+(179 → 300 checks, 0 failures). Everything below is new since 1.0.0-rc2.
+
+### Added
+
+- **The agent pipeline.** Every derivation of a note — dictation parse →
+  structured note → codes → patient comms — runs as typed steps through
+  one entry point with a REPLAY LOG (re-running a note's whole
+  derivation reproduces it byte-exactly), per-step surgeon overrides as
+  first-class records (verified old value, who, when), and per-field
+  provenance (deterministic vs model-assisted).
+- **AI augmentation, quarantined.** With the practice's own local model
+  endpoint (loopback-only, consent-gated before any socket, audited
+  content-free — endpoint, model, byte counts, never content): four
+  passes — field-extraction assist, dictation-vs-note discrepancy
+  checking, missing-field prompting, prose polish — surface as
+  field-by-field diffs the surgeon accepts or rejects. NOTHING enters a
+  note unaccepted, and the gate proves it: a note carrying unaccepted
+  AI text fails the build. The app is fully functional with no model at
+  all (the deterministic floor is byte-pinned).
+- **Live on-device dictation.** Real-time transcript with pause/resume;
+  English and Spanish voice commands ("new paragraph", "punto",
+  "detener dictado") that punctuate and control and never transcribe as
+  text; medical vocabulary biasing across all 50 procedures. Audio
+  never leaves the Mac — pinned by check.
+- **The NER model, linked honestly.** The de-identification model runs
+  in-app as SUGGESTIONS ONLY: a name the rules missed appears as a
+  model-flagged review candidate; the rules always win; accepted
+  candidates are provenance-stamped. No model file? Full rules
+  protection, stated plainly, no crash.
+- **The Model Manager.** A check-pinned catalog of local models with
+  sha256-verified downloads (operator-initiated only), honest hardware
+  guidance (an impractical model says so), and gate badges that claim
+  only evaluations that actually exist.
+
+### Verification
+
+- Gate: **300 checks, 0 failures** (rc2 shipped 217), every suite
+  mutation-drilled (deliberately broken → red → restored). Wave 2's six
+  missions: pipeline framework, endpoint client, augmentation passes +
+  G5, model manager, live ASR, NER linked.
+
 ## 1.0.0-rc2 — 2026-10-15
 
 Wave 1 — the harness shell: the single-window scribe grew into a

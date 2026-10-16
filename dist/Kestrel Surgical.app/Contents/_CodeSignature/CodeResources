@@ -18,6 +18,13 @@
 			exg0CzgQchVu99zdODU5lkTcnZ3seoSFJLT13ZsiJQ4=
 			</data>
 		</dict>
+		<key>lib/libonnxruntime.1.20.1.dylib</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			t7di20/oL7xoHnxzi8nftob2H32l0ckD8L26GmJkHFw=
+			</data>
+		</dict>
 	</dict>
 	<key>rules</key>
 	<dict>
