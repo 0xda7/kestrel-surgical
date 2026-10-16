@@ -169,17 +169,29 @@ public struct CaseSummary: Sendable, Equatable, Identifiable {
 /// the product (synthetic, PHI-free by construction); custom templates
 /// are practice-authored and live in the store, encrypted like cases —
 /// a template can say anything, so it gets the same protection.
+/// Mission 4.1 — template governance: `ownerID` names the roster entry
+/// that owns the template and `visibility` says whether the practice
+/// shares it. Both decode as nil on built-ins and on every template
+/// saved before governance existed (the synthesized Codable optionals
+/// use decodeIfPresent and omit nils), so legacy sealed files load
+/// exactly as they did and legacy saves write the same JSON keys —
+/// nil/nil counts as shared practice material.
 public struct CaseTemplate: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
     public let skeleton: String
     public let isBuiltIn: Bool
+    public let ownerID: String?
+    public let visibility: TemplateVisibility?
 
-    public init(id: String, name: String, skeleton: String, isBuiltIn: Bool) {
+    public init(id: String, name: String, skeleton: String, isBuiltIn: Bool,
+                ownerID: String? = nil, visibility: TemplateVisibility? = nil) {
         self.id = id
         self.name = name
         self.skeleton = skeleton
         self.isBuiltIn = isBuiltIn
+        self.ownerID = ownerID
+        self.visibility = visibility
     }
 }
 
@@ -1187,11 +1199,15 @@ public final class CaseStore {
     /// Save a practice template (encrypted like a case — a template can
     /// say anything). Built-in ids refuse.
     @discardableResult
-    public func saveTemplate(name: String, skeleton: String, id: String = UUID().uuidString) throws -> CaseTemplate {
+    public func saveTemplate(name: String, skeleton: String, id: String = UUID().uuidString,
+                             ownerID: String? = nil, visibility: TemplateVisibility? = nil) throws -> CaseTemplate {
         guard !BuiltinCaseTemplates.all.contains(where: { $0.id == id }) else {
             throw CaseStoreError.refusesBuiltInTemplateMutation(id: id)
         }
-        let template = CaseTemplate(id: id, name: name, skeleton: skeleton, isBuiltIn: false)
+        // Mission 4.1: governance fields ride the seal (nil/nil is the
+        // pre-governance shape — today's bytes for every existing caller).
+        let template = CaseTemplate(id: id, name: name, skeleton: skeleton, isBuiltIn: false,
+                                    ownerID: ownerID, visibility: visibility)
         return try withStoreLock {
             let sealed = try seal(try encodeJSON(template), magic: Self.templateMagic)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

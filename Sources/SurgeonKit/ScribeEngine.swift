@@ -214,21 +214,27 @@ public enum ScribeEngine {
     /// NER provider (`NERLink.acceptedSpans`) adds exactly the model
     /// spans the surgeon stood behind; nil — every caller without
     /// acceptances — is byte-for-byte the original rules-only output.
+    /// `knownNames` (mission 4.1) is the practice roster's feed: every
+    /// rostered name is scrubbed as a personName. The default empty
+    /// set is today's bytes exactly — the roster only WIDENS de-ID
+    /// coverage, never narrows it.
     public static func teachingCopy(from parse: ScribeParse,
-                                    augmenting provider: (any NERProvider)? = nil) -> (scrubbed: String, report: String) {
+                                    augmenting provider: (any NERProvider)? = nil,
+                                    knownNames: Set<String> = []) -> (scrubbed: String, report: String) {
         let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
-                                          augmenting: provider)
+                                          knownNames: knownNames, augmenting: provider)
         return (result.scrubbed, result.redactionReport())
     }
 
     /// Release-risk grade of the teaching copy, so the output screen can
     /// badge the artifact without re-parsing the report string. Same
-    /// `augmenting` contract as `teachingCopy` — the badge can never
-    /// disagree with the copy it grades.
+    /// `augmenting` and `knownNames` contract as `teachingCopy` — the
+    /// badge can never disagree with the copy it grades.
     public static func teachingRiskGrade(from parse: ScribeParse,
-                                         augmenting provider: (any NERProvider)? = nil) -> DeIdRiskGrade {
+                                         augmenting provider: (any NERProvider)? = nil,
+                                         knownNames: Set<String> = []) -> DeIdRiskGrade {
         DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
-                             augmenting: provider).riskGrade
+                             knownNames: knownNames, augmenting: provider).riskGrade
     }
 
     /// What releasing THIS parse's teaching copy requires from a human —
@@ -236,11 +242,12 @@ public enum ScribeEngine {
     /// never ignored") as a value the export and copy surfaces gate on.
     /// Grades A/B are ready; grades C/D demand an explicit acknowledgment
     /// of the residual review-candidate count before the artifact leaves
-    /// the machine.
+    /// the machine. Same `knownNames` contract as `teachingCopy`.
     public static func teachingReleaseGate(from parse: ScribeParse,
-                                           augmenting provider: (any NERProvider)? = nil) -> TeachingReleaseGate {
+                                           augmenting provider: (any NERProvider)? = nil,
+                                           knownNames: Set<String> = []) -> TeachingReleaseGate {
         let result = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
-                                          augmenting: provider)
+                                          knownNames: knownNames, augmenting: provider)
         switch result.releaseRequirement {
         case .none:
             return .ready
@@ -265,17 +272,19 @@ public enum ScribeEngine {
     /// A refused note is exported as an explicit refusal line, never as a
     /// silently truncated document. `augmenting` carries the surgeon's
     /// accepted model candidates into the teaching copy (nil = today's
-    /// bytes exactly).
+    /// bytes exactly); `knownNames` carries the practice roster the same
+    /// way (empty = today's bytes exactly).
     public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion],
                                       augmenting provider: (any NERProvider)? = nil,
-                                      renderedNote: String? = nil) -> String {
+                                      renderedNote: String? = nil,
+                                      knownNames: Set<String> = []) -> String {
         // Swift allows no default for `inout`, so the optional-audit contract
         // is this delegate: call sites stay unchanged, and the throwaway log
         // changes nothing about the document bytes.
         var unusedAudit = AuditLog()
         return exportDocument(from: parse, approvedCodes: approvedCodes,
                               augmenting: provider, renderedNote: renderedNote,
-                              audit: &unusedAudit)
+                              knownNames: knownNames, audit: &unusedAudit)
     }
 
     /// The export document plus one `exportPerformed` entry on the caller's
@@ -290,6 +299,7 @@ public enum ScribeEngine {
     public static func exportDocument(from parse: ScribeParse, approvedCodes: [CPTSuggestion],
                                       augmenting provider: (any NERProvider)? = nil,
                                       renderedNote: String? = nil,
+                                      knownNames: Set<String> = [],
                                       audit: inout AuditLog) -> String {
         var sections: [String] = []
         switch note(from: parse) {
@@ -302,7 +312,7 @@ public enum ScribeEngine {
             ? ["none — no codes approved at export"]
             : approvedCodes.map { "\($0.rendered) — \($0.rationale)" }
         sections.append("Approved CPT codes:\n" + codeLines.joined(separator: "\n"))
-        let teaching = teachingCopy(from: parse, augmenting: provider)
+        let teaching = teachingCopy(from: parse, augmenting: provider, knownNames: knownNames)
         sections.append("Teaching copy (de-identified dictation):\n" + teaching.scrubbed)
         // The audit timestamp is operational (the moment of export), unlike
         // every other engine input which is caller-supplied for determinism;
@@ -329,11 +339,12 @@ public enum ScribeEngine {
         for parse: ScribeParse,
         approvedCodes: [CPTSuggestion],
         augmenting provider: (any NERProvider)? = nil,
+        knownNames: Set<String> = [],
         previousHash: String,
         timestamp: Date
     ) -> AuditEntry {
         let deid = DeIdentifier.process(parse.dictation, mode: .surrogate, profile: .teaching,
-                                        augmenting: provider)
+                                        knownNames: knownNames, augmenting: provider)
         let deidClasses = Set(deid.findings.map(\.kind.rawValue)).sorted().joined(separator: "+")
         let detail = "procedures=\(parse.procedure == nil ? 0 : 1);codes=\(approvedCodes.count);deidClasses=\(deidClasses.isEmpty ? "none" : deidClasses)"
         return AuditEntry(

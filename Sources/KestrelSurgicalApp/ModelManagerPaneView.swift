@@ -16,11 +16,14 @@ import SwiftUI
 
 /// The Settings window's panes behind ⌘,: the existing inference pane
 /// first (unchanged), the Model Manager second, and the Procedure
-/// Manager third (mission 3.1 — the practice's own procedures).
+/// Manager third (mission 3.1 — the practice's own procedures), and
+/// the Practice tab fourth (mission 4.1 — profile + surgeon roster,
+/// the roster feeding de-identification).
 struct SettingsTabsView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var ner: NERModelController
     @ObservedObject var procedures: ProcedureLibraryController
+    @ObservedObject var practice: PracticeSettingsController
 
     var body: some View {
         TabView {
@@ -30,6 +33,8 @@ struct SettingsTabsView: View {
                 .tabItem { Label(chrome.s(.settingsModelsTab), systemImage: "shippingbox") }
             ProcedureManagerPaneView(controller: procedures)
                 .tabItem { Label(chrome.s(.settingsProceduresTab), systemImage: "list.bullet.rectangle") }
+            PracticePaneView(controller: practice)
+                .tabItem { Label(chrome.s(.settingsPracticeTab), systemImage: "person.2") }
         }
     }
 }

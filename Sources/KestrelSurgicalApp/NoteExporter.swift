@@ -71,14 +71,15 @@ final class NoteExporter: ObservableObject {
     /// The de-ID release doctrine as a gate: a grade A/B teaching copy
     /// releases directly; grade C/D demands the acknowledgment dialog
     /// first — the residual review-candidate count is acknowledged,
-    /// never ignored.
+    /// never ignored. The gate reads the model's roster-aware wrapper
+    /// (mission 4.1) so it can never disagree with the copy it gates.
     func requestTeachingRelease(_ intent: TeachingReleaseIntent, model: ScribeModel) {
         if let blocker = model.agentOutputGateBlocker {
             gateNotice = blocker
             return
         }
-        guard let parse = model.parse else { return }
-        switch ScribeEngine.teachingReleaseGate(from: parse) {
+        guard let gate = model.teachingReleaseGate else { return }
+        switch gate {
         case .ready:
             perform(intent, model: model, acknowledged: false)
         case .acknowledgementRequired(_, _, let prompt):
@@ -157,10 +158,11 @@ final class NoteExporter: ObservableObject {
     }
 
     private func copyTeachingCopy(model: ScribeModel, acknowledged: Bool) {
-        guard let parse = model.parse else { return }
         let teaching = model.teachingCopy
         copyToPasteboard(teaching.scrubbed + "\n\n" + teaching.report)
-        let gate = ScribeEngine.teachingReleaseGate(from: parse)
+        // Same roster-aware wrapper the request gate read — the audited
+        // count is the count of the copy that actually moved (mission 4.1).
+        let gate = model.teachingReleaseGate ?? .ready
         let count: Int
         if case .acknowledgementRequired(let reviewCandidates, _, _) = gate {
             count = reviewCandidates

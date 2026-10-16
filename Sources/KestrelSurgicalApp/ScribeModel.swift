@@ -126,9 +126,18 @@ final class ScribeModel: ObservableObject {
 
     private var proceduresCancellable: AnyCancellable?
 
-    init(procedures: ProcedureLibraryController? = nil) {
+    /// Mission 4.1 — the practice roster's names, live from the
+    /// practice settings controller: every augmented teaching surface
+    /// (teaching copy, its grade, its release gate, the exports) passes
+    /// these to the engine's `knownNames` seam, so a rostered surgeon's
+    /// name is scrubbed. The default empty closure is exactly today's
+    /// bytes — the roster only widens de-ID coverage.
+    let practiceRosterNames: () -> Set<String>
+
+    init(procedures: ProcedureLibraryController? = nil,
+         practiceRosterNames: @escaping () -> Set<String> = { [] }) {
         self.procedures = procedures
-        // The practice catalog streams in (current value first, then
+        self.practiceRosterNames = practiceRosterNames
         // every change): a procedure added or deprecated in Settings
         // reaches the very next derivation and picker render.
         if let procedures {
@@ -947,24 +956,38 @@ final class ScribeModel: ObservableObject {
 
     var teachingCopy: (scrubbed: String, report: String) {
         guard let parse else { return ("", "") }
-        return ScribeEngine.teachingCopy(from: parse, augmenting: acceptedAugmentingProvider)
+        return ScribeEngine.teachingCopy(from: parse, augmenting: acceptedAugmentingProvider,
+                                         knownNames: practiceRosterNames())
     }
 
     var teachingRiskGrade: DeIdRiskGrade? {
-        parse.map { ScribeEngine.teachingRiskGrade(from: $0, augmenting: acceptedAugmentingProvider) }
+        parse.map { ScribeEngine.teachingRiskGrade(from: $0, augmenting: acceptedAugmentingProvider,
+                                                   knownNames: practiceRosterNames()) }
     }
+
+    /// The de-ID release gate for THIS parse, roster-aware so the gate,
+    /// the badge, and the copy it grades can never disagree (mission
+    /// 4.1 — the export and copy surfaces read this, not the engine
+    /// directly).
+    var teachingReleaseGate: TeachingReleaseGate? {
+        parse.map { ScribeEngine.teachingReleaseGate(from: $0, augmenting: acceptedAugmentingProvider,
+                                                     knownNames: practiceRosterNames()) }
+    }
+
 
     /// The complete export artifact — note, approved codes, teaching copy,
     /// De-ID report footer — exactly as the .txt export writes it. The
     /// note section is the ONE rendering (wave-2 review, F4); the
     /// surgeon's accepted de-ID suggestions ride the same acceptance
-    /// gate.
+    /// gate (and the roster rides the teaching copy — mission 4.1).
     var exportDocument: String {
         guard let parse else { return "" }
         return ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes,
                                            augmenting: acceptedAugmentingProvider,
-                                           renderedNote: notePlainText)
+                                           renderedNote: notePlainText,
+                                           knownNames: practiceRosterNames())
     }
+
 
     // MARK: - Audit persistence
 
@@ -1009,10 +1032,12 @@ final class ScribeModel: ObservableObject {
         }
         let document = ScribeEngine.exportDocument(from: parse, approvedCodes: approvedCodes,
                                                    augmenting: acceptedAugmentingProvider,
-                                                   renderedNote: notePlainText)
+                                                   renderedNote: notePlainText,
+                                                   knownNames: practiceRosterNames())
         guard storeIsProvable else { return PreparedExport(document: document, entry: nil) }
         let entry = ScribeEngine.exportAuditEntry(
             for: parse, approvedCodes: approvedCodes, augmenting: acceptedAugmentingProvider,
+            knownNames: practiceRosterNames(),
             previousHash: head, timestamp: Date())
         return PreparedExport(document: document, entry: entry)
     }

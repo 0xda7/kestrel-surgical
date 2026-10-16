@@ -248,6 +248,24 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case procMgrCPTHint
     case procMgrSaveButton
     case procMgrCancelButton
+    // Practice settings (mission 4.1 — Settings ▸ Practice)
+    case settingsPracticeTab
+    case practiceIntro
+    case practiceProfileHeading
+    case practiceProfileNameField
+    case practiceProfileContactField
+    case practiceProfileSaveButton
+    case practiceRosterHeading
+    case practiceRosterNote
+    case practiceRosterEmpty
+    case practiceRosterNameField
+    case practiceRosterRoleField
+    case practiceRoleAdmin
+    case practiceRoleSurgeon
+    case practiceRosterAddButton
+    case practiceRosterRemoveButton
+    case practiceStoreRefusedHeading
+    case practiceRefusalPrefix
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -576,6 +594,23 @@ public enum AppChrome {
             .procMgrCPTHint: "Leave empty when no single code is honest — coding refuses rather than guess.",
             .procMgrSaveButton: "Save",
             .procMgrCancelButton: "Cancel",
+            .settingsPracticeTab: "Practice",
+            .practiceIntro: "This practice's operational identity — the profile and the surgeon roster — sealed with the case store's encryption discipline.",
+            .practiceProfileHeading: "Practice profile",
+            .practiceProfileNameField: "Practice name",
+            .practiceProfileContactField: "Contact",
+            .practiceProfileSaveButton: "Save Profile",
+            .practiceRosterHeading: "Surgeon roster",
+            .practiceRosterNote: "Every rostered surgeon's name is scrubbed from teaching copy by the de-identifier — the roster widens de-identification coverage, never narrows it.",
+            .practiceRosterEmpty: "No surgeons on the roster yet. Add one and their name is scrubbed from teaching copy from then on.",
+            .practiceRosterNameField: "Surgeon name",
+            .practiceRosterRoleField: "Role",
+            .practiceRoleAdmin: "Admin",
+            .practiceRoleSurgeon: "Surgeon",
+            .practiceRosterAddButton: "Add Surgeon",
+            .practiceRosterRemoveButton: "Remove",
+            .practiceStoreRefusedHeading: "Practice store refused",
+            .practiceRefusalPrefix: "Refused:",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -890,6 +925,23 @@ public enum AppChrome {
             .procMgrCPTHint: "Déjelo vacío cuando ningún código único es honesto — la codificación se niega antes que adivinar.",
             .procMgrSaveButton: "Guardar",
             .procMgrCancelButton: "Cancelar",
+            .settingsPracticeTab: "Consulta",
+            .practiceIntro: "La identidad operativa de esta consulta — el perfil y la lista de cirujanos — cifrada con la disciplina del almacén de casos.",
+            .practiceProfileHeading: "Perfil de la consulta",
+            .practiceProfileNameField: "Nombre de la consulta",
+            .practiceProfileContactField: "Contacto",
+            .practiceProfileSaveButton: "Guardar perfil",
+            .practiceRosterHeading: "Lista de cirujanos",
+            .practiceRosterNote: "El nombre de cada cirujano de la lista se elimina de la copia docente mediante el desidentificador — la lista amplía la cobertura de desidentificación, nunca la reduce.",
+            .practiceRosterEmpty: "Aún no hay cirujanos en la lista. Añada uno y su nombre se eliminará de la copia docente desde ese momento.",
+            .practiceRosterNameField: "Nombre del cirujano",
+            .practiceRosterRoleField: "Rol",
+            .practiceRoleAdmin: "Administrador",
+            .practiceRoleSurgeon: "Cirujano",
+            .practiceRosterAddButton: "Añadir cirujano",
+            .practiceRosterRemoveButton: "Quitar",
+            .practiceStoreRefusedHeading: "Almacén de la consulta rechazado",
+            .practiceRefusalPrefix: "Rechazado:",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",
