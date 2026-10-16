@@ -29,6 +29,11 @@ final class DictationController: ObservableObject {
 
     @Published private(set) var isRecording = false
 
+    /// True while a recording session is PAUSED: the audio engine pulls
+    /// no microphone audio, the recognition request stays open, and
+    /// Resume continues the SAME dictation — pausing never finalizes.
+    @Published private(set) var isPaused = false
+
     private let audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
@@ -78,12 +83,41 @@ final class DictationController: ObservableObject {
     func stop() {
         guard isRecording else { return }
         isRecording = false
+        isPaused = false
         recognitionRequest?.endAudio()
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)
         recognitionTask?.finish()
         recognitionTask = nil
         recognitionRequest = nil
+    }
+
+    /// Suspend the microphone while a session runs: the engine stops
+    /// pulling audio but the recognition request stays OPEN — no
+    /// endAudio, no finished task — so `resumeRecording` continues the
+    /// same dictation, same transcript. Pausing while idle (or twice)
+    /// is a no-op; the guards refuse every illegal transition.
+    func pauseRecording() {
+        guard isRecording, !isPaused else { return }
+        audioEngine.pause()
+        isPaused = true
+    }
+
+    /// Continue a paused session: audio flows into the SAME open
+    /// recognition request. Resuming while live (or while idle) is a
+    /// no-op. If the engine refuses to restart, the session ends
+    /// honestly — the transcript heard so far stands; never a
+    /// half-live state.
+    func resumeRecording() {
+        guard isRecording, isPaused else { return }
+        do {
+            // A paused engine restarts through start() — pause kept the
+            // graph and the tap alive, so this is the same dictation.
+            try audioEngine.start()
+            isPaused = false
+        } catch {
+            stop()
+        }
     }
 
     // MARK: - Recording plumbing
@@ -94,6 +128,10 @@ final class DictationController: ObservableObject {
         // this Mac or not at all.
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = true
+        // Medical biasing: the whole procedure library plus common
+        // surgical vocabulary as a recognition hint. A hint, not a
+        // guarantee — MedicalVocabulary states the honest boundary.
+        request.contextualStrings = MedicalVocabulary.contextualStrings
 
         let inputNode = audioEngine.inputNode
         let format = inputNode.outputFormat(forBus: 0)

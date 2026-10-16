@@ -1,7 +1,23 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-16 (evening, MISSION 2.2 — ENDPOINT CLIENT: the
+Last update: 2026-10-16 (night, MISSION 2.5 — LIVE ASR) — **live
+on-device dictation with pause/resume; EN+ES voice commands that
+punctuate and control and NEVER transcribe as text (boundary-aware:
+"periodontal", "comatose" pass through); medical vocabulary biasing —
+all 50 procedure names + synonyms + 40 surgical terms wired into the
+on-device request's contextualStrings (a hint, not a guarantee —
+constraint stated in MedicalVocabulary); the dictated transcript feeds
+the SAME pipeline input as typed text (one field, one
+`AgentPipeline.run`).** New ASRChecks suite (11 checks) — registered
+centrally by the supervisor per the parallel-merge protocol. Gate:
+**251 checks, 0 failures** (240 + 11), run twice on the committed
+tree plus 251/0 registered and 11/0 standalone; drilled ×3 (on-device
+flag off → 1 red; URLSession in the ASR path → 1 red; commands-as-text
+regression → 3 red) — restored green each time. Journal:
+.agents/missions/2026-10-16-live-asr/.
+
+Previous: 2026-10-16 (evening, MISSION 2.2 — ENDPOINT CLIENT: the
 "AI" gets its transport) — **OpenAI-compatible chat client, consent
 gate, content-free audit, and a Test Connection that drives the real
 client, landed in SurgeonKit and wired through the existing provider

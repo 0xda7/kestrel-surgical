@@ -86,6 +86,16 @@ final class ScribeModel: ObservableObject {
         }
     }
 
+    /// The pause control's single entry point — suspend or continue the
+    /// running session; the controller owns the state machine.
+    func pauseOrResumeDictation() {
+        if dictationController.isPaused {
+            dictationController.resumeRecording()
+        } else {
+            dictationController.pauseRecording()
+        }
+    }
+
     private func startDictation() async {
         recordingBase = dictation
         await dictationController.start()
@@ -104,8 +114,16 @@ final class ScribeModel: ObservableObject {
         if let base = recordingBase {
             dictation = base
         }
-        appendDictation(dictationController.transcript)
+        appendDictation(applyVoiceCommands(to: dictationController.transcript).text)
         recordingBase = nil
+    }
+
+    /// The command boundary: every recognized transcript — live partial
+    /// and final commit — passes through SurgeonKit's processor before
+    /// it can reach the dictation field. Voice commands act (punctuation,
+    /// paragraph breaks, stop) and never survive as literal text.
+    private func applyVoiceCommands(to raw: String) -> SpeechCommandOutcome {
+        SpeechCommandProcessor.process(raw)
     }
 
     /// Append finalized dictated text into the dictation field. Text in,
@@ -120,18 +138,26 @@ final class ScribeModel: ObservableObject {
         dictation += piece
     }
 
-    /// Live partials rewrite only the segment recorded this session.
+    /// Live partials rewrite only the segment recorded this session —
+    /// already command-processed, so the surgeon watches punctuation
+    /// appear as it is spoken, never the command words.
     private func liveTranscriptArrived(_ partial: String) {
         guard dictationController.isRecording, let base = recordingBase else { return }
+        let outcome = applyVoiceCommands(to: partial)
         var joined = base
-        if !partial.isEmpty {
+        if !outcome.text.isEmpty {
             if !joined.isEmpty, !joined.hasSuffix(" "), !joined.hasSuffix("\n") {
                 joined += " "
             }
-            joined += partial
+            joined += outcome.text
         }
         if joined != dictation {
             dictation = joined
+        }
+        if outcome.stopRequested {
+            // "Stop dictation" acts, never transcribes: finalize now,
+            // with the phrase absent from the committed text.
+            stopDictation()
         }
     }
 

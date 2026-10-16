@@ -37,6 +37,7 @@ struct DictateView: View {
                     .font(.title2.bold())
                 Spacer()
                 recordButton
+                pauseResumeButton
                 demoMenu
             }
             matchIndicator
@@ -50,6 +51,10 @@ struct DictateView: View {
                 .accessibilityLabel(chrome.s(.dictateTitle))
             dictationStatus
             Text(chrome.s(.dictateEditorHint))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(chrome.s(.dictateVoiceCommandHint))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -117,12 +122,37 @@ struct DictateView: View {
         .accessibilityLabel(recording ? chrome.s(.dictateStop) : chrome.s(.dictateStart))
     }
 
-    /// Dictation state under the field: live while recording, otherwise
-    /// the latest refusal in warning style (refusals — engine output —
-    /// stay in the engine's pinned clinical vocabulary).
+    /// Pause/resume, visible only while a session runs: the microphone
+    /// suspends without finalizing — resume continues the same
+    /// dictation. The label restates the state for VoiceOver.
+    @ViewBuilder
+    private var pauseResumeButton: some View {
+        if model.dictationController.isRecording {
+            let paused = model.dictationController.isPaused
+            Button {
+                model.pauseOrResumeDictation()
+            } label: {
+                Label(paused ? chrome.s(.dictateResume) : chrome.s(.dictatePause),
+                      systemImage: paused ? "play.circle" : "pause.circle")
+            }
+            .buttonStyle(.bordered)
+            .help(paused ? chrome.s(.dictateResume) : chrome.s(.dictatePause))
+            .accessibilityLabel(paused ? chrome.s(.dictateResume) : chrome.s(.dictatePause))
+        }
+    }
+
+    /// Dictation state under the field: paused while paused, live while
+    /// recording, otherwise the latest refusal in warning style
+    /// (refusals — engine output — stay in the engine's pinned clinical
+    /// vocabulary).
     @ViewBuilder
     private var dictationStatus: some View {
-        if model.dictationController.isRecording {
+        if model.dictationController.isPaused {
+            Label(chrome.s(.dictatePausedStatus), systemImage: "pause.circle")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if model.dictationController.isRecording {
             Label(chrome.s(.dictateListening), systemImage: "waveform")
                 .foregroundStyle(.red)
                 .font(.caption)
