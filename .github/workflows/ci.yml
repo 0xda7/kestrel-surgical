@@ -11,5 +11,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Build the universal bundle the release checks verify
+        run: ./make-app.sh
       - name: Run the product's zero-dependency check gate
         run: swift run surgeon-checks

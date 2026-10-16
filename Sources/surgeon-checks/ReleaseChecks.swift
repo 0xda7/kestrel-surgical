@@ -7,10 +7,12 @@ import Foundation
 
 // Release assembly checks (1.0.0-rc1). A release here is a repository
 // state, not just a tag: VERSION is the single version source that
-// make-app.sh stamps into the bundle, dist/ holds the artifact a design
-// partner actually receives, and dist/INSTALL.txt is the distribution
-// posture (ad-hoc signing, one quarantine-clear command). These checks
-// fail the gate when any of those drift apart:
+// make-app.sh stamps into the bundle, dist/ is the BUILD OUTPUT of
+// make-app.sh (untracked and gitignored since mission 5.4 — the gate
+// verifies the bundle actually built on this machine; run ./make-app.sh
+// before the gate on a fresh clone), and dist/INSTALL.txt is the
+// distribution posture (ad-hoc signing, one quarantine-clear command).
+// These checks fail the gate when any of those drift apart:
 //
 // - a VERSION the packaging script would refuse (exactly what happened
 //   when 1.0.0-rc1 met a 0.3.0-era rule with no pre-release suffix);
@@ -97,7 +99,7 @@ extension SurgeonChecks {
         let version = try versionFileContents()
         let plistURL = distBundleURL().appendingPathComponent("Contents/Info.plist")
         guard FileManager.default.fileExists(atPath: plistURL.path) else {
-            XCTFail("missing \(plistURL.path) — the release bundle must be packaged before the gate runs")
+            XCTFail("missing \(plistURL.path) — no built bundle to verify; run ./make-app.sh (dist/ is untracked build output)")
             return
         }
         let data = try Data(contentsOf: plistURL)
@@ -115,7 +117,7 @@ extension SurgeonChecks {
     func testDistBinaryIsUniversal() throws {
         let binary = distBundleURL().appendingPathComponent("Contents/MacOS/KestrelSurgicalApp")
         guard FileManager.default.fileExists(atPath: binary.path) else {
-            XCTFail("missing \(binary.path) — the release bundle must be packaged before the gate runs")
+            XCTFail("missing \(binary.path) — no built bundle to verify; run ./make-app.sh (dist/ is untracked build output)")
             return
         }
         let info = try lipoInfo(for: binary)
