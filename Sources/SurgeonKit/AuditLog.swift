@@ -7,7 +7,7 @@ import Foundation
 
 /// What happened, as a compliance label — never a sentence about a patient.
 /// The raw values are stable identifiers for audit tooling; do not rename.
-public enum AuditEventKind: String, Sendable, Codable, Equatable {
+public enum AuditEventKind: String, Sendable, Codable, Equatable, CaseIterable {
     case noteBuilt
     case deidApplied
     case codesApproved
