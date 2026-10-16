@@ -15,12 +15,14 @@ import SwiftUI
 // manages artifacts only (inference wiring is mission 2.3+).
 
 /// The Settings window's panes behind ⌘,: the existing inference pane
-/// first (unchanged), the Model Manager second, and the Procedure
-/// Manager third (mission 3.1 — the practice's own procedures).
+/// first (unchanged), the Model Manager second, the Procedure Manager
+/// third (mission 3.1 — the practice's own procedures), and the Data
+/// pane fourth (mission 4.4 — backup, restore, retention, wipe).
 struct SettingsTabsView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var ner: NERModelController
     @ObservedObject var procedures: ProcedureLibraryController
+    @ObservedObject var data: DataLifecycleController
 
     var body: some View {
         TabView {
@@ -30,6 +32,8 @@ struct SettingsTabsView: View {
                 .tabItem { Label(chrome.s(.settingsModelsTab), systemImage: "shippingbox") }
             ProcedureManagerPaneView(controller: procedures)
                 .tabItem { Label(chrome.s(.settingsProceduresTab), systemImage: "list.bullet.rectangle") }
+            DataLifecyclePaneView(controller: data)
+                .tabItem { Label(chrome.s(.settingsDataTab), systemImage: "externaldrive") }
         }
     }
 }

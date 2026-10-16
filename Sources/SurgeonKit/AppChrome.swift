@@ -248,6 +248,40 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case procMgrCPTHint
     case procMgrSaveButton
     case procMgrCancelButton
+    // Data lifecycle (mission 4.4 — Settings ▸ Data + File ▸ Back Up)
+    case settingsDataTab
+    case dataIntro
+    case dataBackupSection
+    case dataBackupButton
+    case dataBackupLastFormat
+    case dataBackupNoneYet
+    case dataBackupCountFormat
+    case dataRestoreSection
+    case dataRestorePickLabel
+    case dataRestoreButton
+    case dataRestoreConfirmTitle
+    case dataRestoreConfirmMessage
+    case dataRestoreConfirmButton
+    case dataRetentionSection
+    case dataRetentionOffNote
+    case dataRetentionEnableToggle
+    case dataRetentionAutoArchiveFormat
+    case dataRetentionPurgeFormat
+    case dataRetentionDaysUnit
+    case dataRetentionFactsNote
+    case dataRetentionSaveButton
+    case dataRetentionSavedNote
+    case dataWipeSection
+    case dataWipeCasePickerLabel
+    case dataWipeCaseButton
+    case dataWipeCaseConfirmTitle
+    case dataWipeCaseConfirmMessage
+    case dataWipeStoreButton
+    case dataWipeStoreConfirmTitle
+    case dataWipeStoreConfirmMessage
+    case dataWipeHonestyNote
+    case dataNoticePrefix
+    case menuBackUpCaseStore
     // Workspace dialogs
     case dialogDiscardForCaseTitle
     case dialogOpenCaseConfirm
@@ -576,6 +610,39 @@ public enum AppChrome {
             .procMgrCPTHint: "Leave empty when no single code is honest — coding refuses rather than guess.",
             .procMgrSaveButton: "Save",
             .procMgrCancelButton: "Cancel",
+            .settingsDataTab: "Data",
+            .dataIntro: "The case store's data lifecycle: sealed backups, all-or-nothing restore, secure wipe, and retention — every destructive action here is yours to initiate, and every one is written to the audit trail.",
+            .dataBackupSection: "Back up",
+            .dataBackupButton: "Back Up Case Store Now",
+            .dataBackupLastFormat: "Last backup: %@",
+            .dataBackupNoneYet: "No backups yet.",
+            .dataBackupCountFormat: "%1$ld files · %2$ld bytes",
+            .dataRestoreSection: "Restore",
+            .dataRestorePickLabel: "Sealed backups, newest first",
+            .dataRestoreButton: "Restore…",
+            .dataRestoreConfirmTitle: "Restore this backup?",
+            .dataRestoreConfirmMessage: "Restore replaces the ENTIRE case store with the backup's contents — it never merges. A safety copy of the current state is kept beside the backups. A corrupt or torn backup refuses and changes nothing.",
+            .dataRestoreConfirmButton: "Restore All-or-Nothing",
+            .dataRetentionSection: "Retention",
+            .dataRetentionOffNote: "Retention is OFF by default. Nothing archives and nothing deletes until you explicitly enable it here.",
+            .dataRetentionEnableToggle: "Enable retention",
+            .dataRetentionAutoArchiveFormat: "Auto-archive signed cases after %ld days",
+            .dataRetentionPurgeFormat: "Purge archived cases after %ld days",
+            .dataRetentionDaysUnit: "days",
+            .dataRetentionFactsNote: "Expiry is computed from the store's manifest facts only (status and last update). A purged case is securely wiped, and every retention run is audited.",
+            .dataRetentionSaveButton: "Save Retention Policy",
+            .dataRetentionSavedNote: "Retention policy saved.",
+            .dataWipeSection: "Secure wipe",
+            .dataWipeCasePickerLabel: "Case to delete",
+            .dataWipeCaseButton: "Delete Case…",
+            .dataWipeCaseConfirmTitle: "Securely delete this case?",
+            .dataWipeCaseConfirmMessage: "The case and its version history are overwritten in place and then removed. This cannot be undone.",
+            .dataWipeStoreButton: "Securely Wipe Entire Case Store…",
+            .dataWipeStoreConfirmTitle: "Wipe the ENTIRE case store?",
+            .dataWipeStoreConfirmMessage: "Every case, journal, and template is overwritten in place and then removed — back up first if any of it must survive. This cannot be undone.",
+            .dataWipeHonestyNote: "Wipe honesty: files are overwritten with three fsynced passes before removal. On SSD storage, wear-leveling means no software can guarantee every physical cell is rewritten — FileVault volume encryption is the real at-rest control, and this product states that plainly rather than promising more.",
+            .dataNoticePrefix: "Data lifecycle:",
+            .menuBackUpCaseStore: "Back Up Case Store",
             .dialogDiscardForCaseTitle: "Open this case and discard the unsaved dictation?",
             .dialogOpenCaseConfirm: "Discard Dictation & Open Case",
             .dialogDiscardTitle: "Discard this note and start a new one?",
@@ -890,6 +957,39 @@ public enum AppChrome {
             .procMgrCPTHint: "Déjelo vacío cuando ningún código único es honesto — la codificación se niega antes que adivinar.",
             .procMgrSaveButton: "Guardar",
             .procMgrCancelButton: "Cancelar",
+            .settingsDataTab: "Datos",
+            .dataIntro: "El ciclo de vida de los datos del almacén de casos: copias selladas, restauración total o nada, borrado seguro y retención — cada acción destructiva la inicia usted, y todas quedan escritas en la auditoría.",
+            .dataBackupSection: "Copia de seguridad",
+            .dataBackupButton: "Hacer copia del almacén ahora",
+            .dataBackupLastFormat: "Última copia: %@",
+            .dataBackupNoneYet: "Aún no hay copias.",
+            .dataBackupCountFormat: "%1$ld archivos · %2$ld bytes",
+            .dataRestoreSection: "Restaurar",
+            .dataRestorePickLabel: "Copias selladas, la más reciente primero",
+            .dataRestoreButton: "Restaurar…",
+            .dataRestoreConfirmTitle: "¿Restaurar esta copia?",
+            .dataRestoreConfirmMessage: "Restaurar reemplaza TODO el almacén de casos con el contenido de la copia — nunca combina. Se conserva una copia de seguridad del estado actual junto a las copias. Una copia corrupta o incompleta se rechaza y no cambia nada.",
+            .dataRestoreConfirmButton: "Restaurar todo o nada",
+            .dataRetentionSection: "Retención",
+            .dataRetentionOffNote: "La retención está DESACTIVADA de forma predeterminada. Nada se archiva y nada se elimina hasta que usted la active aquí explícitamente.",
+            .dataRetentionEnableToggle: "Activar retención",
+            .dataRetentionAutoArchiveFormat: "Autoarchivar casos firmados tras %ld días",
+            .dataRetentionPurgeFormat: "Purgar casos archivados tras %ld días",
+            .dataRetentionDaysUnit: "días",
+            .dataRetentionFactsNote: "El vencimiento se calcula solo a partir de los hechos del manifiesto del almacén (estado y última actualización). Un caso purgado se borra de forma segura, y cada ejecución de retención se audita.",
+            .dataRetentionSaveButton: "Guardar política de retención",
+            .dataRetentionSavedNote: "Política de retención guardada.",
+            .dataWipeSection: "Borrado seguro",
+            .dataWipeCasePickerLabel: "Caso a eliminar",
+            .dataWipeCaseButton: "Eliminar caso…",
+            .dataWipeCaseConfirmTitle: "¿Borrar de forma segura este caso?",
+            .dataWipeCaseConfirmMessage: "El caso y su historial de versiones se sobrescriben en el sitio y luego se eliminan. Esto no se puede deshacer.",
+            .dataWipeStoreButton: "Borrar de forma segura TODO el almacén de casos…",
+            .dataWipeStoreConfirmTitle: "¿Borrar TODO el almacén de casos?",
+            .dataWipeStoreConfirmMessage: "Cada caso, historial y plantilla se sobrescribe en el sitio y luego se elimina — haga antes una copia si algo debe sobrevivir. Esto no se puede deshacer.",
+            .dataWipeHonestyNote: "Honestidad del borrado: los archivos se sobrescriben con tres pasadas sincronizadas antes de eliminarse. En almacenamiento SSD, el nivelado de desgaste impide que cualquier software garantice que cada celda física se reescriba — el cifrado de volumen FileVault es el control real en reposo, y este producto lo dice claramente en vez de prometer más.",
+            .dataNoticePrefix: "Ciclo de vida de datos:",
+            .menuBackUpCaseStore: "Hacer copia del almacén de casos",
             .dialogDiscardForCaseTitle: "¿Abrir este caso y descartar el dictado sin guardar?",
             .dialogOpenCaseConfirm: "Descartar el dictado y abrir el caso",
             .dialogDiscardTitle: "¿Descartar esta nota y empezar otra?",

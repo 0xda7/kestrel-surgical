@@ -127,8 +127,13 @@ struct CaseVersionJournal {
     private let fileURL: URL
     private let key: SymmetricKey
 
+    /// The journal's file name for a case — internal (mission 4.4) so
+    /// the data-lifecycle module's wipe set names exactly the file this
+    /// journal owns. One naming truth, never duplicated.
+    static func filename(caseID: String) -> String { "\(caseID).history" }
+
     init(directory: URL, caseID: String, key: SymmetricKey) {
-        self.fileURL = directory.appendingPathComponent("\(caseID).history")
+        self.fileURL = directory.appendingPathComponent(Self.filename(caseID: caseID))
         self.key = key
     }
 

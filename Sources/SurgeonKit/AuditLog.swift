@@ -31,7 +31,27 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable {
     /// received digest, and the outcome: labels and counts only, never
     /// artifact content.
     case modelDownload
-}
+    /// A sealed, checksum-verified backup of the case store was taken
+    /// (mission 4.4). Counts and labels only: file count, total bytes,
+    /// and the backup's timestamped directory name — never case content.
+    case storeBackedUp
+    /// A verified backup was restored over the case store, all-or-
+    /// nothing, behind a safety copy of the prior state (mission 4.4).
+    /// Counts only: restored file count and the safety copy's name.
+    case storeRestored
+    /// One case was deleted by the operator's explicit secure-wipe
+    /// command (mission 4.4): every backing file overwritten in place,
+    /// then removed. Counts only: files overwritten, overwrite passes.
+    case caseSecureWiped
+    /// The ENTIRE case store was securely wiped by the operator's
+    /// explicit command (mission 4.4). Counts only: files overwritten,
+    /// overwrite passes.
+    case storeSecureWiped
+    /// A retention policy the operator explicitly enabled ran to
+    /// completion (mission 4.4). Counts only: cases auto-archived,
+    /// cases purged, and the configured day windows.
+    case retentionApplied
+ }
 
 /// One link in the audit hash chain. `detail` carries counts and labels
 /// ONLY — no PHI ever crosses into the audit trail (Safe Harbor applies
