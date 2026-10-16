@@ -26,13 +26,22 @@ struct KestrelSurgicalApp: App {
     // controller, shared by the scribe model (the derivation's catalog)
     // and Settings ▸ Procedures (the manager surface).
     @StateObject private var proceduresLibrary: ProcedureLibraryController
+    // Mission 4.1 — one practice settings controller: the sealed
+    // profile + roster store's owner, shared by the scribe model (the
+    // roster feeds de-identification's knownNames) and Settings ▸
+    // Practice (the manager surface).
+    @StateObject private var practiceSettings: PracticeSettingsController
 
     init() {
         // One scribe model, shared by every window, every menu, and the
         // cases controller — two models would mean two truths. The
-        // practice procedure library feeds it: one catalog, one truth.
+        // practice procedure library feeds it: one catalog, one truth;
+        // the practice roster feeds its teaching surfaces: one roster,
+        // one de-ID truth (mission 4.1).
         let proceduresLibrary = ProcedureLibraryController()
-        let model = ScribeModel(procedures: proceduresLibrary)
+        let practice = PracticeSettingsController()
+        let model = ScribeModel(procedures: proceduresLibrary,
+                                practiceRosterNames: { practice.knownNames })
         // The case store exists only when its key can be had from the
         // Keychain — a store that cannot protect PHI refuses to run;
         // the cases surface then shows the refusal instead of guessing.
@@ -47,6 +56,7 @@ struct KestrelSurgicalApp: App {
         _model = StateObject(wrappedValue: model)
         _workspace = StateObject(wrappedValue: WorkspaceController())
         _exporter = StateObject(wrappedValue: NoteExporter())
+        _practiceSettings = StateObject(wrappedValue: practice)
         _cases = StateObject(wrappedValue: CasesController(model: model, store: store, chrome: chrome))
         _chromeLanguage = StateObject(wrappedValue: chrome)
         _proceduresLibrary = StateObject(wrappedValue: proceduresLibrary)
@@ -93,9 +103,12 @@ struct KestrelSurgicalApp: App {
         // check-pinned artifact catalog with gate badges, honest
         // VRAM/RAM guidance, and operator-initiated verified downloads.
         // The NER model section shares the scribe model's artifact
-        // controller: one probe, one provider, one truth.
+        // controller: one probe, one provider, one truth. Mission 4.1
+        // adds the Practice tab — profile and roster, the roster
+        // feeding de-identification.
         Settings {
-            SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary)
+            SettingsTabsView(ner: model.nerModel, procedures: proceduresLibrary,
+                             practice: practiceSettings)
                 .environmentObject(chromeLanguage)
         }
     }
