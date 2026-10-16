@@ -62,6 +62,9 @@ public enum WorkspaceWindowID {
     public static let knowledge = "knowledge"
     /// The help-topics window (⌘?).
     public static let help = "help"
+    /// The PHI Guardian workspace window (mission 5.1): the scrub
+    /// surface as its own destination, opened beside the teaching copy.
+    public static let phiguard = "phiguard"
 }
 
 // MARK: - Keyboard shortcut catalog

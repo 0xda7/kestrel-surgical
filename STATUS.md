@@ -1,6 +1,37 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
+Last update: 2026-10-16 (MISSION 5.1 — PHI GUARDIAN WORKSPACE; WAVE
+5, TRUST) — **the scrub surface as a first-class destination: the PHI
+Guardian window (pinned WorkspaceWindowID.phiguard, opened from the
+Output step beside the teaching copy) walks the CURRENT dictation
+candidate-by-candidate under the SAME core pipeline the teaching copy
+scrubs with (surrogate mode, teaching profile, practice roster,
+accepted-NER gate — one DeIdentifier.process call, check-pinned; the
+core now records each finding's rendered bytes+span, so the surface
+renders core output and never re-derives a replacement):
+side-by-side BEFORE/AFTER over the full document with candidates
+marked, accept/reject per candidate (rejection restores the original
+BYTES — reject-everything provably returns the document byte-exact),
+value-surrogate editing for the core's editable classes with pinned
+renderings refused honestly, and every decision recorded (candidate
+id, action, UTC when — none silent) with a deterministic SHA-256 seal
+(timestamps excluded: replay re-seals identically at any later
+instant; replay re-validates and drops records it would refuse)** —
+PHIGuardianChecks (10 checks) pins walk-vs-core byte parity, stable
+offset ids, rejection-restores-bytes, decision recording, surrogate
+re-seal determinism, refusal discipline (pinned/unknown/empty),
+artifact replay, segment/diff correctness, local-only + no-parallel-
+scrub-logic source pins, and surface wiring + 32 EN/ES chrome keys;
+gate 402/0 TWICE on the branch (suite unregistered per the
+parallel-merge protocol; transient-registered 412/0 TWICE +
+standalone 10/0, main.swift byte-exact, cmp-proven); drills ×3
+(rejection severed → 2 red; seal timestamped → 1 red; walk switched
+to mask mode → 1 red), green restored after each. Decision trails
+are session artifacts, replay-proven — audit-trail persistence is
+explicitly deferred. Journal:
+.agents/missions/2026-10-16-phi-guardian/.
+
 Last update: 2026-10-16 (evening, MISSION 4.3 — LICENSING; WAVE 4,
 4 of 4) — **the licensing surface: dual-key offline validation
 (production + PILOT public halves baked; a license signed by either

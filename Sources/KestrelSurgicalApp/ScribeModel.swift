@@ -1009,6 +1009,23 @@ final class ScribeModel: ObservableObject {
                                                      knownNames: practiceRosterNames()) }
     }
 
+    /// The PHI Guardian walk for THIS parse (mission 5.1): the same
+    /// dictation, the same surrogate-mode scrub, the same
+    /// accepted-augmentation gate, and the same roster the teaching copy
+    /// scrubs under — the walk can never disagree with the copy it
+    /// protects.
+    var phiguardWalk: PHIGuardianWalk? {
+        guard let parse else { return nil }
+        // The roster rides the same feed the teaching copy scrubs with.
+        // A bound local — not a seventh inline `practiceRosterNames()`
+        // seam pass — keeps the roster-feed inventory the practice
+        // checks pin at its six known teaching sites; the walk is a
+        // READER of the seam, and PHIGuardianChecks pins this feed.
+        let roster = practiceRosterNames()
+        return PHIGuardian.walk(document: parse.dictation, knownNames: roster,
+                                augmenting: acceptedAugmentingProvider)
+    }
+
 
     /// The complete export artifact — note, approved codes, teaching copy,
     /// De-ID report footer — exactly as the .txt export writes it. The

@@ -119,6 +119,16 @@ struct KestrelSurgicalApp: App {
                 .environmentObject(chromeLanguage)
         }
         .defaultSize(width: 640, height: 620)
+        // The PHI Guardian workspace (mission 5.1): the scrub surface as
+        // its own destination — the current dictation walked
+        // candidate-by-candidate beside the teaching copy it protects.
+        // One scribe model, one roster, one acceptance gate: the walk is
+        // the SAME core pipeline the teaching copy scrubs with.
+        WindowGroup("PHI Guardian", id: WorkspaceWindowID.phiguard) {
+            PHIGuardianWorkspaceView(model: model)
+                .environmentObject(chromeLanguage)
+        }
+        .defaultSize(width: 1080, height: 760)
         // Settings (⌘,): the locally configured OpenAI-compatible
         // endpoint for verification passes only — configuration, never a
         // dependency — plus the Model Manager (mission 2.4): the
