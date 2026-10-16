@@ -589,8 +589,8 @@ extension SurgeonChecks {
             XCTAssertFalse(pane.contains("URLSession"),
                            "the app layer performs no networking of its own — the store owns transport")
             let app = try modelChecksSource("Sources/KestrelSurgicalApp/KestrelSurgicalApp.swift")
-            XCTAssertTrue(app.contains("SettingsTabsView()"),
-                          "Settings hosts the Model Manager tab")
+            XCTAssertTrue(app.contains("SettingsTabsView(ner:"),
+                          "Settings hosts the Model Manager tab, threading the shared NER controller (post-2.6 merge truth)")
         }
     }
 
