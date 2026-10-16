@@ -1,10 +1,67 @@
 # Kestrel Surgical — Build Status & Plan
 
 **The one document to open.** Updated by the lead engineer at every step.
-Last update: 2026-10-15 (night, MISSION 2.1 — WAVE 2 OPENED: the agent
+Last update: 2026-10-16 (evening, MISSION 2.2 — ENDPOINT CLIENT: the
+"AI" gets its transport) — **OpenAI-compatible chat client, consent
+gate, content-free audit, and a Test Connection that drives the real
+client, landed in SurgeonKit and wired through the existing provider
+pane.** `Sources/SurgeonKit/EndpointClient.swift` speaks the exact
+POST /v1/chat/completions wire shape (model, messages, temperature —
+nothing else; NO streaming this mission) against any
+standards-conformant local server, plus the GET /v1/models probe.
+LOOPBACK-ONLY AT THE SEAM: every URL the client can form routes
+through the existing `InferenceProvider.validatedEndpoint` (a new
+`chatCompletionsURL` beside `modelsProbeURL`), the refusal sentence is
+forwarded verbatim, and the session itself closes the two paths around
+the seam — redirects are NEVER followed (a 3xx is its own honest
+answer, one request on the wire) and the proxy dictionary is emptied
+(a system proxy is a network path around the validated loopback
+address). CONSENT GATE (the constitution's consent-gated model calls):
+`ModelConsentStore` — pinned UserDefaults keys, injected defaults;
+absent = refused (no socket, nothing composed), grant persists with
+its recorded instant, withdrawal is immediate and total; the client
+checks consent BEFORE the endpoint is even parsed. CONTENT-FREE AUDIT:
+a new `modelCall` audit kind — every attempt (probe AND chat, success
+AND failure) commits one entry carrying endpoint host:port, model id
+(the probe carries the literal label `probe`), request/response byte
+counts, and the outcome — labels and counts only; a call whose audit
+entry cannot commit is REPORTED AS REFUSED, never as success, and
+failed calls still audit their outcome (engine down = honest
+`connection-refused` entry, zero response bytes). HONEST ERRORS:
+connection refused, non-200 (code named), malformed body, and timeout
+each a distinct sentence — refusals are sentences, never crashes.
+PANE: the existing Settings pane's Test Connection now drives this
+real client (the app layer performs no networking of its own —
+source-pinned) and gains the consent decision (grant/withdraw, EN/ES
+via eight new AppChrome keys; the client's core refusal sentences
+render verbatim as data, the doctrine the probe URL already follows).
+The operator's engine on 127.0.0.1:8080 is DOWN today, so the gate
+proves the client against a CHECK-OWNED REAL mock loopback server
+(real TCP on 127.0.0.1, ephemeral port, recording every request) spun
+up inside the new **EndpointClientChecks** suite (12 checks): the wire
+shape byte-for-byte; round-trip; an 11-host non-loopback battery
+(LAN/internet/DNS tricks/look-alikes/IPv6 forms) refusing pre-flight
+with the seam's own sentence while the live mock records ZERO
+connections; redirects-never-followed + proxies-off (wire + source
+pins); consent before any socket + persistence across store instances
++ withdrawal; the byte-level content-free proof reading the audit
+FILE's raw bytes (exact wire-measured counts in, message content
+provably absent); failed-call auditing; distinct error sentences; the
+timeout bound; the pane source pins; and the 2.1 model seam STILL
+EMPTY (no conformor — augmentation is 2.3; the 2.1 no-conformor scan
+gained the endpoint suite in its allowlist, intent unchanged). Gate:
+**252 checks, 0 failures** (240 + 12), run twice; drilled ×3 (seam
+refusal disabled → 1 red; consent bypassed → 1 red; message content
+leaked into the audit detail → 1 red) — restored green each time.
+DEFERRED, stated plainly: the live Test Connection demo against the
+operator's engine (it is down; the gate's mock is a real local server,
+never a simulation of engine-up) — run it the day the engine is up.
+
+Previous: 2026-10-15 (night, MISSION 2.1 — WAVE 2 OPENED: the agent
 pipeline framework) — **typed pipeline steps, replay log, per-step
 override, per-field provenance landed in SurgeonKit, wired into the
-scribe flow.** The four derivation stages of a note — dictation parse →
+scribe flow.**
+The four derivation stages of a note — dictation parse →
 structured note → CPT suggestions → patient comms — are typed,
 composable steps (`Sources/SurgeonKit/AgentPipeline.swift`: each step
 declares input and output types, e.g. `PipelineStep<ParseStageInput,

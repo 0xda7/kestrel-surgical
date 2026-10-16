@@ -339,10 +339,14 @@ extension SurgeonChecks {
         XCTAssertNil(seamProvider, "no provider exists — the deterministic floor is the only path")
 
         // And it is unused: the ONLY files that mention the seam are
-        // the pipeline itself and these checks — no conformor, no
-        // half-wired assistant, anywhere in the product.
+        // the pipeline itself and its checks (the pipeline's own suite,
+        // and the endpoint suite's no-conformor pin — mission 2.2's
+        // client is transport only) — no conformor, no half-wired
+        // assistant, anywhere in the product.
         let sources = try pipelineAllSources()
-        let allowlist = ["SurgeonKit/AgentPipeline.swift", "surgeon-checks/AgentPipelineChecks.swift"]
+        let allowlist = ["SurgeonKit/AgentPipeline.swift",
+                         "surgeon-checks/AgentPipelineChecks.swift",
+                         "surgeon-checks/EndpointClientChecks.swift"]
         for (name, text) in sources where !allowlist.contains(name) {
             XCTAssertFalse(text.contains("ModelAssistProvider"),
                            "\(name): the model seam must not be referenced outside the pipeline and its checks — no conformor exists in this mission")

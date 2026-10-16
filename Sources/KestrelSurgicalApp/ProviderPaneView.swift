@@ -6,16 +6,18 @@ import SurgeonKit
 import SwiftUI
 
 /// Settings pane: the locally configured OpenAI-compatible endpoint
-/// (docs/inference-plan.md §3, ADR-003 §4). Configuration only — the
-/// verification pass that will consume this endpoint is future work; the
-/// deterministic core never calls a model today, with or without this
-/// setting. The pane says the local-only posture plainly and offers no
-/// cloud option, because none exists.
+/// (docs/inference-plan.md §3, ADR-003 §4) and the consent gate every
+/// model call answers to (mission 2.2). Configuration and consent only —
+/// the verification pass that will consume this endpoint is future
+/// work; the deterministic core never calls a model today, with or
+/// without this setting. The pane says the local-only posture plainly
+/// and offers no cloud option, because none exists.
 struct ProviderPaneView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @StateObject private var probe = ProviderProbe()
     @State private var endpointText = InferenceProvider.endpoint(defaults: .standard)
     @State private var savedConfirmation = false
+    @State private var consent = ModelConsentStore.state(defaults: .standard)
 
     private var validation: Result<String, String> {
         InferenceProvider.validatedEndpoint(endpointText)
@@ -41,9 +43,21 @@ struct ProviderPaneView: View {
             } footer: {
                 doctrineFooter
             }
+            Section {
+                consentState
+                consentAction
+            } header: {
+                Text(chrome.s(.settingsConsentTitle))
+                    .font(.headline)
+            } footer: {
+                Text(chrome.s(.settingsConsentCaption))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 430)
+        .frame(width: 520, height: 560)
     }
 
     // MARK: - Header
@@ -120,6 +134,48 @@ struct ProviderPaneView: View {
         savedConfirmation = true
     }
 
+    // MARK: - Consent (mission 2.2)
+
+    /// The consent state, stated plainly: granted (calls may proceed) or
+    /// not (no call will be made). The label mirrors what the client
+    /// itself enforces — the pane has no say in the matter; it only
+    /// records the surgeon's decision.
+    @ViewBuilder
+    private var consentState: some View {
+        if consent.granted {
+            Label(chrome.s(.settingsConsentGranted), systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .font(.callout)
+        } else {
+            Label(chrome.s(.settingsConsentAbsent), systemImage: "lock.fill")
+                .foregroundStyle(.secondary)
+                .font(.callout)
+        }
+    }
+
+    private var consentAction: some View {
+        HStack {
+            if consent.granted {
+                Button(chrome.s(.settingsConsentWithdraw), action: withdrawConsent)
+                    .help(chrome.s(.settingsConsentWithdrawHelp))
+            } else {
+                Button(chrome.s(.settingsConsentGrant), action: grantConsent)
+                    .help(chrome.s(.settingsConsentGrantHelp))
+            }
+            Spacer()
+        }
+    }
+
+    private func grantConsent() {
+        ModelConsentStore.grant(defaults: .standard)
+        consent = ModelConsentStore.state(defaults: .standard)
+    }
+
+    private func withdrawConsent() {
+        ModelConsentStore.withdraw(defaults: .standard)
+        consent = ModelConsentStore.state(defaults: .standard)
+    }
+
     // MARK: - Probe
 
     /// True when the field currently holds a refused value.
@@ -129,18 +185,18 @@ struct ProviderPaneView: View {
     }
 
     /// Test Connection exercises the endpoint exactly as a verification
-    /// pass would: the protocol-level `GET {endpoint}/models` — proving an
-    /// OpenAI-compatible server answers, without naming or loading a model.
+    /// pass would: the protocol-level `GET {endpoint}/models` through the
+    /// REAL SurgeonKit client — proving an OpenAI-compatible server
+    /// answers, without naming or loading a model. The client enforces
+    /// consent, the loopback seam, timeouts, and the audit entry; this
+    /// view only renders what came back.
     private var probeStatus: some View {
         HStack(spacing: 10) {
             Button {
                 if case .success(let valid) = validation {
                     probe.test(endpoint: valid, copy: ProviderProbe.Copy(
-                        badURL: chrome.s(.settingsBadURL),
-                        noStatus: chrome.s(.settingsNoStatus),
                         reachableModels: chrome.s(.settingsReachableModels),
-                        reachable: chrome.s(.settingsReachable),
-                        unreachableSuffix: chrome.s(.settingsUnreachableSuffix)))
+                        reachable: chrome.s(.settingsReachable)))
                 }
             } label: {
                 if probe.phase == .testing {
@@ -200,12 +256,14 @@ struct ProviderPaneView: View {
     }
 }
 
-/// The connection probe: one `GET {endpoint}/models` request, surfaced
-/// verbatim. This is the app's only network touch, it fires only when the
-/// operator clicks Test Connection, and it targets whatever endpoint the
-/// operator configured. URL composition lives in SurgeonKit
+/// The connection probe: one `GET {endpoint}/models` through the REAL
+/// SurgeonKit client (`EndpointClient` — the same transport a
+/// verification pass will ride), surfaced verbatim. This controller owns
+/// presentation only: the client enforces the consent gate, the
+/// loopback-only validation seam, timeouts, and the content-free audit
+/// entry every attempt commits. URL composition stays in SurgeonKit
 /// (`InferenceProvider.modelsProbeURL`) where the check gate can pin it;
-/// this controller only performs the request and reports what happened.
+/// the app layer performs no networking of its own.
 @MainActor
 final class ProviderProbe: ObservableObject {
     enum Phase: Equatable {
@@ -217,44 +275,36 @@ final class ProviderProbe: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
 
-    /// The localized sentences the probe reports with — supplied by the
-    /// view at call time so this controller owns transport only, never
-    /// chrome.
+    /// The localized sentences the probe reports success with — supplied
+    /// by the view at call time so this controller owns transport only,
+    /// never chrome. Failure sentences come from the client verbatim:
+    /// core refusal vocabulary is data, like the URL, not chrome.
     struct Copy {
-        let badURL: String
-        let noStatus: String
         let reachableModels: String
         let reachable: String
-        let unreachableSuffix: String
     }
 
     func test(endpoint: String, copy: Copy) {
-        guard let url = InferenceProvider.modelsProbeURL(for: endpoint) else {
-            phase = .unreachable(copy.badURL)
-            return
-        }
         phase = .testing
+        let client = EndpointClient(
+            endpoint: endpoint,
+            defaults: .standard,
+            audit: AuditLogStore(directory: AuditLogStore.defaultDirectory()))
         Task {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 4
-            do {
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse else {
-                    phase = .unreachable(copy.noStatus)
-                    return
-                }
-                guard (200..<300).contains(http.statusCode) else {
-                    phase = .unreachable("HTTP \(http.statusCode) — OpenAI-compatible: 200 for GET /models.")
-                    return
-                }
-                let count = Self.modelCount(in: data)
+            let outcome = await client.probe()
+            guard let url = InferenceProvider.modelsProbeURL(for: endpoint) else { return }
+            switch outcome {
+            case .success(let answer):
+                let count = Self.modelCount(in: answer.body)
                 // Localized sentence + the URL verbatim (a URL is data,
                 // not prose).
                 let detail = count.map { "\(copy.reachableModels) \(url.absoluteString) (\($0))." }
                     ?? "\(copy.reachable) \(url.absoluteString)."
                 phase = .reachable(detail)
-            } catch {
-                phase = .unreachable("\(copy.unreachableSuffix) (\(url.absoluteString) — \(error.localizedDescription))")
+            case .failure(let error):
+                // Honest red, verbatim: the client's sentence names what
+                // happened (consent, seam, connection, status, timeout).
+                phase = .unreachable(error.sentence)
             }
         }
     }
