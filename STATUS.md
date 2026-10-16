@@ -733,24 +733,13 @@ only configurable endpoint is loopback, and every other host is refused.
 5. Verification pass v1 — consumes the configured provider endpoint
    (docs/inference-plan.md §3); the pane and its validation are in, the
    pass itself is Sprint 4+ work
-6. License surface in the app (read the two-line file, show entitlement;
-   the validator, format, and signing recipe are landed and documented —
-   OPERATOR-MANUAL §3)
+6. ~~License surface in the app~~ — **landed 2026-10-16 (mission 4.3): EULA
+   flow, dual-key license import, entitlement surface**
 7. Notarized installer — **blocked on Developer ID, an operator purchase, not code**
 8. Pilot onboarding with a design partner (one-pager + unattended demo
    script are ready; needs the partner)
 9. ~~1.0.0-rc1 assembly~~ — **landed 2026-10-15: tagged `v1.0.0-rc1`
    locally, dist verified, CHANGELOG + release notes written**
-5. Verification pass v1 — consumes the configured provider endpoint
-   (docs/inference-plan.md §3); the pane and its validation are in, the
-   pass itself is Sprint 4+ work
-6. License surface in the app (read the two-line file, show entitlement;
-   the validator, format, and signing recipe are landed and documented —
-   OPERATOR-MANUAL §3)
-7. Notarized installer — **blocked on Developer ID, an operator purchase, not code**
-8. Pilot onboarding with a design partner (one-pager + unattended demo
-   script are ready; needs the partner)
-
 ## Operator-owned facts
 
 - **RESOURCE CEILING (operator rule, 2026-10-13): the factory never exceeds

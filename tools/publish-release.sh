@@ -44,7 +44,8 @@ echo "== Checksums"
 cat "$SUMS"
 
 echo "== Release ${TAG}"
-NOTES="$(ls RELEASE-NOTES-*.md 2>/dev/null | head -1 || true)"
+NOTES="RELEASE-NOTES-${VERSION}.md"
+[ -f "$NOTES" ] || NOTES="$(ls RELEASE-NOTES-*.md 2>/dev/null | head -1 || true)"
 ASSETS=("$DMG" "$SUMS" dist/INSTALL.txt)
 if [ -n "$NOTES" ]; then ASSETS+=("$NOTES"); fi
 gh release create "$TAG" "${ASSETS[@]}" \

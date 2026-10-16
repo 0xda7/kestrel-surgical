@@ -5,6 +5,91 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc4 — 2026-10-16
+
+Waves 3, 4 and 5 — the practice runs on it, the enterprise survives
+hostile input, and the backlog is empty (300 → 446 checks, 0 failures).
+Everything below is new since 1.0.0-rc3.
+
+### Added
+
+- **Safety interlocks (Wave 3).** Bilateral site confirmation, implant
+  unit/count validation, and per-procedure never-events checklists —
+  every interlock a named refusal; wrong-side stops hard, and the gate
+  proves each refusal red-then-green under sabotage drills.
+- **Coding workbench + G3 golden set.** Modifier logic visible at the
+  point of coding, with a golden set of bilateral/modifier/bundling
+  shapes whose recall and precision run in the gate itself.
+- **Practice procedure manager.** A versioned library of the practice's
+  own procedures with import/export — the practice teaches the tool,
+  not the reverse.
+- **Corpus manager.** Local PDF/MD reference ingest with honest
+  licensing badges: what the practice may share is stated, not assumed.
+- **Practice settings (Wave 4).** Practice profile, staff roster that
+  feeds de-ID end to end, roles, and template governance — who may edit
+  what is a record, not a hope.
+- **Admin console.** Show-only audit-chain viewer, usage stats, and an
+  audited compliance export for the practice administrator.
+- **Data lifecycle.** Sealed (encrypted, integrity-checked) backups,
+  all-or-nothing restore, secure wipe, and retention controls — off by
+  default, because deleting clinical data must be a decision.
+- **Licensing.** First-use EULA with recorded per-machine acceptance;
+  offline two-line license files signed by either the production or the
+  PILOT key (dual-key validation); the Settings ▸ License pane shows the
+  entitlement — licensed-until or trial-equivalent, seats as signed.
+  No server, no network; invalid or absent licenses degrade to trial
+  and never block clinical work (fail-open-to-trial, check-pinned).
+- **PHI Guardian workspace (Wave 5).** The scrub surface as a
+  first-class destination: side-by-side BEFORE/AFTER document diff,
+  candidate-by-candidate accept/reject (rejection restores the original
+  bytes and is recorded), editable surrogates that re-seal
+  deterministically, and a replayable decision log — every decision
+  comes from the core de-ID engine, never a parallel scrub path.
+- **Audit completeness.** Every path data leaves the app — exports,
+  claim bundle, patient sheet, compliance export, teaching copies,
+  clipboard, backups — is proven logged by checks that drive the real
+  paths; the store-repair tool is fuzz-verified against every damage
+  shape the store can produce and refuses everything else; SECURITY.md
+  claims map 1:1 to named checks, and drift fails the gate.
+- **Hostile-input hardening.** 10,000 generated hostile dictations,
+  corrupted/truncated/oversized licenses, malformed PDFs, and
+  garbage model artifacts — every one yields a parse or a named
+  refusal sentence, never a crash. A 1,000-operation case-store soak
+  and a 500-autosave storm run in the gate with bounded memory and a
+  bounded journal. `tools/security-scan.sh` (dependency pins vs a
+  known-good snapshot, secrets sweep, artifact checksums) is wired into
+  the release checks. Performance caps tightened to measured×3 with
+  99th-percentile headroom — tight, never aspirational.
+
+### Changed
+
+- **Repository hygiene.** The 54 MB ONNX dylib and other build binaries
+  are untracked from `dist/` (history preserved, no rewrite); release
+  checks now verify the BUILT bundle and CI builds it first — the repo
+  stops shipping artifacts it can verify only by trust.
+- **Performance budgets** re-pinned to measured reality (pipeline
+  median ~7 ms against a tightened threshold) instead of wide-open
+  placeholders.
+
+### Fixed
+
+- **All open red-team findings closed** (wave-2's accepted LOWs F6/F7
+  documented as accepted residuals with reasons; F11 upgraded from
+  accepted-untested to pinned through the real validation seam; F12 —
+  both network surfaces now disclosed beside the loopback claim).
+- **Wave debt swept empty**: zero TODO/FIXME/HACK markers in Swift
+  sources, drill leftovers grepped and proven absent.
+
+### Verification
+
+- **446 checks, 0 failures** at tag time (`swift run surgeon-checks`),
+  including the fuzz batteries, soak, supply-chain scan, licensing
+  constitution pins, EULA gating, and audit-coverage proofs above.
+- Universal binary (arm64 + x86_64) evidenced on the app binary and the
+  linked dylib; the notarization path is self-arming and ships ad-hoc
+  with SHA-256 verification until the operator's Developer ID identity
+  is imported to the keychain (an operator step, not code).
+
 ## 1.0.0-rc3 — 2026-10-16
 
 Wave 2 — the Agent Core: the "AI" becomes real, quarantined every step
