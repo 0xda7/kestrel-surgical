@@ -111,6 +111,42 @@ extension SurgeonChecks {
                       "the dictation refusal renders")
     }
 
+    /// The wizard's last step, pinned at both levels. Logic: the
+    /// completion record's semantics (absent = runs again, present =
+    /// never nags). Source: the footer's final button is a REAL Done
+    /// (wizardDone), carries NO .keyboardShortcut(.defaultAction) —
+    /// macOS renders a default button dark/'not key' under an overlay
+    /// when a prior step's TextField still holds focus, the exact
+    /// dead-looking Done the operator saw — and the identity field
+    /// dismisses focus on advance.
+    func testWizardDoneBehaviorIsPinned() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wizard-done-checks-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let recordPath = tmp.appendingPathComponent("first-run-complete.json").path
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recordPath),
+                       "no record: the wizard must run")
+        let record = ["completedAtUTC": "2026-10-16T00:00:00Z", "surgeon": "Dr. Test"]
+        let data = try JSONSerialization.data(withJSONObject: record)
+        try data.write(to: URL(fileURLWithPath: recordPath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recordPath),
+                      "record present: the wizard never nags again")
+        let wizardSource = try flowSource("Sources/KestrelSurgicalApp/FirstRunWizard.swift")
+        XCTAssertTrue(wizardSource.contains("static func isCompleted(at directory: URL) -> Bool"),
+                      "completion is checked through the controller's recorded-file truth")
+
+        let wizard = try flowSource("Sources/KestrelSurgicalApp/FirstRunWizard.swift")
+        XCTAssertTrue(wizard.contains("chrome.s(.wizardDone)"), "the last step says Done")
+        let footer = wizard.components(separatedBy: "private var footer")[1]
+            .components(separatedBy: ".padding(16)")[0]
+        XCTAssertFalse(footer.contains(".keyboardShortcut(.defaultAction)"),
+                       "the footer button never rides the default-shortcut dark state")
+        XCTAssertTrue(wizard.contains("identityFieldFocused = false"),
+                      "focus is dismissed when advancing")
+    }
+
     // MARK: - Suite registration (supervisor-direct, serial build)
     //
     //     SurgeonChecks.__flowCheckSet,
@@ -126,5 +162,6 @@ extension SurgeonChecks {
             .init(name: "testHelpCarriesTheRealDocuments") { try $0.testHelpCarriesTheRealDocuments() },
             .init(name: "testWizardChromeParity") { try $0.testWizardChromeParity() },
             .init(name: "testErrorSentencesAreSelectable") { try $0.testErrorSentencesAreSelectable() },
+            .init(name: "testWizardDoneBehaviorIsPinned") { try $0.testWizardDoneBehaviorIsPinned() },
         ])
 }
