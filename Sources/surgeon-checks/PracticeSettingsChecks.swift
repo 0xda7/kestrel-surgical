@@ -654,6 +654,35 @@ extension SurgeonChecks {
         }
     }
 
+    /// Key custody doctrine (pilot channel, ad-hoc builds): the three
+    /// encrypted stores' keys live as 0600 owner-only files under
+    /// ~/.kestrel-surgical/keys/ via StoreKeyCustody — never the
+    /// Keychain, whose per-build identity churn password-prompted the
+    /// operator and locked stores out on denial (observed live:
+    /// three denials, three dead stores). No keychain API call may
+    /// exist anywhere in the app target; the Keychain returns as
+    /// custody the day a stable Developer ID signature ships.
+    func testKeyCustodyIsPromptFreeFileBased() throws {
+        let dir = URL(fileURLWithPath: "Sources/KestrelSurgicalApp", isDirectory: true)
+        let appSources = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        for file in appSources {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for symbol in ["SecItemCopyMatching", "SecItemAdd", "SecItemUpdate", "SecItemDelete"] {
+                XCTAssertFalse(text.contains(symbol),
+                               "the app target must not call '\(symbol)' — file custody is the doctrine; keychain access prompts on ad-hoc builds")
+            }
+        }
+        let custody = try practiceSource("Sources/KestrelSurgicalApp/StoreKeyCustody.swift")
+        XCTAssertTrue(custody.contains("0o600"), "key files are owner-only (0600)")
+        XCTAssertTrue(custody.contains(".kestrel-surgical"), "keys live under ~/.kestrel-surgical/keys — outside every data directory")
+        for wrapper in ["PracticeKeychain", "ProcedureKeychain", "CaseKeychain"] {
+            let text = try practiceSource("Sources/KestrelSurgicalApp/\(wrapper).swift")
+            XCTAssertTrue(text.contains("StoreKeyCustody.loadOrCreateKey"),
+                          "\(wrapper) delegates to file custody")
+        }
+    }
+
     // MARK: - Suite registration
     //
     // NOT registered in main.swift — the parallel-merge protocol holds
@@ -679,5 +708,6 @@ extension SurgeonChecks {
             .init(name: "testTemplateGovernanceFieldsRoundTripAndLegacyTemplatesDecode") { try $0.testTemplateGovernanceFieldsRoundTripAndLegacyTemplatesDecode() },
             .init(name: "testPracticeChromeCarriesBothLanguagesAndPaneReadsIt") { try $0.testPracticeChromeCarriesBothLanguagesAndPaneReadsIt() },
             .init(name: "testPracticeStoreIsLocalOnlyADR003") { try $0.testPracticeStoreIsLocalOnlyADR003() },
+            .init(name: "testKeyCustodyIsPromptFreeFileBased") { try $0.testKeyCustodyIsPromptFreeFileBased() },
         ])
 }
