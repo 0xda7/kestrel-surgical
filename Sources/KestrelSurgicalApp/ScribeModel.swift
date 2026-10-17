@@ -109,6 +109,35 @@ final class ScribeModel: ObservableObject {
         CodingWorkbench.search(query: query, favorites: favoriteProcedureIDs,
                                catalog: procedureCatalog)
     }
+
+    // MARK: - Plastic coding (PS-4)
+
+    /// The plastic engine's last derivation — suggestions (each
+    /// carrying its rule sentence) and named refusals. Nil until the
+    /// surgeon runs the plastic section; the sheet renders it, the
+    /// engine owns every rule in it.
+    @Published private(set) var plasticCoding: PlasticCodingOutcome?
+
+    /// Run the deterministic plastic engine over the documented facts
+    /// the sheet collected (defect size as text — unparseable text is
+    /// an unmeasured defect, and the engine's missing-measurement
+    /// refusal says so by name). The model forwards; it never derives.
+    func runPlasticCoding(shape: PlasticShapeKind,
+                          defectSizeText: String,
+                          siteText: String,
+                          laterality: String?,
+                          session: PlasticSessionKind,
+                          repairMethod: PlasticRepairMethod?) {
+        let size = Double(defectSizeText.trimmingCharacters(in: .whitespacesAndNewlines))
+        plasticCoding = PlasticCoding.suggest([
+            PlasticCodingInput(shape: shape,
+                               defectSizeCM2: size,
+                               siteText: siteText,
+                               laterality: laterality,
+                               session: session,
+                               repairMethod: repairMethod),
+        ])
+    }
     /// The mission-2.1 derivation record: every stage of the current
     /// note's derivation — parse, note build, code suggest, comms —
     /// runs through the ONE pipeline entry point (`AgentPipeline.run`)
