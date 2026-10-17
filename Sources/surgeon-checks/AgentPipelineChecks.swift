@@ -375,12 +375,17 @@ extension SurgeonChecks {
             XCTAssertFalse(text.contains("ModelAssistProvider"),
                            "\(name): the model seam must not be referenced outside the pipeline, its one adapter, the augmentation layer, and their checks")
         }
-        // The origin's two legitimate writers: the NER link layer
-        // (surgeon-accepted model de-ID candidates) and the
-        // augmentation acceptance stamp (surgeon-accepted field
-        // suggestions). Anything else writing the origin is drift.
+        // The origin's three legitimate writers, each acceptance-
+        // gated: the NER link layer (surgeon-accepted model de-ID
+        // candidates), the augmentation acceptance stamp (surgeon-
+        // accepted field suggestions), and PS-5's packet polish stamp
+        // (PacketProvenance.modelAssisted — written ONLY by an
+        // explicitly applied polish suggestion on a packet document;
+        // AgentPacketChecks pins the suggestion-only gate). Anything
+        // else writing the origin is drift.
         let originWriters: Set<String> = ["SurgeonKit/NERLink.swift",
-                                          "SurgeonKit/AgentAugmentation.swift"]
+                                          "SurgeonKit/AgentAugmentation.swift",
+                                          "SurgeonKit/PreOpPacket.swift"]
         let productionSources = sources.filter { !$0.name.hasPrefix("surgeon-checks/") }
         for (name, text) in productionSources
         where text.contains("origin: .modelAssisted") && !originWriters.contains(name) {

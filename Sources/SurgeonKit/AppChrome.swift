@@ -534,6 +534,38 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case plasticMethodGraftAndFlap
     case plasticRunButton
     case plasticRunHelp
+    // Pre-op packet + post-op guardian (PS-5)
+    case packetCommandTitle
+    case packetSheetTitle
+    case packetOrdersHeading
+    case packetConsentHeading
+    case packetInstructionsHeading
+    case packetLanguageFormat
+    case packetDraftBadge
+    case packetSignedFormat
+    case packetSignButton
+    case packetExportButton
+    case packetExportRefusedTitle
+    case packetAssemblyRefusedTitle
+    case packetProvenanceFormat
+    case packetSurgeonPicker
+    case packetNoSurgeonNotice
+    case followUpHeading
+    case followUpTouchpointDay1
+    case followUpTouchpointWeek1
+    case followUpTouchpointWeek6
+    case followUpStateUpcoming
+    case followUpStateDue
+    case followUpStateOverdue
+    case followUpStateAttested
+    case followUpRecordButton
+    case followUpDrainHeading
+    case followUpEscalationHeading
+    case followUpPhotoHeading
+    case followUpShowOnlyNote
+    case followUpNoSchedule
+    case followUpDueChip
+    case followUpOverdueChip
     // Admin Console (mission 4.2 — Settings ▸ Admin)
     case settingsAdminTab
     case adminConsoleIntro
@@ -1047,6 +1079,38 @@ public enum AppChrome {
             .plasticMethodGraftAndFlap: "Graft and flap (both documented)",
             .plasticRunButton: "Suggest plastic codes",
             .plasticRunHelp: "Run the deterministic plastic engine over the documented facts; every refusal states exactly what to resolve",
+            // Pre-op packet + post-op guardian (PS-5)
+            .packetCommandTitle: "Assemble pre-op packet…",
+            .packetSheetTitle: "Pre-op packet",
+            .packetOrdersHeading: "Pre-op orders (draft — practice-editable)",
+            .packetConsentHeading: "Consent draft",
+            .packetInstructionsHeading: "Patient instruction sheet",
+            .packetLanguageFormat: "Patient language: %1$@",
+            .packetDraftBadge: "DRAFT — unsigned",
+            .packetSignedFormat: "Signed by %1$@",
+            .packetSignButton: "Sign packet",
+            .packetExportButton: "Export signed packet…",
+            .packetExportRefusedTitle: "Export refused — packet unsigned",
+            .packetAssemblyRefusedTitle: "Packet assembly refused",
+            .packetProvenanceFormat: "Provenance: %1$@",
+            .packetSurgeonPicker: "Signing surgeon",
+            .packetNoSurgeonNotice: "No rostered surgeon to sign — add surgeons in Settings ▸ Practice first. The packet stays a draft.",
+            .followUpHeading: "Post-op follow-up",
+            .followUpTouchpointDay1: "Day 1",
+            .followUpTouchpointWeek1: "1 week",
+            .followUpTouchpointWeek6: "6 weeks",
+            .followUpStateUpcoming: "Upcoming",
+            .followUpStateDue: "Due",
+            .followUpStateOverdue: "Overdue",
+            .followUpStateAttested: "Done",
+            .followUpRecordButton: "Record done",
+            .followUpDrainHeading: "Drain-removal trigger",
+            .followUpEscalationHeading: "Red-flag discussion prompts (record the discussion — never a diagnosis)",
+            .followUpPhotoHeading: "Photo-diary prompt",
+            .followUpShowOnlyNote: "Show-only: overdue is a state, never an alarm — nothing schedules itself; each touchpoint is recorded when the surgeon confirms it.",
+            .followUpNoSchedule: "No follow-up schedule for this case's procedure.",
+            .followUpDueChip: "Follow-up due",
+            .followUpOverdueChip: "Follow-up overdue",
             .corpusPastCitationsNote: "These citations stay complete even if their document is later removed.",
             .corpusImportRefusedTitle: "Import refused",
             .corpusStoreRefusedTitle: "Corpus store refused",
@@ -1583,6 +1647,38 @@ public enum AppChrome {
             .plasticMethodGraftAndFlap: "Injerto y colgajo (ambos documentados)",
             .plasticRunButton: "Sugerir códigos plásticos",
             .plasticRunHelp: "Ejecutar el motor plástico determinista sobre los hechos documentados; cada rechazo indica exactamente qué resolver",
+            // Pre-op packet + post-op guardian (PS-5)
+            .packetCommandTitle: "Armar paquete preoperatorio…",
+            .packetSheetTitle: "Paquete preoperatorio",
+            .packetOrdersHeading: "Órdenes preoperatorias (borrador — editable por la consulta)",
+            .packetConsentHeading: "Borrador de consentimiento",
+            .packetInstructionsHeading: "Hoja de instrucciones para el paciente",
+            .packetLanguageFormat: "Idioma del paciente: %1$@",
+            .packetDraftBadge: "BORRADOR — sin firmar",
+            .packetSignedFormat: "Firmado por %1$@",
+            .packetSignButton: "Firmar paquete",
+            .packetExportButton: "Exportar paquete firmado…",
+            .packetExportRefusedTitle: "Exportación rechazada — paquete sin firmar",
+            .packetAssemblyRefusedTitle: "Armado del paquete rechazado",
+            .packetProvenanceFormat: "Procedencia: %1$@",
+            .packetSurgeonPicker: "Cirujano que firma",
+            .packetNoSurgeonNotice: "No hay cirujano en el roster para firmar — añada cirujanos en Ajustes ▸ Consulta primero. El paquete sigue en borrador.",
+            .followUpHeading: "Seguimiento posoperatorio",
+            .followUpTouchpointDay1: "Día 1",
+            .followUpTouchpointWeek1: "1 semana",
+            .followUpTouchpointWeek6: "6 semanas",
+            .followUpStateUpcoming: "Próximo",
+            .followUpStateDue: "Pendiente hoy",
+            .followUpStateOverdue: "Vencido",
+            .followUpStateAttested: "Hecho",
+            .followUpRecordButton: "Registrar hecho",
+            .followUpDrainHeading: "Criterio para retirar el drenaje",
+            .followUpEscalationHeading: "Indicaciones de alerta para conversar (registre la conversación — nunca un diagnóstico)",
+            .followUpPhotoHeading: "Indicación de diario fotográfico",
+            .followUpShowOnlyNote: "Solo visualización: vencido es un estado, nunca una alarma — nada se programa solo; cada contacto se registra cuando el cirujano lo confirma.",
+            .followUpNoSchedule: "No hay calendario de seguimiento para el procedimiento de este caso.",
+            .followUpDueChip: "Seguimiento pendiente",
+            .followUpOverdueChip: "Seguimiento vencido",
             // Admin Console (mission 4.2)
             .settingsAdminTab: "Administración",
             .adminConsoleIntro: "La cadena de auditoría de la consulta, tal como el almacén la demuestra: un visor en vivo de cada entrada, el estado de la cadena, el uso derivado de las etiquetas y los recuentos propios de la cadena, y un paquete de cumplimiento como evidencia. Esta consola muestra — nunca repara ni añade; la única escritura que realiza es la exportación de cumplimiento, que queda registrada en la propia cadena.",

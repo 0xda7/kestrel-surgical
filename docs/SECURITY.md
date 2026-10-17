@@ -57,6 +57,7 @@ Every path data leaves the app writes an entry to a hash-chained log on disk (`~
 | Backup / restored backup | `storeBackedUp`, `storeRestored` | `testBackupAndRestoreExitsAreAuditedEndToEnd`, `testBackupRoundTripsThroughRestoreOnARealStore` |
 | Loopback model traffic / artifact downloads | `modelCall`, `modelDownload` | `testEveryCallCommitsAContentFreeAuditEntry`, `testDownloadAuditIsContentFree` |
 | Secure wipes / retention | `caseSecureWiped`, `storeSecureWiped`, `retentionApplied` | `testWipeCaseRemovesFilesJournalAndManifestRow`, `testWholeStoreSecureWipeRemovesEverythingButTheLock`, `testRetentionExplicitEnableUsesManifestFactsOnly` |
+| Pre-op packet writes (assemble / sign) + post-op touchpoint attestation | `packetAssembled`, `packetSigned`, `touchpointAttested` (signed-packet export rides `exportPerformed` with an `artifact=preOpPacket` label) | `testPacketWritesAreAuditedContentFreeThroughTheRealStore`, `testTouchpointAttestationWritesOneContentFreeAuditEntry` |
 
 Entry details are counts and labels only, never note prose, never patient data — judged across every exit family at once, so a new exit kind inherits the discipline automatically (`testEveryExitDetailIsContentFreeLabelsAndCountsOnly`, `testAuditStorePersistsPHIFreeBytesForRealExports`). File exports commit their entry only **after** the bytes landed, so a failed write is never recorded as a performed export (`testExportAuditEntryPreparesThenCommitsAfterWrite`).
 

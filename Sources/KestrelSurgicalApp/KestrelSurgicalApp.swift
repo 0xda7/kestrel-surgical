@@ -83,7 +83,7 @@ struct KestrelSurgicalApp: App {
 
     var body: some Scene {
         WindowGroup("Kestrel Surgical") {
-            WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases)
+            WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases, practice: practiceSettings)
                 .environmentObject(chromeLanguage)
                 // Mission 4.3 — first-use EULA acceptance: gated as the
                 // modal overlay attached below the alert (not a sheet —

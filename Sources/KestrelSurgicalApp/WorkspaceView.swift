@@ -85,6 +85,7 @@ struct WorkspaceView: View {
     @ObservedObject var workspace: WorkspaceController
     @ObservedObject var exporter: NoteExporter
     @ObservedObject var cases: CasesController
+    @ObservedObject var practice: PracticeSettingsController
     @EnvironmentObject var chrome: ChromeLanguage
     @StateObject private var firstLaunch = FirstLaunchController()
     @Environment(\.openWindow) private var openWindow
@@ -221,8 +222,8 @@ struct WorkspaceView: View {
     @ViewBuilder
     private var detail: some View {
         switch workspace.section {
-        case .cases: CasesView(model: model, cases: cases, workspace: workspace)
-        case .scribe: MainWindow(model: model, exporter: exporter)
+        case .cases: CasesView(model: model, cases: cases, workspace: workspace, practice: practice)
+        case .scribe: MainWindow(model: model, exporter: exporter, practice: practice)
         case .knowledge: KnowledgeView()
         case .help: HelpView()
         }

@@ -17,6 +17,10 @@ import SurgeonKit
 final class CasesController: ObservableObject {
     /// The summaries on screen (already filtered by the search field).
     @Published private(set) var summaries: [CaseSummary] = []
+    /// PS-5 — the case list's show-only follow-up headline per case
+    /// id (nil entry: no schedule; absent key: not computed). Pure
+    /// display state computed from attested facts; never an alarm.
+    @Published private(set) var followUpHeadlines: [String: TouchpointState?] = [:]
     @Published var searchQuery = "" {
         didSet { refresh() }
     }
@@ -131,6 +135,34 @@ final class CasesController: ObservableObject {
         } catch {
             report(error)
         }
+    }
+
+    /// PS-5 — recompute the case list's follow-up headlines from
+    /// attested facts only: the procedure re-derived from the stored
+    /// dictation, the surgery date the case was signed at, the
+    /// surgeon-confirmed touchpoints, and the injected now. Signed
+    /// cases only (a draft has no surgery date); show-only.
+    func refreshFollowUp(now: Date = Date(),
+                         attestations: [String: [TouchpointKind: Date]]) {
+        guard let store else { return }
+        var computed: [String: TouchpointState?] = [:]
+        for summary in summaries where summary.status != .draft {
+            guard let record = try? store.view(id: summary.id),
+                  let surgeryDate = record.signedAt,
+                  let procedureID = ScribeEngine.begin(dictation: record.dictation).procedure?.id else {
+                continue
+            }
+            switch FollowUpGuardian.caseStatus(procedureID: procedureID,
+                                                surgeryDate: surgeryDate,
+                                                attestations: attestations[summary.id] ?? [:],
+                                                now: now) {
+            case .success(let status):
+                computed[summary.id] = status.headline
+            case .failure:
+                continue
+            }
+        }
+        followUpHeadlines = computed
     }
 
     /// Absorb a load's recovery findings. MERGE, never replace: a clean

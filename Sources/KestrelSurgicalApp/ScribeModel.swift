@@ -1233,6 +1233,109 @@ final class ScribeModel: ObservableObject {
         recordAudit(kind: .noteCopied, detail: "artifact=patientSheet;language=\(language.rawValue)")
     }
 
+    // MARK: - Pre-op packet + post-op guardian (PS-5)
+
+    /// The assembled packet for the current procedure (draft until
+    /// signed). Assembled from the practice library ONLY — no model
+    /// call exists in the path.
+    @Published private(set) var preOpPacket: PreOpPacket?
+    /// The last packet refusal sentence (assembly, signing, or the
+    /// named unsigned-export refusal), surfaced verbatim.
+    @Published var packetNotice: String?
+    /// The surgeon-confirmed touchpoints per case id — the only
+    /// completed state there is (session-scoped here; every
+    /// confirmation also lands in the durable audit trail).
+    @Published private(set) var followUpAttestations: [String: [TouchpointKind: Date]] = [:]
+
+    /// Assemble the packet for a procedure: requires the practice
+    /// profile and a rostered surgeon (the packet carries the
+    /// practice's name and a signer — Kestrel refuses to invent
+    /// either). One content-free audit entry lands on success.
+    func assemblePacket(procedure: SurgicalProcedure,
+                        profile: PracticeProfile?,
+                        roster: [SurgeonEntry],
+                        language: CommsLanguage) {
+        packetNotice = nil
+        guard let profile else {
+            preOpPacket = nil
+            packetNotice = "No practice profile is saved — the packet carries the practice's name and contact, and Kestrel refuses to invent them. Save the profile in Settings ▸ Practice, then assemble again."
+            return
+        }
+        guard let surgeon = roster.first(where: { $0.role == .surgeon }) else {
+            preOpPacket = nil
+            packetNotice = "No rostered surgeon exists to carry the packet — add surgeons in Settings ▸ Practice first. Nothing was assembled."
+            return
+        }
+        switch PreOpPacket.assemble(procedure: procedure, profile: profile,
+                                    rosterSurgeon: surgeon, patientLanguage: language,
+                                    assembledAt: Date()) {
+        case .failure(let refusal):
+            preOpPacket = nil
+            packetNotice = refusal
+        case .success(let packet):
+            preOpPacket = packet
+            recordAudit(kind: .packetAssembled,
+                        detail: "procedure=\(procedure.id);documents=3;language=\(language.rawValue)")
+        }
+    }
+
+    /// Sign the packet as a rostered surgeon; the refusal (wrong
+    /// role) surfaces verbatim. One content-free audit entry on
+    /// success — the roster entry's id, never a name.
+    func signPacket(as surgeon: SurgeonEntry) {
+        guard let packet = preOpPacket else { return }
+        switch packet.signing(as: surgeon, at: Date()) {
+        case .failure(let refusal):
+            packetNotice = refusal
+        case .success(let signed):
+            preOpPacket = signed
+            packetNotice = nil
+            recordAudit(kind: .packetSigned,
+                        detail: "procedure=\(packet.procedure.id);surgeonID=\(surgeon.id)")
+        }
+    }
+
+    /// Prepare the signed packet's export: the document bytes plus
+    /// the prepared (NOT yet committed) audit entry. An unsigned
+    /// packet refuses by name — the sentence the sheet shows.
+    func preparePacketExport() -> Result<(text: String, entry: AuditEntry), PreOpPacketExportRefusal> {
+        guard let packet = preOpPacket else {
+            return .failure(.unsignedPacket(procedureName: ""))
+        }
+        switch packet.exportPlainText() {
+        case .failure(let refusal):
+            return .failure(refusal)
+        case .success(let text):
+            guard case .success(let loaded) = auditStore.load() else {
+                return .failure(.unsignedPacket(procedureName: packet.procedure.name))
+            }
+            let head = loaded.log.entries.last?.entryHash ?? AuditLog.genesisPreviousHash
+            return .success((text, packet.auditEntryExported(previousHash: head, timestamp: Date())))
+        }
+    }
+
+    /// Commit the prepared export entry — ONLY after the file was
+    /// written (write-then-commit, the export doctrine).
+    func commitPacketExport(_ entry: AuditEntry) {
+        do {
+            try auditStore.append(contentsOf: [entry])
+        } catch {
+            reportAuditRefusal((error as? AuditLogStoreError)
+                ?? .entryDoesNotChain(index: 0, problem: "\(error)"))
+        }
+    }
+
+    /// The surgeon confirms one completed touchpoint: recorded here
+    /// (session-scoped display state) and in the durable trail —
+    /// one content-free entry, labels only.
+    func attestTouchpoint(caseID: String, procedureID: String, kind: TouchpointKind) {
+        var byCase = followUpAttestations[caseID] ?? [:]
+        byCase[kind] = Date()
+        followUpAttestations[caseID] = byCase
+        recordAudit(kind: .touchpointAttested,
+                    detail: "procedure=\(procedureID);touchpoint=\(kind.rawValue)")
+    }
+
     private func recordAudit(kind: AuditEventKind, detail: String) {
         do {
             try auditStore.append(kind: kind, timestamp: Date(), detail: detail)
