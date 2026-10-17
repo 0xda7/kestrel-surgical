@@ -4,6 +4,7 @@
 
 import Combine
 import Foundation
+import MedKitNER
 import SurgeonKit
 import SwiftUI
 
@@ -19,6 +20,14 @@ final class ScribeModel: ObservableObject {
 
     /// Set by `beginReview`; nil means the dictate step has not parsed yet.
     @Published private(set) var parse: ScribeParse?
+
+    /// OpenMed 3 clinical-entity battery (disease/anatomy/chemical):
+    /// model-detected candidates for review, refreshed with every fresh
+    /// parse. Candidates only — nothing enters the note without the
+    /// surgeon's act. When the battery's artifacts are absent or fail
+    /// their checksums, this stays empty and the deterministic pipeline
+    /// is the whole truth (capability degrades, never correctness).
+    @Published private(set) var clinicalEntities: [ClinicalEntityCandidate] = []
 
     /// Codes approved on the review screen. Kept a subset of the codes the
     /// current parse still suggests, so an approval always names a code the
@@ -610,6 +619,10 @@ final class ScribeModel: ObservableObject {
         clearLateralityConfirmation()
         rerunPipeline()
         parse = pipelineOutput?.parse
+        // Fresh parse, fresh clinical-entity candidates: the OpenMed 3
+        // battery reads the dictation (never the edited note) so its
+        // claims stay anchored to what the surgeon said.
+        clinicalEntities = ClinicalEntityBattery.extract(from: dictation)
         // A fresh parse means fresh coding suggestions; approvals belong to
         // the parse they were given on, so a re-parse starts clean.
         approvedCodes = []

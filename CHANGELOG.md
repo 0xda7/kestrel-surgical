@@ -5,6 +5,30 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc6 — 2026-10-16
+
+The OpenMed 3 pass (455 checks, 0 failures).
+
+### Added
+
+- **Clinical-entity battery (OpenMed 3).** Three task-specific
+  detectors — DiseaseDetect-SuperClinical-434M, AnatomyDetect-
+  SuperClinical-141M, ChemicalDetect-TinyMed-135M (all INT8, all
+  SHA-256-pinned, all operator-owned beside the PII model) — run over
+  every fresh dictation and surface labeled review chips: diseases,
+  anatomy, medications/materials. Read-only candidates: nothing enters
+  the note without the surgeon's act, and with the artifacts absent or
+  drifted the app says so and runs on the deterministic floor.
+- **Prompt-free key custody.** Store encryption keys moved from the
+  macOS Keychain to 0600 owner-only files under
+  `~/.kestrel-surgical/keys/` — the six-password first run is gone
+  (ad-hoc builds churned the code identity the Keychain challenges).
+
+### Fixed
+
+- EULA ghost-window blocker (sheet → overlay gate) and unselectable
+  EULA/error text — both shipped in rc5 and carried here.
+
 ## 1.0.0-rc5 — 2026-10-16
 
 The market-readiness pass: a first-use blocker fixed, two mission

@@ -48,6 +48,8 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case dictateMatchNone
     case dictateNoTranscriptYet
     case dictateOpenDictationSettings
+    case clinicalEntitiesHeading
+    case clinicalEntitiesNone
     case dictateListening
     case dictatePause
     case dictateResume
@@ -536,6 +538,8 @@ public enum AppChrome {
             .dictateMatchNone: "No library match yet — name a procedure (for example \"breast aug\"), or pick one on the review screen.",
             .dictateNoTranscriptYet: "No transcription yet. If nothing appears while you speak, this Mac has no on-device speech model — enable Dictation once in System Settings ▸ Keyboard ▸ Dictation, then press Dictate again.",
             .dictateOpenDictationSettings: "Open Dictation Settings…",
+            .clinicalEntitiesHeading: "Clinical entities (model-detected, for review)",
+            .clinicalEntitiesNone: "None detected — or the model battery is not verified on this machine; the note fields above remain the note's truth.",
             .dictateListening: "Listening — recognition is running on this Mac.",
             .dictatePause: "Pause",
             .dictateResume: "Resume",
@@ -995,6 +999,8 @@ public enum AppChrome {
             .dictateMatchNone: "Aún sin coincidencia en la biblioteca — nombre un procedimiento (por ejemplo \"aumento de mama\"), o elija uno en la pantalla de revisión.",
             .dictateNoTranscriptYet: "Aún sin transcripción. Si no aparece nada mientras habla, este Mac no tiene el modelo de voz local — active Dictado una vez en Ajustes ▸ Teclado ▸ Dictado y pulse Dictar de nuevo.",
             .dictateOpenDictationSettings: "Abrir ajustes de Dictado…",
+            .clinicalEntitiesHeading: "Entidades clínicas (detectadas por modelo, para revisión)",
+            .clinicalEntitiesNone: "Ninguna detectada — o la batería de modelos no está verificada en esta máquina; los campos de la nota siguen siendo su verdad.",
             .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",
             .dictatePause: "Pausar",
             .dictateResume: "Reanudar",

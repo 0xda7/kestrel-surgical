@@ -40,6 +40,7 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: 16) {
                 procedureSection
                 lateralitySection
+                clinicalEntitySection
                 fieldRow(chrome.s(.fieldPreop), text: preopBinding)
                 fieldRow(chrome.s(.fieldPostop), text: postopBinding)
                 fieldRow(chrome.s(.fieldEBL), text: eblBinding)
@@ -537,5 +538,44 @@ struct ReviewView: View {
             }
         }
         .padding(16)
+    }
+    /// OpenMed 3 clinical-entity battery (disease/anatomy/chemical):
+    /// what the detectors lifted from the dictation, read-only chips
+    /// labeled by domain. Candidates for the surgeon's eye — nothing
+    /// here enters the note by itself; the deterministic fields above
+    /// stay the note's truth.
+    @ViewBuilder
+    private var clinicalEntitySection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "cross.case.fill")
+                    .foregroundStyle(.teal)
+                Text(chrome.s(.clinicalEntitiesHeading))
+                    .font(.headline)
+            }
+            if model.clinicalEntities.isEmpty {
+                Text(chrome.s(.clinicalEntitiesNone))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 6)], spacing: 6) {
+                    ForEach(model.clinicalEntities) { entity in
+                        Text("\(entity.domain.rawValue.uppercased()) · \(entity.text)")
+                            .font(.caption)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Capsule().fill(
+                                    entity.domain == .disease ? Color.teal.opacity(0.14)
+                                    : entity.domain == .anatomy ? Color.indigo.opacity(0.14)
+                                    : Color.orange.opacity(0.14)))
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
     }
 }
