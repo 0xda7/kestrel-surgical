@@ -539,6 +539,53 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case adminRefreshButton
     case adminRefreshHelp
     case adminGateRefusedTitle
+    // PS-3 — THE EYES: photo protocols + face de-ID.
+    case photoClassBreast
+    case photoClassRhinoplasty
+    case photoClassFace
+    case photoClassHand
+    case photoAngleFrontal
+    case photoAngleLeftOblique
+    case photoAngleRightOblique
+    case photoAngleLeftLateral
+    case photoAngleRightLateral
+    case photoAngleLeftProfile
+    case photoAngleRightProfile
+    case photoAngleBase
+    case photoAngleBilateralDorsal
+    case photoAngleBilateralPalmar
+    case photoCaptureTitle
+    case photoCaptureIntro
+    case photoCaptureCaseLabel
+    case photoCaptureProtocolLabel
+    case photoCaptureNoCases
+    case photoCaptureChecklistHeading
+    case photoCaptureCapturedCountFormat
+    case photoCaptureImportButton
+    case photoCaptureImportHelp
+    case photoCaptureCameraButton
+    case photoCaptureCameraHelp
+    case photoCaptureCameraRefused
+    case photoCaptureStoreRefusedTitle
+    case photoCaptureFiledFormat
+    case photoCaptureDoneButton
+    case phiguardWalkDocumentTab
+    case phiguardWalkPhotosTab
+    case phiguardPhotosTitle
+    case phiguardPhotosIntro
+    case phiguardPhotosCaseLabel
+    case phiguardPhotosEmpty
+    case phiguardPhotoFacesFormat
+    case phiguardPhotoNoFaceSentence
+    case phiguardPhotoNoFaceVerifyToggle
+    case phiguardPhotoStyleLabel
+    case phiguardPhotoMaskEyes
+    case phiguardPhotoMaskFull
+    case phiguardPhotoRestore
+    case phiguardPhotoExportButton
+    case phiguardPhotoExportHelp
+    case phiguardPhotoExportRefusedTitle
+    case phiguardPhotoExportDoneFormat
 }
 
 public enum AppChrome {
@@ -1049,6 +1096,52 @@ public enum AppChrome {
             .adminRefreshButton: "Refresh",
             .adminRefreshHelp: "Re-read the audit store and re-verify the chain",
             .adminGateRefusedTitle: "Admin console locked",
+            .photoClassBreast: "Breast",
+            .photoClassRhinoplasty: "Rhinoplasty",
+            .photoClassFace: "Face",
+            .photoClassHand: "Hand",
+            .photoAngleFrontal: "Frontal",
+            .photoAngleLeftOblique: "Left oblique",
+            .photoAngleRightOblique: "Right oblique",
+            .photoAngleLeftLateral: "Left lateral",
+            .photoAngleRightLateral: "Right lateral",
+            .photoAngleLeftProfile: "Left profile",
+            .photoAngleRightProfile: "Right profile",
+            .photoAngleBase: "Base",
+            .photoAngleBilateralDorsal: "Bilateral dorsal",
+            .photoAngleBilateralPalmar: "Bilateral palmar",
+            .photoCaptureTitle: "Standardized Photo Capture",
+            .photoCaptureIntro: "Photos are filed under this case's encrypted custody, as de-identified files (angle code + timestamp) that never leave the case directory. Standardized angles make the record complete and comparable.",
+            .photoCaptureCaseLabel: "Case",
+            .photoCaptureProtocolLabel: "Photo protocol",
+            .photoCaptureNoCases: "No case is open. Photos are filed per case — open or create a case first; nothing was captured.",
+            .photoCaptureChecklistHeading: "Angle checklist",
+            .photoCaptureCapturedCountFormat: "%ld captured",
+            .photoCaptureImportButton: "Import Files…",
+            .photoCaptureImportHelp: "Import one or more photos for this angle from local files — they land under the case's encrypted photo custody",
+            .photoCaptureCameraButton: "Capture from Camera",
+            .photoCaptureCameraHelp: "Take this angle's photo with the camera (on-device still capture; requires camera access)",
+            .photoCaptureCameraRefused: "Camera access was not granted. Nothing was captured — import files instead, or grant camera access in System Settings.",
+            .photoCaptureStoreRefusedTitle: "Photo filing refused",
+            .photoCaptureFiledFormat: "%ld photo(s) filed under this case's custody — recorded in the audit trail as a count only, never as content.",
+            .photoCaptureDoneButton: "Done",
+            .phiguardWalkDocumentTab: "Document",
+            .phiguardWalkPhotosTab: "Photos",
+            .phiguardPhotosTitle: "Photo de-identification walk",
+            .phiguardPhotosIntro: "Faces are PHI. Detection runs on this Mac (Apple Vision, on-device); nothing exports without the walk when faces are present, and a detection miss asks you to verify manually — never a silent pass.",
+            .phiguardPhotosCaseLabel: "Case",
+            .phiguardPhotosEmpty: "No photos are filed under this case yet. File them from the Cases surface (Photos…) or the capture sheet.",
+            .phiguardPhotoFacesFormat: "%ld face(s) detected",
+            .phiguardPhotoNoFaceSentence: "No face detected — verify manually.",
+            .phiguardPhotoNoFaceVerifyToggle: "Verified — no face present",
+            .phiguardPhotoStyleLabel: "Masking style",
+            .phiguardPhotoMaskEyes: "Eyes-only band",
+            .phiguardPhotoMaskFull: "Full-face pixelation",
+            .phiguardPhotoRestore: "Keep original (no mask)",
+            .phiguardPhotoExportButton: "Export De-identified Copy…",
+            .phiguardPhotoExportHelp: "Export this photo through the walk gate — masked per your decision, or the untouched original after Keep original",
+            .phiguardPhotoExportRefusedTitle: "Photo export refused",
+            .phiguardPhotoExportDoneFormat: "De-identified copy written — %ld bytes. The export is not filed under the case; it left through the save panel you approved.",
         ]
     }
 
@@ -1548,6 +1641,52 @@ public enum AppChrome {
             .adminRefreshButton: "Actualizar",
             .adminRefreshHelp: "Releer el almacén de auditoría y reverificar la cadena",
             .adminGateRefusedTitle: "Consola de administración bloqueada",
+            .photoClassBreast: "Seno",
+            .photoClassRhinoplasty: "Rinoplastia",
+            .photoClassFace: "Cara",
+            .photoClassHand: "Mano",
+            .photoAngleFrontal: "Frontal",
+            .photoAngleLeftOblique: "Oblicua izquierda",
+            .photoAngleRightOblique: "Oblicua derecha",
+            .photoAngleLeftLateral: "Lateral izquierda",
+            .photoAngleRightLateral: "Lateral derecha",
+            .photoAngleLeftProfile: "Perfil izquierdo",
+            .photoAngleRightProfile: "Perfil derecho",
+            .photoAngleBase: "Base",
+            .photoAngleBilateralDorsal: "Dorsal bilateral",
+            .photoAngleBilateralPalmar: "Palmar bilateral",
+            .photoCaptureTitle: "Captura de fotos estandarizada",
+            .photoCaptureIntro: "Las fotos se archivan bajo la custodia cifrada de este caso, como archivos desidentificados (código de ángulo + fecha y hora) que nunca salen del directorio del caso. Los ángulos estandarizados hacen el registro completo y comparable.",
+            .photoCaptureCaseLabel: "Caso",
+            .photoCaptureProtocolLabel: "Protocolo de fotos",
+            .photoCaptureNoCases: "No hay ningún caso abierto. Las fotos se archivan por caso — abra o cree un caso primero; no se capturó nada.",
+            .photoCaptureChecklistHeading: "Lista de ángulos",
+            .photoCaptureCapturedCountFormat: "%ld capturada(s)",
+            .photoCaptureImportButton: "Importar archivos…",
+            .photoCaptureImportHelp: "Importar una o más fotos para este ángulo desde archivos locales — quedan bajo la custodia cifrada de fotos del caso",
+            .photoCaptureCameraButton: "Capturar con la cámara",
+            .photoCaptureCameraHelp: "Tomar la foto de este ángulo con la cámara (captura en el equipo; requiere acceso a la cámara)",
+            .photoCaptureCameraRefused: "No se concedió acceso a la cámara. No se capturó nada — importe archivos en su lugar, o conceda el acceso a la cámara en Ajustes del Sistema.",
+            .photoCaptureStoreRefusedTitle: "Archivado de fotos rechazado",
+            .photoCaptureFiledFormat: "%ld foto(s) archivada(s) bajo la custodia del caso — registradas en la auditoría solo como conteo, nunca como contenido.",
+            .photoCaptureDoneButton: "Listo",
+            .phiguardWalkDocumentTab: "Documento",
+            .phiguardWalkPhotosTab: "Fotos",
+            .phiguardPhotosTitle: "Recorrido de desidentificación de fotos",
+            .phiguardPhotosIntro: "Los rostros son datos PHI. La detección se ejecuta en esta Mac (Apple Vision, en el equipo); nada se exporta sin el recorrido cuando hay rostros, y una detección fallida le pide verificar manualmente — nunca una aprobación silenciosa.",
+            .phiguardPhotosCaseLabel: "Caso",
+            .phiguardPhotosEmpty: "Aún no hay fotos archivadas bajo este caso. Archívelas desde la superficie de Casos (Fotos…) o la hoja de captura.",
+            .phiguardPhotoFacesFormat: "%ld rostro(s) detectado(s)",
+            .phiguardPhotoNoFaceSentence: "No se detectó ningún rostro — verifique manualmente.",
+            .phiguardPhotoNoFaceVerifyToggle: "Verificado — no hay rostro",
+            .phiguardPhotoStyleLabel: "Estilo de enmascaramiento",
+            .phiguardPhotoMaskEyes: "Banda de ojos",
+            .phiguardPhotoMaskFull: "Pixelado de rostro completo",
+            .phiguardPhotoRestore: "Conservar original (sin máscara)",
+            .phiguardPhotoExportButton: "Exportar copia desidentificada…",
+            .phiguardPhotoExportHelp: "Exportar esta foto por la puerta del recorrido — enmascarada según su decisión, o el original intacto tras Conservar original",
+            .phiguardPhotoExportRefusedTitle: "Exportación de foto rechazada",
+            .phiguardPhotoExportDoneFormat: "Copia desidentificada escrita — %ld bytes. La exportación no queda archivada bajo el caso; salió por el panel de guardado que usted aprobó.",
         ]
     }
 }

@@ -135,6 +135,7 @@ extension SurgeonChecks {
             "teachingCopyExported", "claimBundleExported", "patientSheetExported",
             "noteCopied", "modelCall", "modelDownload", "storeBackedUp",
             "storeRestored", "caseSecureWiped", "storeSecureWiped", "retentionApplied",
+            "photosCaptured",
         ]
         let actual = Set(AuditEventKind.allCases.map(\.rawValue))
         XCTAssertEqual(actual, pinned,
@@ -198,6 +199,7 @@ extension SurgeonChecks {
             "storeSecureWiped": ["testWholeStoreSecureWipeRemovesEverythingButTheLock"],
             "retentionApplied": ["testRetentionExplicitEnableUsesManifestFactsOnly"],
             "noteBuilt": ["testAuditStoreRoundTripsAcrossStoreInstances"],
+            "photosCaptured": ["testPhotoCustodyNeverTouchesTheAuditTrail"],
             // Reserved vocabulary, written by no product path — pinned by
             // the source scan right below, not by a driving check.
             "deidApplied": ["testExitVocabularyIsCompleteAndStable"],

@@ -9,6 +9,7 @@
 // a silent no-op and never a guessed fallback.
 
 import AppKit
+import CryptoKit
 import Combine
 import Foundation
 import SurgeonKit
@@ -64,6 +65,7 @@ final class CasesController: ObservableObject {
     /// the key cannot be had, pass nil — the cases surface then shows
     /// the honest refusal instead of a store that cannot protect PHI.
     init(model: ScribeModel, store: CaseStore?, chrome: ChromeLanguage) {
+        self.photoMasterKey = try? CaseStoreKeychain.loadOrCreateKey()
         self.model = model
         self.store = store
         self.chrome = chrome
@@ -100,6 +102,27 @@ final class CasesController: ObservableObject {
 
     /// True when the case store could not be opened (key unavailable).
     var storeUnavailable: Bool { store == nil }
+
+    // MARK: - PS-3: per-case photo custody
+
+    /// True when the operator asked for the standardized photo capture
+    /// sheet (Cases ▸ Photos…).
+    @Published var showPhotoSheet = false
+
+    /// The store-key custody the photo envelopes seal under — the same
+    /// owner-only key file the case store itself rides.
+    private let photoMasterKey: SymmetricKey?
+
+    /// The case's photo custody: photos land as sealed, de-identified
+    /// files under the case's own directory, beside its sealed record.
+    /// Nil when the store (or its key) is unavailable — the surfaces
+    /// then show the honest refusal instead of guessing.
+    func photoCustody(for caseID: String) -> CasePhotoCustody? {
+        guard let store, let photoMasterKey else { return nil }
+        return CasePhotoCustody(
+            caseDirectory: store.directory.appendingPathComponent(caseID, isDirectory: true),
+            masterKey: photoMasterKey)
+    }
 
     // MARK: - Loading
 

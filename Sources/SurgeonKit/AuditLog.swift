@@ -56,6 +56,11 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable, CaseIterable {
     /// completion (mission 4.4). Counts only: cases auto-archived,
     /// cases purged, and the configured day windows.
     case retentionApplied
+    /// Standardized photo capture filed photos under a case's encrypted
+    /// custody (PS-3). The entry carries the photo protocol id and the
+    /// photo COUNT — labels and counts only; photo bytes, file names,
+    /// and patient data never cross into the trail.
+    case photosCaptured
  }
 
 /// One link in the audit hash chain. `detail` carries counts and labels

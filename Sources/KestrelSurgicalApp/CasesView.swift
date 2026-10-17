@@ -42,6 +42,9 @@ struct CasesView: View {
         .sheet(item: $cases.historyTarget) { target in
             CaseHistorySheet(cases: cases, target: target)
         }
+        .sheet(isPresented: $cases.showPhotoSheet) {
+            PhotoCaptureSheet(cases: cases)
+        }
     }
 
     private var header: some View {
@@ -61,6 +64,13 @@ struct CasesView: View {
                     .help(chrome.s(.casesBound))
                     .onTapGesture { workspace.select(.scribe) }
             }
+            Button {
+                cases.showPhotoSheet = true
+            } label: {
+                Label(chrome.s(.photoCaptureTitle), systemImage: "camera")
+            }
+            .disabled(cases.storeUnavailable)
+            .help(chrome.s(.photoCaptureIntro))
             Button {
                 cases.showNewCaseSheet = true
             } label: {
