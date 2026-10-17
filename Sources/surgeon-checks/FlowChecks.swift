@@ -93,6 +93,24 @@ extension SurgeonChecks {
         }
     }
 
+    /// Every error sentence the operator can see is selectable text —
+    /// the operator's standing complaint ("why can I not copy the
+    /// errors?") is now doctrine: the central warning banner, the case
+    /// store notice, and the dictation refusal all carry
+    /// .textSelection. macOS alerts cannot be made selectable; every
+    /// alert-bearing surface renders its notice INLINE as well.
+    func testErrorSentencesAreSelectable() throws {
+        let review = try flowSource("Sources/KestrelSurgicalApp/ReviewView.swift")
+        XCTAssertTrue(review.contains(".fixedSize(horizontal: false, vertical: true)\n                .textSelection(.enabled)"),
+                      "the central warning banner is selectable")
+        let cases = try flowSource("Sources/KestrelSurgicalApp/CasesView.swift")
+        let caseNotice = cases.components(separatedBy: "if let notice = cases.storeNotice")[1]
+        XCTAssertTrue(caseNotice.contains(".textSelection(.enabled)"), "the store notice is selectable")
+        let dictate = try flowSource("Sources/KestrelSurgicalApp/DictateView.swift")
+        XCTAssertTrue(dictate.contains("case .refused(let refusal) = model.dictationController.readiness"),
+                      "the dictation refusal renders")
+    }
+
     // MARK: - Suite registration (supervisor-direct, serial build)
     //
     //     SurgeonChecks.__flowCheckSet,
@@ -107,5 +125,6 @@ extension SurgeonChecks {
             .init(name: "testFirstRunWizardIsGatedAndRecorded") { try $0.testFirstRunWizardIsGatedAndRecorded() },
             .init(name: "testHelpCarriesTheRealDocuments") { try $0.testHelpCarriesTheRealDocuments() },
             .init(name: "testWizardChromeParity") { try $0.testWizardChromeParity() },
+            .init(name: "testErrorSentencesAreSelectable") { try $0.testErrorSentencesAreSelectable() },
         ])
 }

@@ -342,6 +342,7 @@ private struct SignCaseSheet: View {
                     Text(notice)
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 } icon: {
                     Image(systemName: "exclamationmark.octagon.fill")
                         .foregroundStyle(.orange)

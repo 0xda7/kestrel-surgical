@@ -184,6 +184,7 @@ struct DictateView: View {
                 .foregroundStyle(.orange)
                 .font(.caption)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
     }
 }
