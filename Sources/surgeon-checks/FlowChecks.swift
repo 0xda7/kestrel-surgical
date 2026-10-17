@@ -147,6 +147,28 @@ extension SurgeonChecks {
                       "focus is dismissed when advancing")
     }
 
+    /// The operator's one-glance surface: the admin console carries the
+    /// System Health panel — every failure mode that ever bit a human
+    /// (EULA, store custody, battery artifacts, dictation, license,
+    /// engine) reported with its honest sentence, selectable text.
+    func testAdminConsoleCarriesSystemHealth() throws {
+        let console = try flowSource("Sources/KestrelSurgicalApp/AdminConsolePaneView.swift")
+        XCTAssertTrue(console.contains("SystemHealthPanel()"),
+                      "the console renders the system health panel above the audit chain")
+        let panel = try flowSource("Sources/KestrelSurgicalApp/SystemHealthPanel.swift")
+        for pin in ["EULAAcceptanceStore.isAccepted", "CaseStoreKeychain.loadOrCreateKey",
+                    "ClinicalEntityBattery.states()", "DictationAvailability.readiness",
+                    "LicenseValidator.inspect", "client.probe()"] {
+            XCTAssertTrue(panel.contains(pin), "the panel probes: \(pin)")
+        }
+        XCTAssertTrue(panel.contains(".textSelection(.enabled)"), "health sentences are copyable")
+        let chrome = try flowSource("Sources/SurgeonKit/AppChrome.swift")
+        for key in ["healthHeading", "healthReprobe", "healthEmpty"] {
+            XCTAssertEqual(chrome.components(separatedBy: "case \(key)\n").count - 1, 1, "\(key) declared once")
+            XCTAssertEqual(chrome.components(separatedBy: ".\(key):").count - 1, 2, "\(key) has EN + ES")
+        }
+    }
+
     // MARK: - Suite registration (supervisor-direct, serial build)
     //
     //     SurgeonChecks.__flowCheckSet,
@@ -163,5 +185,6 @@ extension SurgeonChecks {
             .init(name: "testWizardChromeParity") { try $0.testWizardChromeParity() },
             .init(name: "testErrorSentencesAreSelectable") { try $0.testErrorSentencesAreSelectable() },
             .init(name: "testWizardDoneBehaviorIsPinned") { try $0.testWizardDoneBehaviorIsPinned() },
+            .init(name: "testAdminConsoleCarriesSystemHealth") { try $0.testAdminConsoleCarriesSystemHealth() },
         ])
 }

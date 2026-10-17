@@ -160,6 +160,7 @@ struct AdminConsolePaneView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    SystemHealthPanel()
                     healthSection(report.health)
                     statsSection(report.stats)
                     viewerSection(report.rows)

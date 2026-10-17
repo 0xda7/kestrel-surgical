@@ -5,6 +5,28 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc8 — 2026-10-16
+
+Pass E — Operator Command (464 checks, 0 failures).
+
+### Added
+
+- **System Health (Admin Console).** Six probes, one screen, honest
+  sentences: EULA consent, case-store custody, clinical-entity battery
+  artifacts, dictation readiness, license state, engine reachability —
+  every failure mode from this week reports itself before a human
+  finds it. Re-probe on demand; every sentence selectable.
+- **Wizard Done pinned** at logic and mechanism level (the dark-button
+  class is dead: no default-shortcut, focus dismissed, real Done).
+
+### Fixed
+
+- **Cold-engine assist timeout:** first model call after engine start
+  now has a 45s budget (audit-proven: the 10s budget timed out the
+  first call; the next three succeeded).
+- **Every error sentence is copyable** — the central warning banner,
+  case-store notices, dictation refusals.
+
 ## 1.0.0-rc7 — 2026-10-16
 
 Phase 1 — The Human Shell (461 checks, 0 failures).
