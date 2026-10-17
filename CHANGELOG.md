@@ -5,6 +5,52 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc10 — 2026-10-17
+
+The Plastic Surgery wave complete + the Ground-Truth pass (532 checks,
+0 failures — up from 474 at rc9).
+
+### Added
+
+- **PS-4 — Plastic coding depth.** The 14000-series adjacent-tissue
+  ladder (10/30 cm² tiers pinned), Mohs-repair stacking, -50/-58/-76
+  modifier logic with the rule sentence shown per code; ambiguity
+  refuses with both candidates stated; G3 golden set extended.
+- **PS-3 — The eyes.** Standardized per-procedure photo protocols
+  (breast/rhinoplasty/face/hand angle sets) filed under per-case
+  encrypted custody as de-identified files; face-aware de-ID inside
+  the PHI Guardian (Apple Vision, on-device): detection candidates,
+  eyes-only or full mask, reject restores original bytes; nothing
+  exports without the walk when faces are present.
+- **PS-2 — Device registry + discrepancy re-reader.** Implant/device
+  rows (manufacturer, catalog, size/profile, lot, serial, side)
+  immutable after sign, one-query FDA-recall lookup in the admin
+  console, and the three-source re-reader (dictation vs note vs
+  registry) that catches said-300cc/wrote-250cc red.
+- **PS-5 — The agent.** Pre-op packet assembly (orders, procedure-
+  specific consent drafts incl. the aesthetic-expectation language,
+  patient instructions in the patient's language — unsigned export
+  refuses by name) and the post-op guardian (per-procedure follow-up
+  schedules, drain triggers, red-flag escalation prompts — never
+  diagnoses; overdue is a state, not an alarm).
+- **The Ground-Truth pass.** Clinical-constants traceability matrix
+  (21 constants ↔ Klein/Caprini/CPT/FDA citations ↔ checks ↔ honest
+  verification status), ISO-14971-discipline risk file (14 hazards,
+  every mitigation mapped to a live check), the external verification
+  plan (surgeon sign-off, coder κ≥0.8 audit, red-team, 62304 review),
+  the 15-case ground-truth corpus driving the real engines, dose-
+  engine property proofs (monotonicity, 85%/100% transitions, cap
+  dominance), and GroundTruthChecks (8) enforcing all of it.
+
+### Fixed
+
+- **A lane merge committed conflict markers to main** (four files,
+  build broken): the merge tool's pipelines read tail's exit code
+  instead of git's. Repaired by union; the workflow now uses
+  pipefail/PIPESTATUS (generation 8) so the class is structurally
+  dead. PS-5's merge was supervisor-completed inline under the same
+  rules after pausing the lane's legacy tool.
+
 ## 1.0.0-rc9 — 2026-10-16
 
 PS-1 Safety Core + the Copyability Doctrine (474 checks, 0 failures).
