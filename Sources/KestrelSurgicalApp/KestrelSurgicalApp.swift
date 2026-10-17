@@ -46,6 +46,11 @@ struct KestrelSurgicalApp: App {
     /// and engine readiness, recorded per machine. Runs only after the
     /// EULA gate stands; never nags again once completed.
     @StateObject private var firstRun: FirstRunController
+    /// PS-2 — the device registry's one controller: the review Devices
+    /// section, the menu's re-read command, and the admin recall query
+    /// all drive the same store. The signature freeze rides the cases
+    /// controller's sign seam.
+    @StateObject private var devicesRegistry: DevicesController
 
     init() {
         // One scribe model, shared by every window, every menu, and the
@@ -68,16 +73,27 @@ struct KestrelSurgicalApp: App {
             store = nil
         }
         let chrome = ChromeLanguage()
+        let devices = DevicesController()
+        let cases = CasesController(model: model, store: store, chrome: chrome)
+        // PS-2 — the sign seam freezes the registry with the note: the
+        // cases controller commits a case's device rows into the
+        // encrypted registry and freezes it in the same breath as the
+        // signature. One controller instance, one store, one truth.
+        cases.commitAndFreezeRegistryAtSign = { caseID, rows in
+            devices.syncRegistry(rows: rows, forCase: caseID)
+            devices.freeze(caseID: caseID)
+        }
         _model = StateObject(wrappedValue: model)
         _workspace = StateObject(wrappedValue: WorkspaceController())
         _exporter = StateObject(wrappedValue: NoteExporter())
         _practiceSettings = StateObject(wrappedValue: practice)
-        _cases = StateObject(wrappedValue: CasesController(model: model, store: store, chrome: chrome))
+        _cases = StateObject(wrappedValue: cases)
         _chromeLanguage = StateObject(wrappedValue: chrome)
         _proceduresLibrary = StateObject(wrappedValue: proceduresLibrary)
         _dataLifecycle = StateObject(wrappedValue: DataLifecycleController(store: store))
         _licenseSurface = StateObject(wrappedValue: LicenseController())
         _eula = StateObject(wrappedValue: EULAController())
+        _devicesRegistry = StateObject(wrappedValue: devices)
         _firstRun = StateObject(wrappedValue: FirstRunController())
     }
 
@@ -85,6 +101,7 @@ struct KestrelSurgicalApp: App {
         WindowGroup("Kestrel Surgical") {
             WorkspaceView(model: model, workspace: workspace, exporter: exporter, cases: cases)
                 .environmentObject(chromeLanguage)
+                .environmentObject(devicesRegistry)
                 // Mission 4.3 — first-use EULA acceptance: gated as the
                 // modal overlay attached below the alert (not a sheet —
                 // the fixed-frame sheet left a zombie CGWindow on this
@@ -159,7 +176,8 @@ struct KestrelSurgicalApp: App {
         }
         .defaultSize(width: 1120, height: 700)
         .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter,
-                                      cases: cases, data: dataLifecycle, chrome: chromeLanguage) }
+                                      cases: cases, data: dataLifecycle, devices: devicesRegistry,
+                                      chrome: chromeLanguage) }
         // The clinician-facing knowledge query surface: answers rendered
         // with citations, abstention with its reason. A sidebar section
         // AND its own window — the id is pinned in SurgeonKit.
@@ -205,6 +223,7 @@ struct KestrelSurgicalApp: App {
                              data: dataLifecycle,
                              license: licenseSurface)
                 .environmentObject(chromeLanguage)
+                .environmentObject(devicesRegistry)
         }
     }
 }
@@ -220,6 +239,7 @@ private struct WorkspaceCommands: Commands {
     @ObservedObject var exporter: NoteExporter
     @ObservedObject var cases: CasesController
     @ObservedObject var data: DataLifecycleController
+    @ObservedObject var devices: DevicesController
     @ObservedObject var chrome: ChromeLanguage
     @Environment(\.openWindow) private var openWindow
 
@@ -316,6 +336,17 @@ private struct WorkspaceCommands: Commands {
             Button(chrome.s(.menuBack)) { model.goBack() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(!model.canGoBack)
+            // PS-2 — the discrepancy re-reader on demand: the menu runs
+            // the same deterministic comparison the review button runs;
+            // the sentences render on the review surface.
+            Section(chrome.s(.devicesRereadHeading)) {
+                Button(chrome.s(.menuDeviceReread)) {
+                    workspace.select(.scribe)
+                    devices.runReread(model: model)
+                }
+                .disabled(model.parse == nil)
+                .help(chrome.s(.devicesRereadHelp))
+            }
         }
         // View — the sidebar and every section it navigates to, ⌘1…⌘N in
         // catalog order. Bindings stay literal: the gate reads them

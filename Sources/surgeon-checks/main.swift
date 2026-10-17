@@ -74,6 +74,7 @@ let registry: [CheckSet<SurgeonChecks>] = [
         SurgeonChecks.__hardeningCheckSet,
         SurgeonChecks.__plasticCodingCheckSet,
         SurgeonChecks.__photoGuardCheckSet,
+        SurgeonChecks.__deviceRegistryCheckSet,
 ]
 
 var totalExecuted = 0

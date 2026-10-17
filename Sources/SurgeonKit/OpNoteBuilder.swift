@@ -30,6 +30,11 @@ public struct OpNoteFragments: Sendable, Codable {
     public var postopDiagnosis: String?
     public var laterality: String?
     public var implants: [ImplantRecord]?
+    /// PS-2 — the structured device rows the review surface edits and
+    /// the note renders; they ride the note exactly like every other
+    /// structured field, so signing freezes them with the case. Nil on
+    /// every record and parse from before PS-2 (decodes as nil).
+    public var devices: [DeviceRecord]?
     public var ebmL: Int?
     public var tourniquetMinutes: Int?
     public var complications: String?
@@ -40,6 +45,7 @@ public struct OpNoteFragments: Sendable, Codable {
          postopDiagnosis: String? = nil,
          laterality: String? = nil,
          implants: [ImplantRecord]? = nil,
+         devices: [DeviceRecord]? = nil,
          ebmL: Int? = nil,
          tourniquetMinutes: Int? = nil,
          complications: String? = nil,
@@ -49,6 +55,7 @@ public struct OpNoteFragments: Sendable, Codable {
         self.postopDiagnosis = postopDiagnosis
         self.laterality = laterality
         self.implants = implants
+        self.devices = devices
         self.ebmL = ebmL
         self.tourniquetMinutes = tourniquetMinutes
         self.complications = complications
@@ -66,11 +73,34 @@ public struct OpNote: Sendable, Codable, Equatable {
     let procedureName: String
     let laterality: String
     let implants: [ImplantRecord]?
+    /// PS-2 — the structured device rows, frozen with the note at
+    /// signing. Optional so every pre-PS-2 construction site and
+    /// decode stays byte-identical (nil devices = no devices section).
+    let devices: [DeviceRecord]?
     let ebmL: Int?
     let tourniquetMinutes: Int?
     let complications: String
     let dressing: String
     let disposition: String
+    /// `devices` carries a default so every pre-PS-2 construction site
+    /// (the pipeline's field replacements) compiles and behaves
+    /// byte-identically: no devices passed means no devices section.
+    init(preopDiagnosis: String, postopDiagnosis: String, procedureName: String,
+         laterality: String, implants: [ImplantRecord]?, devices: [DeviceRecord]? = nil,
+         ebmL: Int?, tourniquetMinutes: Int?, complications: String,
+         dressing: String, disposition: String) {
+        self.preopDiagnosis = preopDiagnosis
+        self.postopDiagnosis = postopDiagnosis
+        self.procedureName = procedureName
+        self.laterality = laterality
+        self.implants = implants
+        self.devices = devices
+        self.ebmL = ebmL
+        self.tourniquetMinutes = tourniquetMinutes
+        self.complications = complications
+        self.dressing = dressing
+        self.disposition = disposition
+    }
 
     /// Conventional operative-note layout: one labeled line per present
     /// section, ready to paste into an EHR or export as-is.
@@ -87,6 +117,11 @@ public struct OpNote: Sendable, Codable, Equatable {
                 if let manufacturer = implant.manufacturer { fields.append("Manufacturer: \(manufacturer)") }
                 if let lot = implant.lot { fields.append("Lot: \(lot)") }
                 lines.append("Implants: " + fields.joined(separator: "; "))
+            }
+        }
+        if let devices {
+            for device in devices where device.hasRenderableContent {
+                lines.append("Devices: " + device.noteLine)
             }
         }
         if let ebmL { lines.append("EBL: \(ebmL) mL") }
@@ -124,6 +159,7 @@ enum OpNoteBuilder {
             procedureName: procedure.name,
             laterality: laterality,
             implants: (implants?.isEmpty ?? true) ? nil : implants,
+            devices: (dictated.devices?.isEmpty ?? true) ? nil : dictated.devices,
             ebmL: dictated.ebmL,
             tourniquetMinutes: tourniquet,
             complications: dictated.complications ?? notDictated,

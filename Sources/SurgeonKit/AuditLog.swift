@@ -56,11 +56,23 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable, CaseIterable {
     /// completion (mission 4.4). Counts only: cases auto-archived,
     /// cases purged, and the configured day windows.
     case retentionApplied
+<<<<<<< HEAD
     /// Standardized photo capture filed photos under a case's encrypted
     /// custody (PS-3). The entry carries the photo protocol id and the
     /// photo COUNT — labels and counts only; photo bytes, file names,
     /// and patient data never cross into the trail.
     case photosCaptured
+=======
+    /// PS-2 — a device row was recorded into a case's registry (or a
+    /// recorded row superseded by a pre-sign edit). The detail carries
+    /// the record's field count and content hash ONLY — never the
+    /// manufacturer, catalog, lot, or serial values.
+    case deviceRecorded
+    /// PS-2 — the admin console's recall query ran over every case's
+    /// registry (show-only, nothing mutated). One content-free entry
+    /// with the result count.
+    case recallQuery
+>>>>>>> factory/ps2-device-registry
  }
 
 /// One link in the audit hash chain. `detail` carries counts and labels
