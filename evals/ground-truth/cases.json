@@ -1,0 +1,215 @@
+{
+ "attestation": "Every case labels the ENGINE's expected output. Clinical correctness of each label requires certified-coder audit (VERIFICATION-PLAN row 2); until then verifiedBy stays null on every case.",
+ "cases": [
+  {
+   "id": "att-1",
+   "kind": "att",
+   "input": {
+    "defectSizeCM2": 10.0,
+    "siteText": "scalp"
+   },
+   "expected": {
+    "code": "14000"
+   },
+   "source": "AMA CPT ATT guidelines: 10.0 cm2 is the low-tier ceiling",
+   "verifiedBy": null
+  },
+  {
+   "id": "att-2",
+   "kind": "att",
+   "input": {
+    "defectSizeCM2": 10.1,
+    "siteText": "forehead"
+   },
+   "expected": {
+    "code": "14001"
+   },
+   "source": "AMA CPT ATT guidelines: 10.1 opens the high tier",
+   "verifiedBy": null
+  },
+  {
+   "id": "att-3",
+   "kind": "att",
+   "input": {
+    "defectSizeCM2": 10.0,
+    "siteText": "nose"
+   },
+   "expected": {
+    "code": "14020"
+   },
+   "source": "AMA CPT ATT: eyelids/nose/ears/lips family, low tier",
+   "verifiedBy": null
+  },
+  {
+   "id": "att-4",
+   "kind": "att",
+   "input": {
+    "defectSizeCM2": 10.1,
+    "siteText": "lip"
+   },
+   "expected": {
+    "code": "14021"
+   },
+   "source": "AMA CPT ATT: eyelids/nose/ears/lips family, high tier",
+   "verifiedBy": null
+  },
+  {
+   "id": "att-5",
+   "kind": "att",
+   "input": {
+    "defectSizeCM2": 10.0,
+    "siteText": "forearm"
+   },
+   "expected": {
+    "code": "14040"
+   },
+   "source": "AMA CPT ATT: trunk/arms/legs family, low tier",
+   "verifiedBy": null
+  },
+  {
+   "id": "att-6",
+   "kind": "att",
+   "input": {
+    "defectSizeCM2": 30.1,
+    "siteText": "face"
+   },
+   "expected": {
+    "code": "14300"
+   },
+   "source": "AMA CPT ATT: over 30.0 cm2 codes any site",
+   "verifiedBy": null
+  },
+  {
+   "id": "la-1",
+   "kind": "la",
+   "input": {
+    "agent": "Lidocaine (plain)",
+    "concentrationMgPerMl": 10,
+    "volumeMl": 50,
+    "weightKg": 70
+   },
+   "expected": {
+    "verdict": "exceeded"
+   },
+   "source": "500 mg vs 300 mg cap (FDA labeling, plain)",
+   "verifiedBy": null
+  },
+  {
+   "id": "la-2",
+   "kind": "la",
+   "input": {
+    "agent": "Lidocaine + epinephrine",
+    "concentrationMgPerMl": 10,
+    "volumeMl": 45,
+    "weightKg": 70
+   },
+   "expected": {
+    "verdict": "approaching"
+   },
+   "source": "450/490 = 91.8% of 7 mg/kg ceiling (FDA labeling, epi)",
+   "verifiedBy": null
+  },
+  {
+   "id": "la-3",
+   "kind": "la",
+   "input": {
+    "agent": "Lidocaine, tumescent (+ epi)",
+    "concentrationMgPerMl": 5,
+    "volumeMl": 200,
+    "weightKg": 70
+   },
+   "expected": {
+    "verdict": "ok"
+   },
+   "source": "1000 mg vs Klein 35 mg/kg = 2450 mg (JDSON 1990)",
+   "verifiedBy": null
+  },
+  {
+   "id": "la-4",
+   "kind": "la",
+   "input": {
+    "agent": "Bupivacaine (plain)",
+    "concentrationMgPerMl": 2.5,
+    "volumeMl": 20,
+    "weightKg": 50
+   },
+   "expected": {
+    "verdict": "ok"
+   },
+   "source": "50 mg vs min(2.5x50, 175) = 125 mg (FDA labeling)",
+   "verifiedBy": null
+  },
+  {
+   "id": "vte-1",
+   "kind": "vte",
+   "input": {
+    "factors": [
+     "Age 61–74",
+     "Major surgery (> 45 min)"
+    ]
+   },
+   "expected": {
+    "score": 4,
+    "class": "High"
+   },
+   "source": "Caprini 2005 Dis Mon 51(2-3):70-78",
+   "verifiedBy": null
+  },
+  {
+   "id": "vte-2",
+   "kind": "vte",
+   "input": {
+    "factors": []
+   },
+   "expected": {
+    "score": 0,
+    "class": "Low"
+   },
+   "source": "Caprini 2005 band definitions",
+   "verifiedBy": null
+  },
+  {
+   "id": "vte-3",
+   "kind": "vte",
+   "input": {
+    "factors": [
+     "Age 75+",
+     "Prior VTE",
+     "Malignancy (present or prior)"
+    ]
+   },
+   "expected": {
+    "score": 8,
+    "class": "Highest"
+   },
+   "source": "Caprini 2005 weights and >=5 band",
+   "verifiedBy": null
+  },
+  {
+   "id": "nic-1",
+   "kind": "nicotine",
+   "input": {
+    "procedure": "flap/graft",
+    "status": "current nicotine use"
+   },
+   "expected": {
+    "conversationRequired": true
+   },
+   "source": "Nicotine-compromised perfusion risk in elective tissue transfer (ASERF closed-claims literature)",
+   "verifiedBy": null
+  },
+  {
+   "id": "nic-2",
+   "kind": "nicotine",
+   "input": {
+    "procedure": "flap/graft",
+    "status": "none"
+   },
+   "expected": {
+    "conversationRequired": false
+   },
+   "source": "No attested use, no conversation owed",
+   "verifiedBy": null
+  }
+ ]
+}

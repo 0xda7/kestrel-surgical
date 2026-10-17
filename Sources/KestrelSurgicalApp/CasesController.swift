@@ -103,7 +103,6 @@ final class CasesController: ObservableObject {
     /// True when the case store could not be opened (key unavailable).
     var storeUnavailable: Bool { store == nil }
 
-<<<<<<< HEAD
     // MARK: - PS-3: per-case photo custody
 
     /// True when the operator asked for the standardized photo capture
@@ -124,12 +123,10 @@ final class CasesController: ObservableObject {
             caseDirectory: store.directory.appendingPathComponent(caseID, isDirectory: true),
             masterKey: photoMasterKey)
     }
-=======
     /// PS-2 — the app root wires the device registry here: the sign
     /// seam's commit-and-freeze hook. Nil keeps this controller
     /// registry-free (pre-wiring, or a registry that refused its key).
     var commitAndFreezeRegistryAtSign: ((_ caseID: String, _ rows: [DeviceRecord]) -> Void)?
->>>>>>> factory/ps2-device-registry
 
     // MARK: - Loading
 

@@ -559,7 +559,6 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case adminRefreshButton
     case adminRefreshHelp
     case adminGateRefusedTitle
-<<<<<<< HEAD
     // PS-3 — THE EYES: photo protocols + face de-ID.
     case photoClassBreast
     case photoClassRhinoplasty
@@ -607,7 +606,6 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case phiguardPhotoExportHelp
     case phiguardPhotoExportRefusedTitle
     case phiguardPhotoExportDoneFormat
-=======
     // PS-2 — the device registry, the discrepancy re-reader, the recall query
     case devicesHeading
     case devicesIntro
@@ -634,7 +632,6 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case adminRecallEmpty
     case adminRecallResultsFormat
     case menuDeviceReread
->>>>>>> factory/ps2-device-registry
 }
 
 public enum AppChrome {
@@ -1165,7 +1162,6 @@ public enum AppChrome {
             .adminRefreshButton: "Refresh",
             .adminRefreshHelp: "Re-read the audit store and re-verify the chain",
             .adminGateRefusedTitle: "Admin console locked",
-<<<<<<< HEAD
             .photoClassBreast: "Breast",
             .photoClassRhinoplasty: "Rhinoplasty",
             .photoClassFace: "Face",
@@ -1212,7 +1208,6 @@ public enum AppChrome {
             .phiguardPhotoExportHelp: "Export this photo through the walk gate — masked per your decision, or the untouched original after Keep original",
             .phiguardPhotoExportRefusedTitle: "Photo export refused",
             .phiguardPhotoExportDoneFormat: "De-identified copy written — %ld bytes. The export is not filed under the case; it left through the save panel you approved.",
-=======
             // PS-2 — the device registry, the discrepancy re-reader, the recall query
             .devicesHeading: "Implanted devices",
             .devicesIntro: "Every device row rides the note's structured device fields — editable until the signature, frozen with the case after it, and recorded to the encrypted per-case registry as recall insurance.",
@@ -1239,7 +1234,6 @@ public enum AppChrome {
             .adminRecallEmpty: "No matching devices in any case's registry.",
             .adminRecallResultsFormat: "%1$ld matching device(s) across the registries",
             .menuDeviceReread: "Re-read Devices for Discrepancies…",
->>>>>>> factory/ps2-device-registry
         ]
     }
 
