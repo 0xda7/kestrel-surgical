@@ -86,7 +86,7 @@ extension SurgeonChecks {
                     "wizardIdentityPlaceholder", "wizardIdentityNote", "wizardDictationPrompt",
                     "wizardDictationProbe", "wizardDictationNote", "wizardDictationNotReady",
                     "wizardEnginePrompt", "wizardEngineProbe", "wizardEngineReachable",
-                    "wizardEngineNote", "wizardBack", "wizardSkip", "wizardNext",
+                    "wizardEngineNote", "wizardBack", "wizardSkip", "wizardNext", "wizardDone",
                     "helpManualButton", "helpKnownIssuesButton"] {
             XCTAssertEqual(chrome.components(separatedBy: "case \(key)\n").count - 1, 1, "\(key) declared once")
             XCTAssertEqual(chrome.components(separatedBy: ".\(key):").count - 1, 2, "\(key) has EN + ES")

@@ -67,6 +67,7 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case wizardBack
     case wizardSkip
     case wizardNext
+    case wizardDone
     case helpManualButton
     case helpKnownIssuesButton
     case dictateListening
@@ -576,6 +577,7 @@ public enum AppChrome {
             .wizardBack: "Back",
             .wizardSkip: "Skip to end",
             .wizardNext: "Continue",
+            .wizardDone: "Done",
             .helpManualButton: "Open the Operator Manual",
             .helpKnownIssuesButton: "Known Issues",
             .dictateListening: "Listening — recognition is running on this Mac.",
@@ -1056,6 +1058,7 @@ public enum AppChrome {
             .wizardBack: "Atrás",
             .wizardSkip: "Saltar al final",
             .wizardNext: "Continuar",
+            .wizardDone: "Listo",
             .helpManualButton: "Abrir el Manual del Operador",
             .helpKnownIssuesButton: "Problemas conocidos",
             .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",

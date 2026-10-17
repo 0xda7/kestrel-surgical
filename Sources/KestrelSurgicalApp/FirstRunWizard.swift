@@ -111,6 +111,7 @@ final class FirstRunController: ObservableObject {
 struct FirstRunWizardView: View {
     @EnvironmentObject var chrome: ChromeLanguage
     @ObservedObject var controller: FirstRunController
+    @FocusState private var identityFieldFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -189,6 +190,7 @@ struct FirstRunWizardView: View {
                 .font(.body)
             TextField(chrome.s(.wizardIdentityPlaceholder), text: $controller.surgeonName)
                 .textFieldStyle(.roundedBorder)
+                .focused($identityFieldFocused)
             Text(chrome.s(.wizardIdentityNote))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -268,17 +270,15 @@ struct FirstRunWizardView: View {
                 }
                 .foregroundStyle(.secondary)
             }
-            Button(chrome.s(.wizardNext)) {
-                withAnimation {
-                    if let next = FirstRunController.Step(rawValue: controller.step.rawValue + 1) {
-                        controller.step = next
-                    } else {
-                        controller.complete(surgeon: controller.surgeonName)
-                    }
+            Button(controller.step == .engine ? chrome.s(.wizardDone) : chrome.s(.wizardNext)) {
+                identityFieldFocused = false
+                if let next = FirstRunController.Step(rawValue: controller.step.rawValue + 1) {
+                    withAnimation { controller.step = next }
+                } else {
+                    controller.complete(surgeon: controller.surgeonName)
                 }
             }
             .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
         }
         .padding(16)
     }
