@@ -261,6 +261,34 @@ extension SurgeonChecks {
         }
     }
 
+    /// THE MARKER SWEEP — both merge incidents today (Swift markers that
+    /// broke the build; markdown markers inside SECURITY.md that sailed
+    /// through a 532-green gate because nothing compiles markdown) prove
+    /// this check was missing. No conflict marker may exist anywhere in
+    /// Sources/, docs/, or evals/ — Swift, Markdown, JSON, or otherwise.
+    func testNoConflictMarkersAnywhere() throws {
+        let roots = ["Sources", "docs", "evals"]
+        for root in roots {
+            let base = gtRepoRoot.appendingPathComponent(root)
+            guard FileManager.default.fileExists(atPath: base.path) else { continue }
+            var files: [URL] = []
+            if let enumerator = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) {
+                for case let url as URL in enumerator where !url.pathExtension.isEmpty {
+                    files.append(url)
+                }
+            }
+            for file in files {
+                guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+                // Constructed at runtime so this source carries no literal markers.
+                for marker in [String(repeating: "<", count: 7) + " ", String(repeating: ">", count: 7) + " "] {
+                    if text.contains(marker) {
+                        XCTFail("\(root)/\(file.lastPathComponent) carries a conflict marker ('\(marker)'') — an unresolved merge shipped; this is exactly how two defects landed today")
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Suite registration (supervisor-direct, serial build)
     //
     //     SurgeonChecks.__groundTruthCheckSet,
@@ -277,5 +305,6 @@ extension SurgeonChecks {
             .init(name: "testDoseEngineBoundaryAndMonotonicityProperties") { try $0.testDoseEngineBoundaryAndMonotonicityProperties() },
             .init(name: "testGroundTruthCorpusEngineConsistency") { try $0.testGroundTruthCorpusEngineConsistency() },
             .init(name: "testCorpusCarriesHonestAttestation") { try $0.testCorpusCarriesHonestAttestation() },
+            .init(name: "testNoConflictMarkersAnywhere") { try $0.testNoConflictMarkersAnywhere() },
         ])
 }

@@ -79,7 +79,7 @@ The anchor pins shape, not secrecy: anyone with write access to the directory ca
 
 ## Licenses fail open
 
-License validation is offline Ed25519 over a two-line file. Invalid, malformed, expired, or absent licenses degrade to trial — clinical work is never blocked by a licensing fault (E8/S8.2). The validator is check-gated including the tampered-claims case. *(The app-side license surface is future work — see OPERATOR-MANUAL §3.)*
+License validation is offline Ed25519 over a two-line file. Invalid, malformed, expired, or absent licenses degrade to trial — clinical work is never blocked by a licensing fault (E8/S8.2). The validator is check-gated including the tampered-claims case. The app-side surface (Settings ▸ License: import, entitlement, fail-open-to-trial) landed with mission 4.3 and is check-pinned.
 
 ## What this product is not
 

@@ -5,6 +5,33 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc11 — 2026-10-17
+
+The polish pass (533 checks, 0 failures).
+
+### Added
+
+- **The marker sweep** — `GroundTruthChecks.testNoConflictMarkersAnywhere`
+  refuses any conflict marker anywhere in Sources/, docs/, or evals/,
+  any file type. Both of today's merge incidents (Swift markers that
+  broke a build; markdown markers inside SECURITY.md that sailed
+  through a green gate) are now structurally unshippable. The check
+  constructs its marker literals at runtime — its first red was
+  catching itself.
+
+### Fixed
+
+- **Stale shipped documents:** KNOWN-ISSUES rewritten to the current
+  truth (532→533 checks, PS capabilities, verification-plan pointers,
+  engine status); OPERATOR-MANUAL gains the missing sections (safety
+  gates, dose check, device registry + recall, photos + face de-ID,
+  pre-op packet, follow-ups, System Health, first run) and its verify
+  section no longer cites the rc1-era count; SECURITY.md's "license
+  surface is future work" note corrected (landed in 4.3).
+- **Repository hygiene:** all 24 merged mission worktrees removed and
+  every merged factory/* branch deleted — the clutter class that hid
+  yesterday's amended-after-merge losses is gone.
+
 ## 1.0.0-rc10 — 2026-10-17
 
 The Plastic Surgery wave complete + the Ground-Truth pass (532 checks,

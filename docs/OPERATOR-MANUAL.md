@@ -234,6 +234,70 @@ From the repo root:
 swift run surgeon-checks
 ```
 
-179 checks, exit 0. The same command runs in CI on every push; where the
+The current build runs 532 checks (this manual ships in the bundle beside KNOWN-ISSUES; the gate count grows with each release — the number in CHANGELOG is the live one). The same command runs in CI on every push; where the
 NER artifact (§7) is absent, the model-tier checks print an explicit SKIP
 and everything else still runs.
+
+## The safety gates (Review screen)
+
+Three gates ride every note's review, attestable by the surgeon:
+
+- **VTE assessment** — check the patient's Caprini-class factors; the
+  score, class, and a recorded-conversation sentence enter the review.
+  Prophylaxis remains the surgeon of record's decision, stated in the
+  sentence.
+- **Nicotine status** — for elective flap/graft/implant work with
+  attested use, the healing-risk conversation is recorded in the note.
+- **Dose Check…** — the local-anesthetic interlock: agent, weight,
+  concentration, planned volume. The verdict is computed against
+  published ceilings; at 85% it warns with the margin, at the ceiling
+  it REFUSES with every number in the sentence. Copy the sentence into
+  any record — it is selectable text.
+
+## The device registry (Review ▸ Devices; Admin ▸ recall)
+
+Enter implant/device rows before signing (manufacturer, catalog,
+size/profile, lot, serial, side). Rows freeze with the signature. The
+admin console's recall query finds every case matching a manufacturer,
+catalog, lot, or serial — the "which patients?" answer in one query.
+The **discrepancy re-reader** (Review / menu) compares dictation, note
+fields, and registry rows and names any mismatch with both values —
+it surfaces; the surgeon decides.
+
+## Photos (Cases ▸ Photos…)
+
+Standardized per-procedure angle sets (breast, rhinoplasty, face,
+hand). Photos land under the case's encrypted custody as
+de-identified files (angle code + timestamp). Faces are PHI: the PHI
+Guardian's photo walk offers eyes-only or full masking with on-device
+detection, and nothing exports without the walk when faces are
+present. Rejecting a mask restores the original bytes.
+
+## The pre-op packet (Cases ▸ Packet)
+
+From procedure + practice profile: pre-op orders draft, the
+procedure-specific consent draft (aesthetic classes carry the
+expectation language), and the patient instruction sheet in the
+patient's language. Everything is a DRAFT until the surgeon signs;
+unsigned packets refuse export with a named sentence. Simulation-style
+imagery is architecturally barred from consent documents.
+
+## Post-op follow-ups (Cases list)
+
+Per-procedure schedules (touchpoints, drain triggers) show due and
+overdue states — display only. The surgeon attests completed
+touchpoints; red-flag sentences (flap compromise, infection signs)
+exist as escalation prompts to discuss and record — never diagnoses,
+never alarms.
+
+## System Health (Settings ▸ Admin)
+
+EULA consent, case-store custody, battery artifacts, dictation
+readiness, license state, engine reachability — six probes, one
+glance, every sentence copyable. Re-probe on demand.
+
+## First run
+
+The wizard (language → your name → dictation check with the one-click
+OS fix → engine check) runs once, recorded per machine. Settings is
+⌘,. Every error sentence in the app is selectable text.
