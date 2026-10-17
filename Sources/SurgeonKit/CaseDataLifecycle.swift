@@ -870,6 +870,25 @@ public struct CaseDataLifecycle: Sendable {
                     existing += 1
                 }
             }
+            // PS-3: the case's photo custody dies with the case — every
+            // sealed photo under the case's photos/ directory is
+            // overwritten and removed with it (photos never outlive
+            // their case, and never leave its directory).
+            let photosRoot = storeDirectory
+                .appendingPathComponent(id, isDirectory: true)
+                .appendingPathComponent(CasePhotoCustody.photosSubdirectory, isDirectory: true)
+            if FileManager.default.fileExists(atPath: photosRoot.path) {
+                let photoNames = (try? FileManager.default.contentsOfDirectory(atPath: photosRoot.path)) ?? []
+                for photoName in photoNames.sorted() {
+                    let photoURL = photosRoot.appendingPathComponent(photoName)
+                    if FileManager.default.fileExists(atPath: photoURL.path) {
+                        try Self.overwriteThenRemove(photoURL)
+                        existing += 1
+                    }
+                }
+                try? FileManager.default.removeItem(at: photosRoot)
+                try? FileManager.default.removeItem(at: photosRoot.deletingLastPathComponent())
+            }
             guard existing > 0 else {
                 throw CaseDataLifecycleError.refusesWipeOfUnknownCase(id: id)
             }

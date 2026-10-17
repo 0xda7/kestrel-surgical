@@ -114,8 +114,12 @@ final class PHIGuardianController: ObservableObject {
 /// editing, and the recorded decision trail with its deterministic seal.
 struct PHIGuardianWorkspaceView: View {
     @ObservedObject var model: ScribeModel
+    @ObservedObject var cases: CasesController
     @EnvironmentObject var chrome: ChromeLanguage
     @StateObject private var controller = PHIGuardianController()
+    /// PS-3: which walk the Guardian shows — the document walk, or the
+    /// case-photos de-identification walk.
+    @State private var walkingPhotos = false
 
     private static let iso8601UTC: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -125,7 +129,9 @@ struct PHIGuardianWorkspaceView: View {
 
     var body: some View {
         Group {
-            if let walk = model.phiguardWalk {
+            if walkingPhotos {
+                PHIGuardianPhotoWalkView(cases: cases)
+            } else if let walk = model.phiguardWalk {
                 content(walk)
             } else {
                 emptyState
@@ -134,6 +140,20 @@ struct PHIGuardianWorkspaceView: View {
         .frame(minWidth: 760, minHeight: 520)
         .onAppear { controller.load(model.phiguardWalk) }
         .onChange(of: model.phiguardWalk) { controller.load($0) }
+    }
+
+    /// PS-3 — THE EYES: the Guardian's own surface switcher. The
+    /// document walk and the photo walk share the window, the
+    /// vocabulary, and the gate discipline.
+    private var walkSwitcher: some View {
+        Picker(chrome.s(.phiguardTitle), selection: $walkingPhotos) {
+            Text(chrome.s(.phiguardWalkDocumentTab)).tag(false)
+            Text(chrome.s(.phiguardWalkPhotosTab)).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 220)
+        .help(chrome.s(.phiguardPhotosTitle))
     }
 
     // MARK: - Empty state
@@ -148,6 +168,8 @@ struct PHIGuardianWorkspaceView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
+            walkSwitcher
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -181,6 +203,7 @@ struct PHIGuardianWorkspaceView: View {
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.08)))
                     .help(chrome.s(.phiguardReportHeading))
                 Spacer()
+                walkSwitcher
             }
             Text(chrome.s(.phiguardIntro))
                 .font(.callout)

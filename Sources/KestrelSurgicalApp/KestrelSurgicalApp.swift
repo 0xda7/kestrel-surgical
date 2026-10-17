@@ -180,7 +180,7 @@ struct KestrelSurgicalApp: App {
         // One scribe model, one roster, one acceptance gate: the walk is
         // the SAME core pipeline the teaching copy scrubs with.
         WindowGroup("PHI Guardian", id: WorkspaceWindowID.phiguard) {
-            PHIGuardianWorkspaceView(model: model)
+            PHIGuardianWorkspaceView(model: model, cases: cases)
                 .environmentObject(chromeLanguage)
         }
         .defaultSize(width: 1080, height: 760)
