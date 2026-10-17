@@ -137,6 +137,7 @@ extension SurgeonChecks {
             "storeRestored", "caseSecureWiped", "storeSecureWiped", "retentionApplied",
             "photosCaptured",
             "deviceRecorded", "recallQuery",
+            "packetAssembled", "packetSigned", "touchpointAttested",
         ]
         let actual = Set(AuditEventKind.allCases.map(\.rawValue))
         XCTAssertEqual(actual, pinned,
@@ -197,8 +198,14 @@ extension SurgeonChecks {
                 "testBackupRoundTripsThroughRestoreOnARealStore",
             ],
             "caseSecureWiped": ["testWipeCaseRemovesFilesJournalAndManifestRow"],
-            "storeSecureWiped": ["testWholeStoreSecureWipeRemovesEverythingButTheLock"],
             "retentionApplied": ["testRetentionExplicitEnableUsesManifestFactsOnly"],
+            // PS-5 packet writes: internal, driven through the real
+            // store by the agent-packet suite (the packet export
+            // itself rides `exportPerformed` with an artifact label).
+            "packetAssembled": ["testPacketWritesAreAuditedContentFreeThroughTheRealStore"],
+            "packetSigned": ["testPacketWritesAreAuditedContentFreeThroughTheRealStore"],
+            "touchpointAttested": ["testTouchpointAttestationWritesOneContentFreeAuditEntry"],
+            "storeSecureWiped": ["testWholeStoreSecureWipeRemovesEverythingButTheLock"],
             "noteBuilt": ["testAuditStoreRoundTripsAcrossStoreInstances"],
             "photosCaptured": ["testPhotoCustodyNeverTouchesTheAuditTrail"],
             // PS-2 — the registry's two exits: every device record

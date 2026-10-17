@@ -15,6 +15,7 @@ import SwiftUI
 struct MainWindow: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var exporter: NoteExporter
+    @ObservedObject var practice: PracticeSettingsController
     @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.openWindow) private var openWindow
 
@@ -41,7 +42,7 @@ struct MainWindow: View {
     private var currentStep: some View {
         switch model.step {
         case .dictate: DictateView(model: model)
-        case .review: ReviewView(model: model)
+        case .review: ReviewView(model: model, practice: practice)
         case .output: OutputView(model: model, exporter: exporter)
         }
     }

@@ -70,6 +70,18 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable, CaseIterable {
     /// registry (show-only, nothing mutated). One content-free entry
     /// with the result count.
     case recallQuery
+    /// A pre-op packet was assembled from the practice library
+    /// (mission PS-5). Labels and counts only: stable procedure id,
+    /// document count, patient language — never packet content.
+    case packetAssembled
+    /// A surgeon signed a pre-op packet (mission PS-5). Labels only:
+    /// stable procedure id and the signing roster entry's id —
+    /// never a name, never packet content.
+    case packetSigned
+    /// A surgeon attested one completed post-op touchpoint for a
+    /// case (mission PS-5). Labels only: stable procedure id and
+    /// the touchpoint kind — never visit prose, never patient data.
+    case touchpointAttested
  }
 
 /// One link in the audit hash chain. `detail` carries counts and labels

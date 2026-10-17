@@ -57,12 +57,9 @@ Every path data leaves the app writes an entry to a hash-chained log on disk (`~
 | Backup / restored backup | `storeBackedUp`, `storeRestored` | `testBackupAndRestoreExitsAreAuditedEndToEnd`, `testBackupRoundTripsThroughRestoreOnARealStore` |
 | Loopback model traffic / artifact downloads | `modelCall`, `modelDownload` | `testEveryCallCommitsAContentFreeAuditEntry`, `testDownloadAuditIsContentFree` |
 | Secure wipes / retention | `caseSecureWiped`, `storeSecureWiped`, `retentionApplied` | `testWipeCaseRemovesFilesJournalAndManifestRow`, `testWholeStoreSecureWipeRemovesEverythingButTheLock`, `testRetentionExplicitEnableUsesManifestFactsOnly` |
-<<<<<<< HEAD
 | Photo capture (per-case custody) | `photosCaptured` | `testPhotoCustodyNeverTouchesTheAuditTrail` |
-
-=======
+| Pre-op packet writes (assemble / sign) + post-op touchpoint attestation | `packetAssembled`, `packetSigned`, `touchpointAttested` (signed-packet export rides `exportPerformed` with an `artifact=preOpPacket` label) | `testPacketWritesAreAuditedContentFreeThroughTheRealStore`, `testTouchpointAttestationWritesOneContentFreeAuditEntry` |
 | Device registry records / recall query | `deviceRecorded`, `recallQuery` | `testDeviceRecordedAuditEntryIsContentFreeAndChainVerifies`, `testRecallQueryByLotSubstringReturnsExactMatchAndIsAudited` |
->>>>>>> factory/ps2-device-registry
 Entry details are counts and labels only, never note prose, never patient data — judged across every exit family at once, so a new exit kind inherits the discipline automatically (`testEveryExitDetailIsContentFreeLabelsAndCountsOnly`, `testAuditStorePersistsPHIFreeBytesForRealExports`). File exports commit their entry only **after** the bytes landed, so a failed write is never recorded as a performed export (`testExportAuditEntryPreparesThenCommitsAfterWrite`).
 
 Properties (each drill-verified by a check that breaks it on purpose):

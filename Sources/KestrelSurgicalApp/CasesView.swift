@@ -4,19 +4,27 @@
 
 import SurgeonKit
 import SwiftUI
-
 /// The Cases section: the sidebar's front door. Cases grouped by their
 /// one-way lifecycle (draft → signed → archived), search across the
 /// encrypted store (decrypted in memory, nothing indexed on disk),
 /// creation from templates, signing behind the deterministic core's
 /// willingness to build the note, archiving, and read-only views of
 /// frozen cases. Every refusal the store raises shows here verbatim —
-/// the case surface never guesses and never silently resets.
+/// the case surface never guesses and never silently resets. PS-5:
+/// the pre-op packet command assembles from here, and the list shows
+/// each case's follow-up state (show-only).
 struct CasesView: View {
     @ObservedObject var model: ScribeModel
     @ObservedObject var cases: CasesController
     @ObservedObject var workspace: WorkspaceController
+    @ObservedObject var practice: PracticeSettingsController
     @EnvironmentObject var chrome: ChromeLanguage
+    @State private var showPacketSheet = false
+
+    /// The packet command's procedure: the flow's current parse.
+    private var packetProcedure: SurgicalProcedure? {
+        model.parse?.procedure
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,17 +41,34 @@ struct CasesView: View {
         .sheet(isPresented: $cases.showNewCaseSheet) {
             NewCaseSheet(cases: cases, workspace: workspace)
         }
+        .sheet(isPresented: $showPacketSheet) {
+            if let procedure = packetProcedure {
+                PreOpPacketSheet(model: model, practice: practice, procedure: procedure)
+            }
+        }
         .sheet(item: $cases.signTarget) { target in
             SignCaseSheet(cases: cases, target: target)
         }
         .sheet(item: $cases.viewTarget) { record in
-            CaseDetailView(record: record)
+            CaseDetailView(record: record, model: model, cases: cases)
         }
         .sheet(item: $cases.historyTarget) { target in
             CaseHistorySheet(cases: cases, target: target)
         }
         .sheet(isPresented: $cases.showPhotoSheet) {
             PhotoCaptureSheet(cases: cases)
+        }
+        // PS-5 — the show-only follow-up states ride the list: pure
+        // display, recomputed from attested facts whenever the list
+        // or the attestations change. Nothing fires anywhere.
+        .onAppear {
+            cases.refreshFollowUp(attestations: model.followUpAttestations)
+        }
+        .onChange(of: model.followUpAttestations) { _ in
+            cases.refreshFollowUp(attestations: model.followUpAttestations)
+        }
+        .onChange(of: cases.summaries) { _ in
+            cases.refreshFollowUp(attestations: model.followUpAttestations)
         }
     }
 
@@ -71,6 +96,13 @@ struct CasesView: View {
             }
             .disabled(cases.storeUnavailable)
             .help(chrome.s(.photoCaptureIntro))
+            Button {
+                showPacketSheet = true
+            } label: {
+                Label(chrome.s(.packetCommandTitle), systemImage: "clipboard.and.list.bullet")
+            }
+            .disabled(packetProcedure == nil)
+            .help(chrome.s(.packetCommandTitle))
             Button {
                 cases.showNewCaseSheet = true
             } label: {
@@ -139,7 +171,8 @@ struct CasesView: View {
                                 ForEach(rows) { summary in
                                     CaseRow(
                                         summary: summary,
-                                        isCurrent: model.boundCaseID == summary.id)
+                                        isCurrent: model.boundCaseID == summary.id,
+                                        followUpHeadline: cases.followUpHeadlines[summary.id] ?? nil)
                                         .environmentObject(cases)
                                 }
                             }
@@ -166,6 +199,9 @@ private struct CaseRow: View {
     @EnvironmentObject var workspace: WorkspaceController
     let summary: CaseSummary
     let isCurrent: Bool
+    /// PS-5 — the show-only follow-up headline (nil: nothing due or
+    /// overdue, or no schedule for the case's procedure).
+    let followUpHeadline: TouchpointState?
     @EnvironmentObject var cases: CasesController
     @EnvironmentObject var chrome: ChromeLanguage
 
@@ -185,6 +221,15 @@ private struct CaseRow: View {
                 Image(systemName: "pencil.and.list.clipboard")
                     .foregroundStyle(.tint)
                     .help(chrome.s(.casesBound))
+            }
+            if let headline = followUpHeadline {
+                // Show-only state chip: overdue is a state, never an
+                // alarm — nothing fires, nothing schedules itself.
+                Label(headline == .overdue ? chrome.s(.followUpOverdueChip) : chrome.s(.followUpDueChip),
+                      systemImage: headline == .overdue ? "clock.badge.exclamationmark" : "clock.badge.checkmark")
+                    .font(.caption)
+                    .foregroundStyle(headline == .overdue ? .orange : .blue)
+                    .help(chrome.s(.followUpShowOnlyNote))
             }
             Spacer()
             Button(chrome.s(.actionHistory)) { cases.historyTarget = summary }
@@ -459,8 +504,34 @@ private extension CaseDetailView {
 
 private struct CaseDetailView: View {
     let record: CaseRecord
+    @ObservedObject var model: ScribeModel
+    @ObservedObject var cases: CasesController
     @EnvironmentObject var chrome: ChromeLanguage
     @Environment(\.dismiss) private var dismiss
+
+    /// The case's follow-up schedule: re-derived from the stored
+    /// dictation through the real engine; nil when the case's
+    /// procedure carries no schedule (or the case is a draft).
+    private var scheduleResult: Result<FollowUpSchedule, String> {
+        guard let surgeryDate = record.signedAt,
+              let procedureID = ScribeEngine.begin(dictation: record.dictation).procedure?.id else {
+            return .failure("none")
+        }
+        return FollowUpGuardian.schedule(procedureID: procedureID)
+    }
+
+    private var surgeryDate: Date? { record.signedAt }
+
+    private func attestations() -> [TouchpointKind: Date] {
+        model.followUpAttestations[record.id] ?? [:]
+    }
+
+    private func touchpointState(_ touchpoint: Touchpoint) -> TouchpointState? {
+        guard let surgeryDate else { return nil }
+        return FollowUpGuardian.state(of: touchpoint, surgeryDate: surgeryDate,
+                                      attestedAt: attestations()[touchpoint.kind],
+                                      now: Date())
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -497,11 +568,122 @@ private struct CaseDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.green.opacity(0.06)))
                     }
+                    followUpSection
                 }
                 .padding(16)
             }
         }
         .frame(minWidth: 520, idealWidth: 620, minHeight: 420, idealHeight: 520)
+    }
+
+    /// PS-5 — the post-op guardian surface: touchpoints with their
+    /// show-only states, the drain trigger, the photo-diary prompt,
+    /// and the red-flag ESCALATION PROMPTS the surgeon records
+    /// discussing. Show-only: nothing schedules itself here, and no
+    /// prompt claims a diagnosis or reaches a patient.
+    @ViewBuilder
+    private var followUpSection: some View {
+        switch scheduleResult {
+        case .failure:
+            Text(chrome.s(.followUpNoSchedule))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        case .success(let schedule):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(chrome.s(.followUpHeading)).font(.headline)
+                Text(chrome.s(.followUpShowOnlyNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                ForEach(schedule.touchpoints, id: \.kind) { touchpoint in
+                    followUpRow(schedule: schedule, touchpoint: touchpoint)
+                }
+                if let drain = schedule.drainRemovalTrigger {
+                    Text(chrome.s(.followUpDrainHeading)).font(.headline)
+                    Text(drain)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                }
+                if let prompt = schedule.touchpoints.first?.photoPrompt {
+                    Text(chrome.s(.followUpPhotoHeading)).font(.headline)
+                    Text(prompt.prompt)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                }
+                Text(chrome.s(.followUpEscalationHeading)).font(.headline)
+                ForEach(schedule.escalationPrompts) { escalation in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(escalation.title).font(.callout.weight(.semibold))
+                        ForEach(escalation.redFlagLines, id: \.self) { line in
+                            Text(line).font(.callout).textSelection(.enabled)
+                        }
+                        Text(escalation.discussionPrompt)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue.opacity(0.05)))
+        }
+    }
+
+    private func followUpRow(schedule: FollowUpSchedule, touchpoint: Touchpoint) -> some View {
+        HStack(spacing: 10) {
+            Text(touchpointTitle(touchpoint.kind)).font(.callout.weight(.semibold))
+            if let state = touchpointState(touchpoint) {
+                Label(stateTitle(state), systemImage: stateIcon(state))
+                    .font(.caption)
+                    .foregroundStyle(stateColor(state))
+            }
+            Spacer()
+            Button(chrome.s(.followUpRecordButton)) {
+                if case .success(let schedule) = scheduleResult {
+                    model.attestTouchpoint(caseID: record.id,
+                                           procedureID: schedule.procedureID,
+                                           kind: touchpoint.kind)
+                }
+            }
+            .disabled(attestations()[touchpoint.kind] != nil)
+            .help(chrome.s(.followUpRecordButton))
+        }
+    }
+
+    private func touchpointTitle(_ kind: TouchpointKind) -> String {
+        switch kind {
+        case .day1: return chrome.s(.followUpTouchpointDay1)
+        case .week1: return chrome.s(.followUpTouchpointWeek1)
+        case .week6: return chrome.s(.followUpTouchpointWeek6)
+        }
+    }
+
+    private func stateTitle(_ state: TouchpointState) -> String {
+        switch state {
+        case .upcoming: return chrome.s(.followUpStateUpcoming)
+        case .due: return chrome.s(.followUpStateDue)
+        case .overdue: return chrome.s(.followUpStateOverdue)
+        case .attested: return chrome.s(.followUpStateAttested)
+        }
+    }
+
+    private func stateIcon(_ state: TouchpointState) -> String {
+        switch state {
+        case .upcoming: return "clock"
+        case .due: return "clock.badge.checkmark"
+        case .overdue: return "clock.badge.exclamationmark"
+        case .attested: return "checkmark.circle.fill"
+        }
+    }
+
+    private func stateColor(_ state: TouchpointState) -> Color {
+        switch state {
+        case .upcoming: return .secondary
+        case .due: return .blue
+        case .overdue: return .orange
+        case .attested: return .green
+        }
     }
 
     private func section(_ title: String, _ body: String) -> some View {

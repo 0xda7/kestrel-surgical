@@ -56,6 +56,7 @@ let registry: [CheckSet<SurgeonChecks>] = [
         SurgeonChecks.__flowCheckSet,
         SurgeonChecks.__safetyCheckSet,
         SurgeonChecks.__groundTruthCheckSet,
+        SurgeonChecks.__agentPacketCheckSet,
         SurgeonChecks.__nerLinkCheckSet,
         SurgeonChecks.__modelManagerCheckSet,
     SurgeonChecks.__endpointClientCheckSet,

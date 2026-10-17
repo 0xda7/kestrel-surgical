@@ -407,12 +407,17 @@ extension SurgeonChecks {
         let sources = try nerLinkAllSources()
         let production = sources.filter { !$0.name.hasPrefix("surgeon-checks/") }
         let writers = production.filter { $0.text.contains("origin: .modelAssisted") }.map(\.name)
-        // Mission 2.3 truth: TWO legitimate writers, both acceptance-gated —
-        // the link layer (surgeon-ACCEPTED model de-ID candidates) and the
-        // augmentation acceptance stamp (surgeon-ACCEPTED field suggestions,
-        // behind a pipeline-verified override; AgentOutputChecks pins it).
-        XCTAssertEqual(writers, ["SurgeonKit/AgentAugmentation.swift", "SurgeonKit/NERLink.swift"],
-                       "exactly two production files write .modelAssisted, each acceptance-gated: the link layer and the augmentation stamp")
+        // Mission 2.3 truth, extended by PS-5: THREE legitimate
+        // writers, all acceptance-gated — the link layer (surgeon-
+        // ACCEPTED model de-ID candidates), the augmentation
+        // acceptance stamp (surgeon-ACCEPTED field suggestions,
+        // behind a pipeline-verified override; AgentOutputChecks pins
+        // it), and the packet polish stamp (PS-5: PacketProvenance's
+        // own acceptance-gated marker, written only by an explicitly
+        // applied polish suggestion; AgentPacketChecks pins the gate).
+        XCTAssertEqual(writers, ["SurgeonKit/AgentAugmentation.swift", "SurgeonKit/NERLink.swift",
+                                 "SurgeonKit/PreOpPacket.swift"],
+                       "exactly three production files write .modelAssisted, each acceptance-gated: the link layer, the augmentation stamp, and the packet polish stamp")
         // The link layer's writer is acceptance-gated in source: the stamp
         // lives behind resolve's accepted-set check.
         let link = try nerLinkSource("Sources/SurgeonKit/NERLink.swift")

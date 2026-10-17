@@ -18,7 +18,10 @@ struct ReviewView: View {
     @State private var vteFactors: Set<VTERiskGate.Factor> = []
     @State private var nicotineStatus: NicotineGate.Status = .none
     @State private var showingDoseSheet = false
+    // PS-5 — the pre-op packet command (the same sheet Cases opens).
+    @State private var showPacketSheet = false
     @ObservedObject var model: ScribeModel
+    @ObservedObject var practice: PracticeSettingsController
     @EnvironmentObject var chrome: ChromeLanguage
     // PS-2 — the device registry + discrepancy re-reader surface state.
     @EnvironmentObject var devices: DevicesController
@@ -30,6 +33,11 @@ struct ReviewView: View {
                     .frame(minWidth: 340, idealWidth: 400, maxWidth: 520)
                 auditPane(parse)
                     .frame(minWidth: 380, maxWidth: .infinity)
+            }
+            .sheet(isPresented: $showPacketSheet) {
+                if let procedure = model.parse?.procedure {
+                    PreOpPacketSheet(model: model, practice: practice, procedure: procedure)
+                }
             }
         } else {
             // Unreachable through the navigation gate (review requires a
@@ -75,6 +83,13 @@ struct ReviewView: View {
             if let procedure = model.parse?.procedure {
                 Label(procedure.name, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                Button {
+                    showPacketSheet = true
+                } label: {
+                    Label(chrome.s(.packetCommandTitle), systemImage: "clipboard.and.list.bullet")
+                }
+                .buttonStyle(.borderless)
+                .help(chrome.s(.packetCommandTitle))
             } else {
                 Picker(chrome.s(.fieldProcedure), selection: procedureBinding) {
                     Text(chrome.s(.fieldChoose)).tag("")
