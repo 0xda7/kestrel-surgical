@@ -95,16 +95,10 @@ struct KestrelSurgicalApp: App {
                 // Wave-2 review (F1): one alert surface for the
                 // agent-output gate's boundary refusals (copy /
                 // export / patient sheet), wherever they fired from.
-                .alert(
-                    chromeLanguage.s(.augBoundaryBlockedTitle),
-                    isPresented: Binding(
-                        get: { exporter.gateNotice != nil },
-                        set: { if !$0 { exporter.clearGateNotice() } })
-                ) {
-                    Button("OK") { exporter.clearGateNotice() }
-                } message: {
-                    Text(exporter.gateNotice ?? "")
-                }
+                .inlineNotice(
+                    title: chromeLanguage.s(.augBoundaryBlockedTitle),
+                    message: exporter.gateNotice ?? "",
+                    onDismiss: { exporter.clearGateNotice() })
                 .disabled(eula.showEULA)
                 .overlay {
                     if eula.showEULA {

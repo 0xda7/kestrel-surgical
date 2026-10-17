@@ -102,16 +102,10 @@ struct AdminConsolePaneView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 560)
-        .alert(
-            chrome.s(noticeTitleKey),
-            isPresented: Binding(
-                get: { controller.exportOutcome != nil },
-                set: { if !$0 { controller.exportOutcome = nil } })
-        ) {
-            Button(chrome.s(.recoveryDismiss)) { controller.exportOutcome = nil }
-        } message: {
-            noticeMessage
-        }
+        .inlineNotice(
+            title: chrome.s(noticeTitleKey),
+            message: noticeSentence,
+            onDismiss: { controller.exportOutcome = nil })
     }
 
     /// The export alert's title key — done or refused, from the data.
@@ -122,15 +116,14 @@ struct AdminConsolePaneView: View {
 
     /// The export alert's message — facts composed in the live
     /// language, or the core's sentence verbatim.
-    @ViewBuilder
-    private var noticeMessage: some View {
+    private var noticeSentence: String {
         switch controller.exportOutcome {
         case .done(let files, let path):
-            Text(String(format: chrome.s(.adminExportDoneFormat), files, path))
+            String(format: chrome.s(.adminExportDoneFormat), files, path)
         case .refused(let sentence):
-            Text(sentence)
+            sentence
         case nil:
-            Text("")
+            ""
         }
     }
 

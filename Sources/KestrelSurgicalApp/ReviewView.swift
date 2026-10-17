@@ -12,6 +12,12 @@ import SwiftUI
 /// Engine refusal banners stay in the engine's pinned clinical
 /// vocabulary; every chrome string follows the live language.
 struct ReviewView: View {
+    // PS-1 — the surgeon-attested safety state (VTE factors + nicotine
+    // status). Attested here, computed by the engine, recorded by the
+    // sentences below — never inferred from free text.
+    @State private var vteFactors: Set<VTERiskGate.Factor> = []
+    @State private var nicotineStatus: NicotineGate.Status = .none
+    @State private var showingDoseSheet = false
     @ObservedObject var model: ScribeModel
     @EnvironmentObject var chrome: ChromeLanguage
 
@@ -41,6 +47,7 @@ struct ReviewView: View {
                 procedureSection
                 lateralitySection
                 clinicalEntitySection
+                safetySection
                 fieldRow(chrome.s(.fieldPreop), text: preopBinding)
                 fieldRow(chrome.s(.fieldPostop), text: postopBinding)
                 fieldRow(chrome.s(.fieldEBL), text: eblBinding)
@@ -540,6 +547,61 @@ struct ReviewView: View {
         }
         .padding(16)
     }
+    /// PS-1 — the safety gates: VTE risk class and the nicotine healing
+    /// conversation, attested by the surgeon, computed by the engine,
+    /// recorded as sentences. Plus the local-anesthetic dose tool.
+    @ViewBuilder
+    private var safetySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "shield.lefthalf.filled")
+                    .foregroundStyle(.teal)
+                Text(chrome.s(.safetyTitle))
+                    .font(.headline)
+                Spacer()
+                Button(chrome.s(.safetyDoseTool)) { showingDoseSheet = true }
+                    .buttonStyle(.bordered)
+            }
+            .sheet(isPresented: $showingDoseSheet) {
+                LADoseSheet()
+                    .environmentObject(chrome)
+            }
+            if !vteFactors.isEmpty {
+                Text(VTERiskGate.sentence(score: VTERiskGate.score(vteFactors)))
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(VTERiskGate.Factor.allCases), id: \.id) { factor in
+                Toggle(isOn: binding(for: factor)) {
+                    Text("\(chrome.s(.safetyVTETogglePrefix)) \(factor.rawValue) (\(factor.points) pt)")
+                        .font(.caption)
+                }
+                .toggleStyle(.checkbox)
+            }
+            Picker(chrome.s(.safetyNicotineStatus), selection: $nicotineStatus) {
+                Text(chrome.s(.safetyNicotineNone)).tag(NicotineGate.Status.none)
+                Text(chrome.s(.safetyNicotineCurrent)).tag(NicotineGate.Status.current)
+                Text(chrome.s(.safetyNicotineCessation)).tag(NicotineGate.Status.recentCessation)
+            }
+            .frame(width: 280)
+            let nicotineSentence = NicotineGate.sentence(procedure: .flapOrGraft, status: nicotineStatus)
+            if !nicotineSentence.isEmpty {
+                Text(nicotineSentence)
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func binding(for factor: VTERiskGate.Factor) -> Binding<Bool> {
+        Binding(
+            get: { vteFactors.contains(factor) },
+            set: { if $0 { vteFactors.insert(factor) } else { vteFactors.remove(factor) } })
+    }
+
     /// OpenMed 3 clinical-entity battery (disease/anatomy/chemical):
     /// what the detectors lifted from the dictation, read-only chips
     /// labeled by domain. Candidates for the surgeon's eye — nothing

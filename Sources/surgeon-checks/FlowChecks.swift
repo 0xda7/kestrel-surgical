@@ -169,6 +169,23 @@ extension SurgeonChecks {
         }
     }
 
+    /// THE COPYABILITY DOCTRINE, absolute: the app target contains ZERO
+    /// macOS .alert() calls. Alert text cannot be selected or copied —
+    /// the operator's standing rule ("I need to copy the errors I am
+    /// getting") makes every uncopyable error surface a bug. All
+    /// notices ride the selectable InlineNotice banner instead.
+    func testNoMacOSAlertsAnywhereInApp() throws {
+        let dir = URL(fileURLWithPath: "Sources/KestrelSurgicalApp", isDirectory: true)
+        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertEqual(text.components(separatedBy: ".alert(").count - 1, 0,
+                           "\(file.lastPathComponent) must not use macOS alerts — inline selectable notices only")
+        }
+        let banner = try flowSource("Sources/KestrelSurgicalApp/InlineNotice.swift")
+        XCTAssertTrue(banner.contains(".textSelection(.enabled)"), "the banner is selectable")
+    }
+
     // MARK: - Suite registration (supervisor-direct, serial build)
     //
     //     SurgeonChecks.__flowCheckSet,
@@ -186,5 +203,6 @@ extension SurgeonChecks {
             .init(name: "testErrorSentencesAreSelectable") { try $0.testErrorSentencesAreSelectable() },
             .init(name: "testWizardDoneBehaviorIsPinned") { try $0.testWizardDoneBehaviorIsPinned() },
             .init(name: "testAdminConsoleCarriesSystemHealth") { try $0.testAdminConsoleCarriesSystemHealth() },
+            .init(name: "testNoMacOSAlertsAnywhereInApp") { try $0.testNoMacOSAlertsAnywhereInApp() },
         ])
 }

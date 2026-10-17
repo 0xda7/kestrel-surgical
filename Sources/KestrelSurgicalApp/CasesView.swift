@@ -26,16 +26,10 @@ struct CasesView: View {
             caseList
         }
         .frame(minWidth: 560, minHeight: 480)
-        .alert(
-            chrome.s(.dialogCaseStoreRefused),
-            isPresented: Binding(
-                get: { cases.storeNotice != nil },
-                set: { if !$0 { cases.clearNotice() } })
-        ) {
-            Button("OK") { cases.clearNotice() }
-        } message: {
-            Text(cases.storeNotice ?? "")
-        }
+        .inlineNotice(
+            title: chrome.s(.dialogCaseStoreRefused),
+            message: cases.storeNotice ?? "",
+            onDismiss: { cases.clearNotice() })
         .sheet(isPresented: $cases.showNewCaseSheet) {
             NewCaseSheet(cases: cases, workspace: workspace)
         }

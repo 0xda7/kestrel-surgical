@@ -79,16 +79,10 @@ struct CommsView: View {
             actionBar
         }
         .frame(minWidth: 480, idealWidth: 560, minHeight: 480, idealHeight: 640)
-        .alert(
-            chrome.s(.commsExportFailed),
-            isPresented: Binding(
-                get: { exportError != nil },
-                set: { if !$0 { exportError = nil } })
-        ) {
-            Button("OK") { exportError = nil }
-        } message: {
-            Text(exportError ?? "")
-        }
+        .inlineNotice(
+            title: chrome.s(.commsExportFailed),
+            message: exportError ?? "",
+            onDismiss: { exportError = nil })
     }
 
     // MARK: - Header

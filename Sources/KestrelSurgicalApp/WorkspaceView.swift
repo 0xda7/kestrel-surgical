@@ -146,43 +146,25 @@ struct WorkspaceView: View {
         }
         // A refused restore is told, not silently ignored — the workspace
         // still opens, from the deterministic initial state.
-        .alert(
-            chrome.s(.dialogWorkspaceNotRestored),
-            isPresented: Binding(
-                get: { workspace.restoreNotice != nil },
-                set: { if !$0 { workspace.dismissRestoreNotice() } })
-        ) {
-            Button("OK") { workspace.dismissRestoreNotice() }
-        } message: {
-            Text(workspace.restoreNotice ?? "")
-        }
+        .inlineNotice(
+            title: chrome.s(.dialogWorkspaceNotRestored),
+            message: workspace.restoreNotice ?? "",
+            onDismiss: { workspace.dismissRestoreNotice() })
         // The audit store's refusals surface wherever the surgeon is, not
         // only on the Output step (the menu-driven export paths land here
         // too). Repair is offered exactly when the store proved the damage
         // is the recoverable interrupted-append shape.
-        .alert(
-            chrome.s(.dialogAuditTitle),
-            isPresented: Binding(
-                get: { model.auditNotice != nil },
-                set: { if !$0 { model.clearAuditNotice() } })
-        ) {
-            if model.auditRepairAvailable {
-                Button(chrome.s(.dialogAuditRepair)) { model.repairAuditTrail() }
-            }
-            Button("OK") { model.clearAuditNotice() }
-        } message: {
-            Text(model.auditNotice ?? "")
-        }
-        .alert(
-            chrome.s(.dialogExportFailed),
-            isPresented: Binding(
-                get: { exporter.exportError != nil },
-                set: { if !$0 { exporter.clearExportError() } })
-        ) {
-            Button("OK") { exporter.clearExportError() }
-        } message: {
-            Text(exporter.exportError ?? "")
-        }
+        .inlineNotice(
+            title: chrome.s(.dialogAuditTitle),
+            message: model.auditNotice ?? "",
+            onDismiss: { model.clearAuditNotice() },
+            actions: model.auditRepairAvailable
+                ? [InlineNoticeAction(chrome.s(.dialogAuditRepair)) { model.repairAuditTrail() }]
+                : [])
+        .inlineNotice(
+            title: chrome.s(.dialogExportFailed),
+            message: exporter.exportError ?? "",
+            onDismiss: { exporter.clearExportError() })
         .sheet(isPresented: $exporter.showPatientSheet) {
             if let procedureID = model.parse?.procedure?.id {
                 CommsView(model: model, procedureID: procedureID)

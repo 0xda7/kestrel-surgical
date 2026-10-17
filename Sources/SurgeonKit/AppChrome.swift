@@ -73,6 +73,21 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case healthHeading
     case healthReprobe
     case healthEmpty
+    case laDoseTitle
+    case laDoseDone
+    case laDoseInputs
+    case laDoseAgent
+    case laDoseWeight
+    case laDoseConcentration
+    case laDoseVolume
+    case laDoseVerdict
+    case safetyTitle
+    case safetyVTETogglePrefix
+    case safetyNicotineStatus
+    case safetyDoseTool
+    case safetyNicotineNone
+    case safetyNicotineCurrent
+    case safetyNicotineCessation
     case dictateListening
     case dictatePause
     case dictateResume
@@ -586,6 +601,21 @@ public enum AppChrome {
             .healthHeading: "System Health",
             .healthReprobe: "Re-probe",
             .healthEmpty: "Probing…",
+            .laDoseTitle: "Local Anesthetic Dose Check",
+            .laDoseDone: "Done",
+            .laDoseInputs: "Inputs",
+            .laDoseAgent: "Agent",
+            .laDoseWeight: "Patient weight (kg)",
+            .laDoseConcentration: "Concentration",
+            .laDoseVolume: "Planned volume (mL)",
+            .laDoseVerdict: "Verdict (published ceiling, computed live)",
+            .safetyTitle: "Safety Gates (PS-1)",
+            .safetyVTETogglePrefix: "VTE factor:",
+            .safetyNicotineStatus: "Nicotine status",
+            .safetyDoseTool: "Dose Check…",
+            .safetyNicotineNone: "none attested",
+            .safetyNicotineCurrent: "current use",
+            .safetyNicotineCessation: "cessation < 4 weeks",
             .dictateListening: "Listening — recognition is running on this Mac.",
             .dictatePause: "Pause",
             .dictateResume: "Resume",
@@ -1070,6 +1100,21 @@ public enum AppChrome {
             .healthHeading: "Salud del sistema",
             .healthReprobe: "Volver a comprobar",
             .healthEmpty: "Comprobando…",
+            .laDoseTitle: "Comprobación de dosis de anestésico local",
+            .laDoseDone: "Listo",
+            .laDoseInputs: "Entradas",
+            .laDoseAgent: "Agente",
+            .laDoseWeight: "Peso del paciente (kg)",
+            .laDoseConcentration: "Concentración",
+            .laDoseVolume: "Volumen previsto (mL)",
+            .laDoseVerdict: "Veredicto (techo publicado, calculado en vivo)",
+            .safetyTitle: "Compuertas de seguridad (PS-1)",
+            .safetyVTETogglePrefix: "Factor de TEV:",
+            .safetyNicotineStatus: "Estado de nicotina",
+            .safetyDoseTool: "Comprobación de dosis…",
+            .safetyNicotineNone: "ninguno",
+            .safetyNicotineCurrent: "uso actual",
+            .safetyNicotineCessation: "cesación < 4 semanas",
             .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",
             .dictatePause: "Pausar",
             .dictateResume: "Reanudar",

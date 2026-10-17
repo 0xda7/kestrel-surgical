@@ -5,6 +5,35 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc9 — 2026-10-16
+
+PS-1 Safety Core + the Copyability Doctrine (474 checks, 0 failures).
+
+### Added
+
+- **Local-anesthetic toxicity interlock (Dose Check).** Deterministic
+  dose math against published ceilings (mg/kg with sources, absolute
+  caps, both guards always applied); 85% = APPROACHING with the margin;
+  the ceiling = REFUSED with mg, ceiling, and over-by in the sentence —
+  a refusal that cannot be clicked past into a recording.
+- **VTE risk gate.** Caprini-class scoring over surgeon-attested
+  factors; risk class + recorded conversation; prophylaxis remains the
+  surgeon of record's decision, stated in the sentence.
+- **Nicotine healing gate.** Elective flap/graft/implant + attested
+  nicotine use surfaces the recorded healing-risk conversation.
+- **SafetyChecks (9)** — known-value math pins, ceiling pins verbatim,
+  the 85% threshold, refusal sentences with numbers, VTE bands,
+  nicotine gate semantics, surface pins.
+
+### Changed
+
+- **Zero macOS alerts in the app.** All nine error/notice alerts
+  (admin export, case store, comms export, corpus refusals, boundary
+  gate, knowledge, workspace restore, audit with Repair, export) are
+  now the inline, dismissable, SELECTABLE InlineNotice banner — alert
+  text cannot be copied on macOS, and every error must be copyable.
+  Pinned absolute: no alert calls may return to the app target.
+
 ## 1.0.0-rc8 — 2026-10-16
 
 Pass E — Operator Command (464 checks, 0 failures).

@@ -50,16 +50,10 @@ struct KnowledgeView: View {
             CorpusManagerSheet(corpus: corpus)
                 .environmentObject(chrome)
         }
-        .alert(
-            chrome.s(corpus.refusalMessage?.title ?? .corpusStoreRefusedTitle),
-            isPresented: Binding(
-                get: { corpus.refusalMessage != nil },
-                set: { if !$0 { corpus.refusalMessage = nil } })
-        ) {
-            Button(chrome.s(.recoveryDismiss)) { corpus.refusalMessage = nil }
-        } message: {
-            Text(corpus.refusalMessage?.message ?? "")
-        }
+        .inlineNotice(
+            title: chrome.s(corpus.refusalMessage?.title ?? .corpusStoreRefusedTitle),
+            message: corpus.refusalMessage?.message ?? "",
+            onDismiss: { corpus.refusalMessage = nil })
     }
 
     // MARK: - Header
