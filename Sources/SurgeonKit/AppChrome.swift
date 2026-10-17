@@ -50,6 +50,25 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case dictateOpenDictationSettings
     case clinicalEntitiesHeading
     case clinicalEntitiesNone
+    case wizardTitle
+    case wizardSubtitle
+    case wizardLanguagePrompt
+    case wizardIdentityPrompt
+    case wizardIdentityPlaceholder
+    case wizardIdentityNote
+    case wizardDictationPrompt
+    case wizardDictationProbe
+    case wizardDictationNote
+    case wizardDictationNotReady
+    case wizardEnginePrompt
+    case wizardEngineProbe
+    case wizardEngineReachable
+    case wizardEngineNote
+    case wizardBack
+    case wizardSkip
+    case wizardNext
+    case helpManualButton
+    case helpKnownIssuesButton
     case dictateListening
     case dictatePause
     case dictateResume
@@ -540,6 +559,25 @@ public enum AppChrome {
             .dictateOpenDictationSettings: "Open Dictation Settings…",
             .clinicalEntitiesHeading: "Clinical entities (model-detected, for review)",
             .clinicalEntitiesNone: "None detected — or the model battery is not verified on this machine; the note fields above remain the note's truth.",
+            .wizardTitle: "Welcome to Kestrel Surgical",
+            .wizardSubtitle: "Four quick steps — then the workspace is yours.",
+            .wizardLanguagePrompt: "Choose the app's language (patient documents get their own choice later).",
+            .wizardIdentityPrompt: "Your name, for signing notes and records:",
+            .wizardIdentityPlaceholder: "Dr. …",
+            .wizardIdentityNote: "Recorded on this machine only. The practice roster (Settings ▸ Practice) holds the full team.",
+            .wizardDictationPrompt: "Dictation check: can this Mac transcribe on-device?",
+            .wizardDictationProbe: "Check dictation",
+            .wizardDictationNote: "If not ready: enable Dictation once in System Settings (the button below opens it), then re-check.",
+            .wizardDictationNotReady: "Not ready — enable Apple Dictation once, then re-check.",
+            .wizardEnginePrompt: "AI assist check (optional): is a local engine answering at the pinned endpoint?",
+            .wizardEngineProbe: "Test connection",
+            .wizardEngineReachable: "Engine reachable — model assist is available.",
+            .wizardEngineNote: "The app is fully functional without an engine; assist features simply stay off. Endpoint: http://127.0.0.1:8080/v1",
+            .wizardBack: "Back",
+            .wizardSkip: "Skip to end",
+            .wizardNext: "Continue",
+            .helpManualButton: "Open the Operator Manual",
+            .helpKnownIssuesButton: "Known Issues",
             .dictateListening: "Listening — recognition is running on this Mac.",
             .dictatePause: "Pause",
             .dictateResume: "Resume",
@@ -1001,6 +1039,25 @@ public enum AppChrome {
             .dictateOpenDictationSettings: "Abrir ajustes de Dictado…",
             .clinicalEntitiesHeading: "Entidades clínicas (detectadas por modelo, para revisión)",
             .clinicalEntitiesNone: "Ninguna detectada — o la batería de modelos no está verificada en esta máquina; los campos de la nota siguen siendo su verdad.",
+            .wizardTitle: "Bienvenido a Kestrel Surgical",
+            .wizardSubtitle: "Cuatro pasos rápidos — y el espacio de trabajo es suyo.",
+            .wizardLanguagePrompt: "Elija el idioma de la aplicación (los documentos del paciente se eligen después).",
+            .wizardIdentityPrompt: "Su nombre, para firmar notas y registros:",
+            .wizardIdentityPlaceholder: "Dr. …",
+            .wizardIdentityNote: "Registrado solo en esta máquina. La plantilla del consultorio (Ajustes ▸ Consultorio) guarda el equipo completo.",
+            .wizardDictationPrompt: "Comprobación de dictado: ¿puede este Mac transcribir en el dispositivo?",
+            .wizardDictationProbe: "Comprobar dictado",
+            .wizardDictationNote: "Si no está listo: active Dictado una vez en Ajustes del Sistema (el botón inferior lo abre) y vuelva a comprobar.",
+            .wizardDictationNotReady: "No listo — active Dictado de Apple una vez y vuelva a comprobar.",
+            .wizardEnginePrompt: "Comprobación de asistencia IA (opcional): ¿responde un motor local en el punto fijo?",
+            .wizardEngineProbe: "Probar conexión",
+            .wizardEngineReachable: "Motor accesible — la asistencia de modelo está disponible.",
+            .wizardEngineNote: "La aplicación funciona completamente sin motor; las funciones de asistencia simplemente quedan apagadas. Punto: http://127.0.0.1:8080/v1",
+            .wizardBack: "Atrás",
+            .wizardSkip: "Saltar al final",
+            .wizardNext: "Continuar",
+            .helpManualButton: "Abrir el Manual del Operador",
+            .helpKnownIssuesButton: "Problemas conocidos",
             .dictateListening: "Escuchando — el reconocimiento se ejecuta en esta Mac.",
             .dictatePause: "Pausar",
             .dictateResume: "Reanudar",

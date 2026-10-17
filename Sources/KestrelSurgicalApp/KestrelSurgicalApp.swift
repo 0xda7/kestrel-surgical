@@ -42,6 +42,11 @@ struct KestrelSurgicalApp: App {
     @StateObject private var licenseSurface: LicenseController
     @StateObject private var eula: EULAController
 
+    /// Phase 1 — the first-run wizard: language, identity, dictation
+    /// and engine readiness, recorded per machine. Runs only after the
+    /// EULA gate stands; never nags again once completed.
+    @StateObject private var firstRun: FirstRunController
+
     init() {
         // One scribe model, shared by every window, every menu, and the
         // cases controller — two models would mean two truths. The
@@ -73,6 +78,7 @@ struct KestrelSurgicalApp: App {
         _dataLifecycle = StateObject(wrappedValue: DataLifecycleController(store: store))
         _licenseSurface = StateObject(wrappedValue: LicenseController())
         _eula = StateObject(wrappedValue: EULAController())
+        _firstRun = StateObject(wrappedValue: FirstRunController())
     }
 
     var body: some Scene {
@@ -105,6 +111,20 @@ struct KestrelSurgicalApp: App {
                         ZStack {
                             Rectangle().fill(.quaternary.opacity(0.96))
                             EULASheetView(controller: eula)
+                                .environmentObject(chromeLanguage)
+                                .shadow(radius: 24)
+                        }
+                    }
+                }
+                // Phase 1 — the first-run wizard, gated BEHIND the EULA
+                // (consent first, orientation second). Same overlay
+                // discipline: no window machinery, hit-blocking
+                // backdrop, recorded completion.
+                .overlay {
+                    if !eula.showEULA && firstRun.showWizard {
+                        ZStack {
+                            Rectangle().fill(.quaternary.opacity(0.96))
+                            FirstRunWizardView(controller: firstRun)
                                 .environmentObject(chromeLanguage)
                                 .shadow(radius: 24)
                         }

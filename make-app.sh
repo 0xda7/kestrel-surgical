@@ -64,6 +64,10 @@ cp "$SWIFT_BIN" "$APP/Contents/MacOS/KestrelSurgicalApp"
 cp LICENSE-NOTICE.md "$APP/Contents/Resources/LICENSE-NOTICE.txt"
 # Brand: the app icon ships in the bundle and Info.plist points at it
 cp docs/brand/appicon.icns "$APP/Contents/Resources/appicon.icns"
+# The real documents ship in the bundle: the manual and the honest
+# known-issues list the Help window renders (same bytes as docs/).
+cp docs/OPERATOR-MANUAL.md "$APP/Contents/Resources/OPERATOR-MANUAL.md"
+cp docs/KNOWN-ISSUES.md "$APP/Contents/Resources/KNOWN-ISSUES.md"
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

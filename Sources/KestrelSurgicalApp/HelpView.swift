@@ -14,12 +14,38 @@ import SwiftUI
 struct HelpView: View {
     @EnvironmentObject var chrome: ChromeLanguage
 
+    @State private var showingManual = false
+    @State private var showingKnownIssues = false
+
     private var topics: [HelpTopic] { HelpContent.topics(for: chrome.language) }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Divider()
+            // Phase 1 — the real documents, one click away: the manual
+            // and the known-issues list ship in the bundle (the same
+            // bytes as docs/), selectable text throughout.
+            HStack(spacing: 12) {
+                Button(chrome.s(.helpManualButton)) { showingManual = true }
+                    .buttonStyle(.borderedProminent)
+                Button(chrome.s(.helpKnownIssuesButton)) { showingKnownIssues = true }
+                    .buttonStyle(.bordered)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            Divider()
+            .sheet(isPresented: $showingManual) {
+                DocumentReaderView(
+                    title: chrome.s(.helpManualButton),
+                    markdown: DocumentReaderView.bundled("OPERATOR-MANUAL", ext: "md"))
+            }
+            .sheet(isPresented: $showingKnownIssues) {
+                DocumentReaderView(
+                    title: chrome.s(.helpKnownIssuesButton),
+                    markdown: DocumentReaderView.bundled("KNOWN-ISSUES", ext: "md"))
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(topics, id: \.key) { topic in

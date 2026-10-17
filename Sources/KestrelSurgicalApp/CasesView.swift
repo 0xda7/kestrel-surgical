@@ -159,6 +159,7 @@ struct CasesView: View {
 /// open into the scribe and can be signed; signed cases can be viewed
 /// and archived; archived cases are read-only history.
 private struct CaseRow: View {
+    @EnvironmentObject var workspace: WorkspaceController
     let summary: CaseSummary
     let isCurrent: Bool
     @EnvironmentObject var cases: CasesController
@@ -186,10 +187,15 @@ private struct CaseRow: View {
                 .help(chrome.s(.actionHistory))
             switch summary.status {
             case .draft:
-                Button(chrome.s(.actionOpenInScribe)) { cases.openInScribe(summary) }
+                Button(chrome.s(.actionOpenInScribe)) {
+                    cases.openInScribe(summary)
+                    if !cases.storeUnavailable { workspace.select(.scribe) }
+                }
                     .help(chrome.s(.actionOpenInScribe))
+                    .disabled(cases.storeUnavailable)
                 Button(chrome.s(.actionSign)) { cases.signTarget = summary }
                     .help(chrome.s(.actionSign))
+                    .disabled(cases.storeUnavailable)
             case .signed:
                 Button(chrome.s(.actionView)) { showDetail(summary) }
                     .help(chrome.s(.actionView))

@@ -5,6 +5,31 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc7 — 2026-10-16
+
+Phase 1 — The Human Shell (461 checks, 0 failures).
+
+### Fixed
+
+- **"Open in Scribe" now opens in Scribe.** The button loaded the
+  case into an invisible surface and never switched the tab; it now
+  opens AND navigates, and disables itself with the store's refusal
+  when the case store cannot run.
+
+### Added
+
+- **First-run wizard.** Language → surgeon identity → dictation
+  readiness (with the one-click System Settings fix) → engine
+  reachability (pinned default endpoint). Gated behind the EULA,
+  recorded per machine, never nags; every refusal carries its
+  sentence.
+- **The real documents, in the app.** Help now opens the Operator
+  Manual and an honest Known-Issues list — bundled from docs/ at
+  build time, selectable text, one source of truth.
+- **FlowChecks (6)** — the human-shell armor: CTA navigation pinned
+  to the compound line, Settings scene presence, overlay-not-sheet,
+  wizard gating, bundled documents, chrome parity. Drill-proven red.
+
 ## 1.0.0-rc6 — 2026-10-16
 
 The OpenMed 3 pass (455 checks, 0 failures).
