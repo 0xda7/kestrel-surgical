@@ -45,6 +45,15 @@ do about it. Empty sections mean exactly that — nothing known.
 
 ## Verification debt
 
+## CI
+
+- **GitHub Actions has never run green — billing, not code.** The
+  account's Actions spending limit blocks macOS runners (every badge
+  since rc4 is red-not-running). Fix in GitHub Settings ▸ Billing &
+  plans; the workflow itself is proven correct locally and the gate is
+  fresh-clone green by design.
+
+
 - 532 automated checks ≠ a security audit and ≠ clinical validation.
   The external verification plan (surgeon sign-off, coder κ ≥ 0.8,
   red-team, IEC 62304 review, notarization, human-factors walkthrough,
