@@ -15,8 +15,6 @@ struct ReviewView: View {
     // PS-1 — the surgeon-attested safety state (VTE factors + nicotine
     // status). Attested here, computed by the engine, recorded by the
     // sentences below — never inferred from free text.
-    @State private var vteFactors: Set<VTERiskGate.Factor> = []
-    @State private var nicotineStatus: NicotineGate.Status = .none
     @State private var showingDoseSheet = false
     // PS-5 — the pre-op packet command (the same sheet Cases opens).
     @State private var showPacketSheet = false
@@ -745,8 +743,8 @@ struct ReviewView: View {
                 LADoseSheet()
                     .environmentObject(chrome)
             }
-            if !vteFactors.isEmpty {
-                Text(VTERiskGate.sentence(score: VTERiskGate.score(vteFactors)))
+            if !model.vteFactors.isEmpty {
+                Text(VTERiskGate.sentence(score: VTERiskGate.score(model.vteFactors)))
                     .font(.callout)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -758,13 +756,13 @@ struct ReviewView: View {
                 }
                 .toggleStyle(.checkbox)
             }
-            Picker(chrome.s(.safetyNicotineStatus), selection: $nicotineStatus) {
+            Picker(chrome.s(.safetyNicotineStatus), selection: $model.nicotineStatus) {
                 Text(chrome.s(.safetyNicotineNone)).tag(NicotineGate.Status.none)
                 Text(chrome.s(.safetyNicotineCurrent)).tag(NicotineGate.Status.current)
                 Text(chrome.s(.safetyNicotineCessation)).tag(NicotineGate.Status.recentCessation)
             }
             .frame(width: 280)
-            let nicotineSentence = NicotineGate.sentence(procedure: .flapOrGraft, status: nicotineStatus)
+            let nicotineSentence = NicotineGate.sentence(procedure: .flapOrGraft, status: model.nicotineStatus)
             if !nicotineSentence.isEmpty {
                 Text(nicotineSentence)
                     .font(.callout)
@@ -777,8 +775,8 @@ struct ReviewView: View {
 
     private func binding(for factor: VTERiskGate.Factor) -> Binding<Bool> {
         Binding(
-            get: { vteFactors.contains(factor) },
-            set: { if $0 { vteFactors.insert(factor) } else { vteFactors.remove(factor) } })
+            get: { model.vteFactors.contains(factor) },
+            set: { if $0 { model.vteFactors.insert(factor) } else { model.vteFactors.remove(factor) } })
     }
 
     /// OpenMed 3 clinical-entity battery (disease/anatomy/chemical):

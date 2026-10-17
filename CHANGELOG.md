@@ -5,6 +5,38 @@ outcome-first — the commit history stays in git. The check gate
 (`swift run surgeon-checks`) backs every claim below; its count is the
 number the release shipped with.
 
+## 1.0.0-rc12 — 2026-10-17
+
+The second polish pass: workarounds found and killed; testable by
+others (537 checks, 0 failures).
+
+### Fixed
+
+- **Readiness probes lied under denied permission**: the first-run
+  wizard and System Health hardcoded `.granted`; both now resolve the
+  live microphone+speech permission. Drill-proven red.
+- **Safety attestations evaporated**: VTE factors and nicotine status
+  lived in view `@State`; they are model state now — surviving view
+  remounts, resetting with a case open. "Recorded" is a record.
+- **The entity battery reloaded ~1.8 GB of ONNX weights on every
+  parse**: sessions are cached per detector.
+- **The wizard's surgeon name was dead data**: it now seeds the
+  practice profile when none exists.
+- **The Dose Check was copy-only**: its verdict records a content-free
+  `doseChecked` audit entry (agent, class, mg, ceiling — no patient
+  data), pinned through the real store.
+
+### Added
+
+- **Fresh clones are green by design**: the three dist-bundle checks
+  skip with a printed notice instead of failing (the NER precedent,
+  extended) — third parties run `swift run surgeon-checks` on any
+  clone. README carries the verify-it-yourself section.
+- **Timezone invariance proven**: the full derivation (parse, note,
+  teaching copy, export document) is byte-identical under UTC,
+  Europe/Madrid, and Pacific/Honolulu — byte-exact replay is a
+  cross-machine property, not a single-machine claim.
+
 ## 1.0.0-rc11 — 2026-10-17
 
 The polish pass (533 checks, 0 failures).

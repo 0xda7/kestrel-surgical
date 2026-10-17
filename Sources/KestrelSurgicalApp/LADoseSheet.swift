@@ -20,6 +20,7 @@ struct LADoseSheet: View {
     @State private var weightText = ""
     @State private var concentrationMgPerMl: Double = 10
     @State private var volumeText = ""
+    @State private var recorded = false
 
     private var weightKg: Double { Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     private var volumeMl: Double { Double(volumeText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
@@ -61,6 +62,14 @@ struct LADoseSheet: View {
                 }
                 Section(chrome.s(.laDoseVerdict)) {
                     verdictRow
+                    Button(chrome.s(.laDoseRecord)) { recordVerdict() }
+                        .disabled(recorded)
+                    if recorded {
+                        Text(chrome.s(.laDoseRecorded))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -80,6 +89,24 @@ struct LADoseSheet: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// Record the check as one content-free audit entry — the drug math
+    /// (agent, class, mg, ceiling) is not patient data; no identifiers
+    /// ride the trail. An over-ceiling dose records exactly like the
+    /// rest: the trail proves the check happened; the refusal stands.
+    private func recordVerdict() {
+        let v = verdict
+        let klass: String
+        switch v {
+        case .ok: klass = "ok"
+        case .approaching: klass = "approaching"
+        case .exceeded: klass = "exceeded"
+        }
+        let detail = "agent=\(agent.rawValue);verdict=\(klass);mg=\(Int((concentrationMgPerMl * volumeMl).rounded()));ceiling=\(Int(LocalAnestheticDosing.effectiveCeilingMg(agent: agent, weightKg: weightKg).rounded()))"
+        let store = AuditLogStore(directory: AuditLogStore.defaultDirectory())
+        _ = try? store.append(kind: .doseChecked, timestamp: Date(), detail: detail)
+        recorded = true
     }
 
     private func icon(for v: LocalAnestheticDosing.Verdict) -> String {

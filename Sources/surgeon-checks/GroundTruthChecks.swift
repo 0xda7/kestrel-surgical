@@ -289,6 +289,107 @@ extension SurgeonChecks {
         }
     }
 
+    /// The whole derivation is timezone-invariant: the same dictation
+    /// produces byte-identical parse, note, teaching copy, and export
+    /// document under any system timezone — the property that makes
+    /// byte-exact replay provable on machines other than the one that
+    /// signed the note.
+    func testPipelineOutputIsTimeZoneInvariant() throws {
+        func flow() -> String? {
+            var parse = ScribeEngine.begin(dictation: Self.verboseDictation)
+            parse = ScribeEngine.apply(.setEBL(50), to: parse)
+            parse = ScribeEngine.apply(.setComplications("None"), to: parse)
+            guard case .success(let note) = ScribeEngine.note(from: parse) else { return nil }
+            let (suggestions, _) = ScribeEngine.coding(from: parse)
+            let teaching = ScribeEngine.teachingCopy(from: parse)
+            let document = ScribeEngine.exportDocument(from: parse, approvedCodes: suggestions)
+            return note.renderedPlainText() + "\u{1F}" + teaching.scrubbed + "\u{1F}" + document
+        }
+        setenv("TZ", "UTC", 1); tzset()
+        let utc = try XCTUnwrap(flow(), "flow must run under UTC")
+        setenv("TZ", "Europe/Madrid", 1); tzset()
+        let madrid = try XCTUnwrap(flow(), "flow must run under Europe/Madrid")
+        setenv("TZ", "Pacific/Honolulu", 1); tzset()
+        let honolulu = try XCTUnwrap(flow(), "flow must run under Pacific/Honolulu")
+        XCTAssertEqual(utc, madrid, "parse/note/teaching/document must be identical across timezones")
+        XCTAssertEqual(utc, honolulu, "parse/note/teaching/document must be identical across timezones")
+        setenv("TZ", "UTC", 1); tzset()
+    }
+
+    /// THE WORKAROUND SWEEP (this pass): five reported-as-done behaviors
+    /// that were views over nothing are now real and pinned.
+    func testPolishPromisesAreKept() throws {
+        // 1. Safety attestations are MODEL state (survive remounts, reset
+        //    with a case open) — never view @State that evaporates.
+        let scribe = try gtRead("Sources/KestrelSurgicalApp/ScribeModel.swift")
+        XCTAssertTrue(scribe.contains("@Published var vteFactors"), "attestations live in the model")
+        XCTAssertTrue(scribe.contains("@Published var nicotineStatus"), "nicotine status lives in the model")
+        XCTAssertTrue(scribe.contains("vteFactors = []"), "attestations reset with a case open")
+        let review = try gtRead("Sources/KestrelSurgicalApp/ReviewView.swift")
+        XCTAssertFalse(review.contains("@State private var vteFactors"),
+                       "the review must not own attestation state")
+        // 2. Readiness probes resolve REAL permission — the hardcoded
+        //    `.granted` once reported ready on machines the OS would refuse.
+        for probe in ["Sources/KestrelSurgicalApp/FirstRunWizard.swift",
+                      "Sources/KestrelSurgicalApp/SystemHealthPanel.swift"] {
+            let text = try gtRead(probe)
+            XCTAssertTrue(text.contains("DictationController.currentPermission()"),
+                          "\(probe) resolves real permission")
+            XCTAssertFalse(text.contains("permission: .granted"),
+                           "\(probe) must never assume permission granted")
+        }
+        // 3. The battery caches its ONNX sessions — per-parse construction
+        //    reloaded ~1.8 GB of weights on every fresh parse.
+        let battery = try gtRead("Sources/MedKitNER/ClinicalEntityBattery.swift")
+        XCTAssertTrue(battery.contains("sessionCache") && battery.contains("cachedProvider"),
+                      "sessions are cached across extractions")
+        // 4. The wizard's recorded surgeon name seeds the practice profile.
+        let practice = try gtRead("Sources/KestrelSurgicalApp/PracticeSettingsController.swift")
+        XCTAssertTrue(practice.contains("prefillProfileFromFirstRunIfEmpty"),
+                      "the first-run record is read; the name is not dead data")
+        // 5. The dose check records a content-free audit entry.
+        let sheet = try gtRead("Sources/KestrelSurgicalApp/LADoseSheet.swift")
+        XCTAssertTrue(sheet.contains("recordVerdict") && sheet.contains(".doseChecked"),
+                      "the dose sheet records through the audit store")
+        XCTAssertTrue(sheet.contains(".textSelection(.enabled)"),
+                      "the recorded sentence is copyable")
+    }
+
+    /// The recorded dose entry is content-free by construction, proven
+    /// through the real store: labels and drug math only.
+    func testDoseCheckRecordingIsContentFree() throws {
+        let world = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dose-audit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: world, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: world) }
+        let store = AuditLogStore(directory: world)
+        let detail = "agent=Lidocaine (plain);verdict=exceeded;mg=500;ceiling=300"
+        try store.append(kind: .doseChecked, timestamp: Date(timeIntervalSince1970: 1_800_000_000),
+                         detail: detail)
+        guard case .success(let loaded) = store.load() else {
+            XCTFail("the dose entry must persist and reload"); return
+        }
+        let entry = loaded.log.entries.first
+        XCTAssertEqual(entry?.kind.rawValue, "doseChecked")
+        XCTAssertEqual(entry?.detail, detail)
+        for banned in ["patient", "name=", "MRN", "DOB"] {
+            XCTAssertFalse((entry?.detail ?? "").localizedCaseInsensitiveContains(banned),
+                           "dose entries carry drug math, never patient data")
+        }
+    }
+
+    /// A fresh clone runs the full gate GREEN: the three dist-bundle
+    /// checks skip with a loud notice instead of failing (the NER
+    /// precedent, extended) — third-party verification must not trip
+    /// over untracked build output.
+    func testFreshCloneGateIsGreenByDesign() throws {
+        let release = try gtRead("Sources/surgeon-checks/ReleaseChecks.swift")
+        XCTAssertEqual(release.components(separatedBy: "fresh-clone friendly").count - 1, 3,
+                       "all three dist checks skip loudly on a fresh clone")
+        XCTAssertFalse(release.contains("XCTFail(\"missing"),
+                       "an absent bundle is a skip, never a red gate")
+    }
+
     // MARK: - Suite registration (supervisor-direct, serial build)
     //
     //     SurgeonChecks.__groundTruthCheckSet,
@@ -306,5 +407,9 @@ extension SurgeonChecks {
             .init(name: "testGroundTruthCorpusEngineConsistency") { try $0.testGroundTruthCorpusEngineConsistency() },
             .init(name: "testCorpusCarriesHonestAttestation") { try $0.testCorpusCarriesHonestAttestation() },
             .init(name: "testNoConflictMarkersAnywhere") { try $0.testNoConflictMarkersAnywhere() },
+            .init(name: "testPipelineOutputIsTimeZoneInvariant") { try $0.testPipelineOutputIsTimeZoneInvariant() },
+            .init(name: "testPolishPromisesAreKept") { try $0.testPolishPromisesAreKept() },
+            .init(name: "testDoseCheckRecordingIsContentFree") { try $0.testDoseCheckRecordingIsContentFree() },
+            .init(name: "testFreshCloneGateIsGreenByDesign") { try $0.testFreshCloneGateIsGreenByDesign() },
         ])
 }

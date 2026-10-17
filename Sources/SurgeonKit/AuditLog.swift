@@ -70,6 +70,11 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable, CaseIterable {
     /// registry (show-only, nothing mutated). One content-free entry
     /// with the result count.
     case recallQuery
+    /// A local-anesthetic dose check was run and its verdict recorded
+    /// (PS-1 polish). Labels and numbers only: agent name, verdict
+    /// class, mg, and ceiling — the numbers are the drug math, never
+    /// patient data; no patient identifier rides the entry.
+    case doseChecked
     /// A pre-op packet was assembled from the practice library
     /// (mission PS-5). Labels and counts only: stable procedure id,
     /// document count, patient language — never packet content.

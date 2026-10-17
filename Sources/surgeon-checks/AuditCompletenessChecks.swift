@@ -138,6 +138,7 @@ extension SurgeonChecks {
             "photosCaptured",
             "deviceRecorded", "recallQuery",
             "packetAssembled", "packetSigned", "touchpointAttested",
+            "doseChecked",
         ]
         let actual = Set(AuditEventKind.allCases.map(\.rawValue))
         XCTAssertEqual(actual, pinned,
@@ -211,6 +212,7 @@ extension SurgeonChecks {
             // PS-2 — the registry's two exits: every device record
             // event, and the show-only recall query over all cases.
             "deviceRecorded": ["testDeviceRecordedAuditEntryIsContentFreeAndChainVerifies"],
+            "doseChecked": ["testDoseCheckRecordingIsContentFree"],
             "recallQuery": ["testRecallQueryByLotSubstringReturnsExactMatchAndIsAudited"],
             // Reserved vocabulary, written by no product path — pinned by
             // the source scan right below, not by a driving check.

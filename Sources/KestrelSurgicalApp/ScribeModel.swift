@@ -29,6 +29,14 @@ final class ScribeModel: ObservableObject {
     /// is the whole truth (capability degrades, never correctness).
     @Published private(set) var clinicalEntities: [ClinicalEntityCandidate] = []
 
+    /// PS-1 safety attestations — the surgeon-owned state the gates
+    /// compute from. Owned HERE (not view @State) so attestations
+    /// survive view remounts and ride the case lifecycle: reset with a
+    /// case open, rendered by the review's safety section, and their
+    /// sentences are the note's recorded conversation.
+    @Published var vteFactors: Set<VTERiskGate.Factor> = []
+    @Published var nicotineStatus: NicotineGate.Status = .none
+
     /// Codes approved on the review screen. Kept a subset of the codes the
     /// current parse still suggests, so an approval always names a code the
     /// core actually stands behind.
@@ -468,6 +476,8 @@ final class ScribeModel: ObservableObject {
         approvedCodes = []
         clearDeIdSuggestions()
         clearAugmentation()
+        vteFactors = []
+        nicotineStatus = .none
         clearLateralityConfirmation()
         history.reset()
         _ = history.push(previous)

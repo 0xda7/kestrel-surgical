@@ -144,11 +144,26 @@ public enum ClinicalEntityBattery {
     /// candidates from that domain — capability degrades, never
     /// correctness. Output is deduplicated and sorted: deterministic
     /// for a deterministic input.
-    public static func extract(from text: String) -> [ClinicalEntityCandidate] {
+    /// Loaded sessions, cached per detector directory: the three
+    /// artifacts total ~1.8 GB — constructing sessions per extraction
+    /// re-mapped all of it on every fresh parse (a multi-second UI
+    /// stall shipped as a feature). Cache once, reuse forever.
+    @MainActor private static var sessionCache: [String: OnnxNERProvider] = [:]
+    private static let cacheLock = NSLock()
+
+    @MainActor static func cachedProvider(for directory: URL) -> OnnxNERProvider? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        if let hit = sessionCache[directory.path] { return hit }
+        guard let provider = try? OnnxNERProvider(directory: directory) else { return nil }
+        sessionCache[directory.path] = provider
+        return provider
+    }
+
+    @MainActor public static func extract(from text: String) -> [ClinicalEntityCandidate] {
         guard allVerified() else { return [] }
         var out: Set<ClinicalEntityCandidate> = []
         for detector in detectors {
-            guard let provider = try? OnnxNERProvider(directory: detector.directory) else { continue }
+            guard let provider = cachedProvider(for: detector.directory) else { continue }
             for span in provider.findPII(text) {
                 out.insert(ClinicalEntityCandidate(domain: detector.domain, text: span.text))
             }

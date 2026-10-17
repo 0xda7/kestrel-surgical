@@ -59,17 +59,21 @@ final class SystemHealthController: ObservableObject {
                        sentence: batteryOK ? "OpenMed 3 battery verified (disease/anatomy/chemical)."
                                            : "Battery not verified: \(failed.joined(separator: ", ")) — assist chips stay off, the deterministic floor is unaffected."))
 
-        // 4. Dictation — on-device speech ready?
+        // 4. Dictation — on-device speech ready? (permission resolved
+        // LIVE, never assumed; the row lands when the async answer does)
         let recognizer = SFSpeechRecognizer()
-        let readiness = DictationAvailability.readiness(
-            permission: .granted,
-            onDeviceSupported: recognizer?.supportsOnDeviceRecognition ?? false,
-            recognizerPresent: recognizer != nil)
-        let dictationOK: Bool
-        if case .ready = readiness { dictationOK = true } else { dictationOK = false }
-        out.append(Row(id: "dictation", ok: dictationOK,
-                       sentence: dictationOK ? "On-device dictation ready."
-                                                 : "Dictation not ready — enable Apple Dictation once (System Settings ▸ Keyboard ▸ Dictation), then re-probe."))
+        Task { @MainActor in
+            let permission = await DictationController.currentPermission()
+            let readiness = DictationAvailability.readiness(
+                permission: permission,
+                onDeviceSupported: recognizer?.supportsOnDeviceRecognition ?? false,
+                recognizerPresent: recognizer != nil)
+            var ok = false
+            if case .ready = readiness { ok = true }
+            self.rows.append(Row(id: "dictation", ok: ok,
+                                 sentence: ok ? "On-device dictation ready (permission granted)."
+                                              : "Dictation not ready — permission or the on-device speech model (System Settings ▸ Keyboard ▸ Dictation), then re-probe."))
+        }
 
         // 5. License — trial or licensed, honestly stated.
         let inspection = LicenseValidator.inspect(

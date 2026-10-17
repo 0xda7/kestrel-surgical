@@ -8,7 +8,24 @@ copyright holder, source) with the Kestrel Engineer engine — it shares no
 code dependency, no package, no process, and no brand surface with it.
 See `adr/ADR-003-new-repo-product-separation.md`.
 
-## What is real today (2026-10-15)
+
+## Verify it yourself (third parties)
+
+```bash
+git clone <this repo> && cd kestrel-surgical
+swift run surgeon-checks        # 530+ checks; model-artifact checks SKIP loudly on machines without them
+```
+
+A fresh clone is green by design: the dist-bundle checks (untracked
+build output) skip with a printed notice, exactly like the ONNX-artifact
+checks. What the green gate proves — and what it cannot — is written in
+`docs/VERIFICATION-PLAN.md`; every clinical constant's primary citation
+and (unsigned) verification status is in
+`docs/CLINICAL-CONSTANTS-TRACEABILITY.md`. The labeled engine fixtures
+live in `evals/ground-truth/cases.json`, each `verifiedBy: null` until
+a certified audit signs them.
+
+## What is real today (2026-10-17, rc11)
 
 A complete, working Mac app (`swift run KestrelSurgicalApp`, or the built
 `Kestrel Surgical.app`) on top of a deterministic, check-gated core:

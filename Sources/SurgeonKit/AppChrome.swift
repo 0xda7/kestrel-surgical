@@ -81,6 +81,8 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case laDoseConcentration
     case laDoseVolume
     case laDoseVerdict
+    case laDoseRecord
+    case laDoseRecorded
     case safetyTitle
     case safetyVTETogglePrefix
     case safetyNicotineStatus
@@ -734,6 +736,8 @@ public enum AppChrome {
             .laDoseConcentration: "Concentration",
             .laDoseVolume: "Planned volume (mL)",
             .laDoseVerdict: "Verdict (published ceiling, computed live)",
+            .laDoseRecord: "Record this check",
+            .laDoseRecorded: "Recorded — the verdict is in the audit trail (content-free: agent, verdict, mg, ceiling).",
             .safetyTitle: "Safety Gates (PS-1)",
             .safetyVTETogglePrefix: "VTE factor:",
             .safetyNicotineStatus: "Nicotine status",
@@ -1357,6 +1361,8 @@ public enum AppChrome {
             .laDoseConcentration: "Concentración",
             .laDoseVolume: "Volumen previsto (mL)",
             .laDoseVerdict: "Veredicto (techo publicado, calculado en vivo)",
+            .laDoseRecord: "Registrar esta comprobación",
+            .laDoseRecorded: "Registrado — el veredicto está en la pista de auditoría (sin datos: agente, veredicto, mg, techo).",
             .safetyTitle: "Compuertas de seguridad (PS-1)",
             .safetyVTETogglePrefix: "Factor de TEV:",
             .safetyNicotineStatus: "Estado de nicotina",

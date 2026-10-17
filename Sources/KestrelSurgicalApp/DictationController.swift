@@ -205,6 +205,14 @@ final class DictationController: ObservableObject {
     /// Probe both permissions, prompting only where the system still
     /// allows a prompt, then combine: dictation needs the microphone AND
     /// the speech recognizer, so any denial/refusal refuses both.
+    /// The real permission truth for any readiness probe (first-run
+    /// wizard, System Health): microphone AND speech, resolved live —
+    /// never assumed. Probing with `.granted` hardcoded once reported
+    /// "ready" on machines where the OS would refuse.
+    static func currentPermission() async -> DictationPermission {
+        await resolvePermission()
+    }
+
     private static func resolvePermission() async -> DictationPermission {
         let microphone = await resolveMicrophonePermission()
         let speech = await resolveSpeechPermission()

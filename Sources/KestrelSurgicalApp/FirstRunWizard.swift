@@ -73,15 +73,19 @@ final class FirstRunController: ObservableObject {
     /// table the Dictate surface uses.
     func probeDictation() {
         let recognizer = SFSpeechRecognizer()
-        let verdict = DictationAvailability.readiness(
-            permission: .granted,
-            onDeviceSupported: recognizer?.supportsOnDeviceRecognition ?? false,
-            recognizerPresent: recognizer != nil)
-        if case .ready = verdict {
-            dictationVerdict = "OK"
-        } else {
-            dictationVerdict = nil
-            dictationNotReady = true
+        Task { @MainActor in
+            let permission = await DictationController.currentPermission()
+            let verdict = DictationAvailability.readiness(
+                permission: permission,
+                onDeviceSupported: recognizer?.supportsOnDeviceRecognition ?? false,
+                recognizerPresent: recognizer != nil)
+            if case .ready = verdict {
+                self.dictationVerdict = "OK"
+                self.dictationNotReady = false
+            } else {
+                self.dictationVerdict = nil
+                self.dictationNotReady = true
+            }
         }
     }
 

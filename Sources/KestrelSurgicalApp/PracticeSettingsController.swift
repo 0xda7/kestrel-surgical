@@ -16,6 +16,23 @@ import SurgeonKit
 /// Keychain refusal means no store — the Practice tab shows the
 /// refusal and the product runs without a roster (today's behavior).
 final class PracticeSettingsController: ObservableObject {
+
+    /// The first-run wizard's promise, kept: if no practice profile
+    /// exists yet and the wizard recorded a surgeon name, that name
+    /// seeds the profile — the recorded name was dead data until this
+    /// wiring; now it is the profile's first draft (editable, like
+    /// everything else).
+    private static func prefillProfileFromFirstRunIfEmpty() {
+        let recordURL = EULAAcceptanceStore.defaultDirectory()
+            .appendingPathComponent("first-run-complete.json")
+        guard let data = try? Data(contentsOf: recordURL),
+              let record = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              let surgeon = record["surgeon"], !surgeon.isEmpty else { return }
+        guard let key = try? PracticeStoreKeychain.loadOrCreateKey() else { return }
+        let store = PracticeSettingsStore(directory: PracticeSettingsStore.defaultDirectory(), key: key)
+        guard (try? store.loadProfile()) == nil else { return }
+        try? store.saveProfile(PracticeProfile(name: surgeon, contact: ""))
+    }
     /// The practice profile (nil when none was saved or the store is
     /// unavailable).
     @Published private(set) var profile: PracticeProfile?
@@ -33,6 +50,7 @@ final class PracticeSettingsController: ObservableObject {
     let store: PracticeSettingsStore?
 
     init(store injected: PracticeSettingsStore? = nil) {
+        Self.prefillProfileFromFirstRunIfEmpty()
         if let injected {
             store = injected
         } else {
