@@ -56,6 +56,15 @@ public enum AuditEventKind: String, Sendable, Codable, Equatable, CaseIterable {
     /// completion (mission 4.4). Counts only: cases auto-archived,
     /// cases purged, and the configured day windows.
     case retentionApplied
+    /// PS-2 — a device row was recorded into a case's registry (or a
+    /// recorded row superseded by a pre-sign edit). The detail carries
+    /// the record's field count and content hash ONLY — never the
+    /// manufacturer, catalog, lot, or serial values.
+    case deviceRecorded
+    /// PS-2 — the admin console's recall query ran over every case's
+    /// registry (show-only, nothing mutated). One content-free entry
+    /// with the result count.
+    case recallQuery
  }
 
 /// One link in the audit hash chain. `detail` carries counts and labels

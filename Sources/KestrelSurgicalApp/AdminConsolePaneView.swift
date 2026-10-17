@@ -89,6 +89,11 @@ final class AdminConsoleController: ObservableObject {
 /// trail's own labels render verbatim as data.
 struct AdminConsolePaneView: View {
     @EnvironmentObject var chrome: ChromeLanguage
+    /// PS-2 — the device registry's controller (recall query + shared
+    /// store), injected by the Settings scene.
+    @EnvironmentObject var devices: DevicesController
+    /// The recall query's one field.
+    @State private var recallQuery = ""
     @StateObject private var controller = AdminConsoleController()
 
     var body: some View {
@@ -156,6 +161,7 @@ struct AdminConsolePaneView: View {
                     SystemHealthPanel()
                     healthSection(report.health)
                     statsSection(report.stats)
+                    recallSection()
                     viewerSection(report.rows)
                 }
                 .padding(16)
@@ -278,6 +284,62 @@ struct AdminConsolePaneView: View {
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.03)))
+                }
+            }
+        }
+    }
+
+    // MARK: PS-2 — The recall query (the FDA-recall answer machine)
+
+    /// One field over every case's device registry: which cases carry
+    /// a device matching any part of a manufacturer, catalog number,
+    /// lot, or serial number. Show-only; the query lands exactly one
+    /// content-free `recallQuery` audit entry (result count); results
+    /// and refusals render verbatim as selectable data.
+    private func recallSection() -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(chrome.s(.adminRecallHeading))
+                .font(.headline)
+            Text(chrome.s(.adminRecallIntro))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TextField(chrome.s(.adminRecallField), text: $recallQuery)
+                    .textFieldStyle(.roundedBorder)
+                Button(chrome.s(.adminRecallButton)) {
+                    devices.runRecall(query: recallQuery)
+                }
+                .help(chrome.s(.adminRecallHelp))
+            }
+            if let refusal = devices.recallRefusal {
+                Text(refusal)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let hits = devices.recallHits {
+                Text(String(format: chrome.s(.adminRecallResultsFormat), hits.count))
+                    .font(.callout)
+                if hits.isEmpty {
+                    Text(chrome.s(.adminRecallEmpty))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(hits) { hit in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hit.caseID)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                            Text(hit.summaryLine)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.03)))
+                    }
                 }
             }
         }

@@ -539,6 +539,32 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case adminRefreshButton
     case adminRefreshHelp
     case adminGateRefusedTitle
+    // PS-2 — the device registry, the discrepancy re-reader, the recall query
+    case devicesHeading
+    case devicesIntro
+    case devicesEmptyNote
+    case devicesFrozenNote
+    case devicesAddButton
+    case devicesManufacturerField
+    case devicesCatalogField
+    case devicesSizeProfileField
+    case devicesLotField
+    case devicesSerialField
+    case devicesSideField
+    case devicesSideNone
+    case devicesSiteField
+    case devicesRereadHeading
+    case devicesRereadButton
+    case devicesRereadHelp
+    case devicesRereadNote
+    case adminRecallHeading
+    case adminRecallIntro
+    case adminRecallField
+    case adminRecallButton
+    case adminRecallHelp
+    case adminRecallEmpty
+    case adminRecallResultsFormat
+    case menuDeviceReread
 }
 
 public enum AppChrome {
@@ -1049,6 +1075,32 @@ public enum AppChrome {
             .adminRefreshButton: "Refresh",
             .adminRefreshHelp: "Re-read the audit store and re-verify the chain",
             .adminGateRefusedTitle: "Admin console locked",
+            // PS-2 — the device registry, the discrepancy re-reader, the recall query
+            .devicesHeading: "Implanted devices",
+            .devicesIntro: "Every device row rides the note's structured device fields — editable until the signature, frozen with the case after it, and recorded to the encrypted per-case registry as recall insurance.",
+            .devicesEmptyNote: "No device rows yet. Add one when the device is opened — manufacturer, catalog, size, lot, serial, side, and site are the fields a recall notice asks for.",
+            .devicesFrozenNote: "Device rows freeze with the signature — after signing they are immutable, exactly like the signed note.",
+            .devicesAddButton: "Add Device",
+            .devicesManufacturerField: "Manufacturer",
+            .devicesCatalogField: "Catalog number",
+            .devicesSizeProfileField: "Size or profile",
+            .devicesLotField: "Lot",
+            .devicesSerialField: "Serial number",
+            .devicesSideField: "Side",
+            .devicesSideNone: "None",
+            .devicesSiteField: "Site",
+            .devicesRereadHeading: "Discrepancy re-reader",
+            .devicesRereadButton: "Re-read for discrepancies",
+            .devicesRereadHelp: "Compare the dictation, the note's device fields, and the registry rows — mismatches surface as sentences; nothing is ever auto-corrected",
+            .devicesRereadNote: "Deterministic rules, run entirely on this Mac: every mismatch names both values and both sources. The re-reader surfaces; the surgeon decides.",
+            .adminRecallHeading: "Recall query",
+            .adminRecallIntro: "One field over every case's device registry — any part of a manufacturer, catalog number, lot, or serial number. Show-only; the one audit entry it writes carries the result count and nothing else.",
+            .adminRecallField: "Manufacturer, catalog, lot, or serial — any part",
+            .adminRecallButton: "Search registries",
+            .adminRecallHelp: "Search every case's device registry and list the matching cases and devices",
+            .adminRecallEmpty: "No matching devices in any case's registry.",
+            .adminRecallResultsFormat: "%1$ld matching device(s) across the registries",
+            .menuDeviceReread: "Re-read Devices for Discrepancies…",
         ]
     }
 
@@ -1522,6 +1574,32 @@ public enum AppChrome {
             .workbenchApprovedCountFormat: "Códigos aprobados: %d",
             .workbenchExportClaimBundle: "Exportar paquete de reclamación…",
             .workbenchExportClaimBundleHelp: "Exportar los códigos aprobados con su justificación como paquete de reclamación auditado",
+            // PS-2 — el registro de dispositivos, el relector de discrepancias, la consulta de retiro
+            .devicesHeading: "Dispositivos implantados",
+            .devicesIntro: "Cada fila de dispositivo viaja en los campos estructurados de la nota — editable hasta la firma, congelada con el caso después, y registrada en el registro cifrado por caso como seguro de retiro.",
+            .devicesEmptyNote: "Aún no hay filas de dispositivos. Añada una al abrir el dispositivo — fabricante, catálogo, tamaño, lote, serie, lado y localización son los datos que pide un aviso de retiro.",
+            .devicesFrozenNote: "Las filas de dispositivos se congelan con la firma — tras firmar son inmutables, exactamente como la nota firmada.",
+            .devicesAddButton: "Añadir dispositivo",
+            .devicesManufacturerField: "Fabricante",
+            .devicesCatalogField: "Número de catálogo",
+            .devicesSizeProfileField: "Tamaño o perfil",
+            .devicesLotField: "Lote",
+            .devicesSerialField: "Número de serie",
+            .devicesSideField: "Lado",
+            .devicesSideNone: "Ninguno",
+            .devicesSiteField: "Localización",
+            .devicesRereadHeading: "Relector de discrepancias",
+            .devicesRereadButton: "Releer discrepancias",
+            .devicesRereadHelp: "Comparar el dictado, los campos de dispositivos de la nota y las filas del registro — las discrepancias aparecen como frases; nada se corrige automáticamente",
+            .devicesRereadNote: "Reglas deterministas, ejecutadas por completo en este Mac: cada discrepancia nombra ambos valores y ambas fuentes. El relector muestra; el cirujano decide.",
+            .adminRecallHeading: "Consulta de retiro",
+            .adminRecallIntro: "Un solo campo sobre el registro de dispositivos de cada caso — cualquier parte de un fabricante, número de catálogo, lote o número de serie. Solo lectura; la única entrada de auditoría que escribe lleva el recuento de resultados y nada más.",
+            .adminRecallField: "Fabricante, catálogo, lote o serie — cualquier parte",
+            .adminRecallButton: "Buscar en los registros",
+            .adminRecallHelp: "Buscar en el registro de dispositivos de cada caso y listar los casos y dispositivos que coinciden",
+            .adminRecallEmpty: "Ningún dispositivo coincide en el registro de ningún caso.",
+            .adminRecallResultsFormat: "%1$ld dispositivo(s) coincidente(s) en los registros",
+            .menuDeviceReread: "Releer dispositivos por discrepancias…",
             .workbenchExportRefusedTitle: "Exportación rechazada",
             // Admin Console (mission 4.2)
             .settingsAdminTab: "Administración",

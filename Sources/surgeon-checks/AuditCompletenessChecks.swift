@@ -135,6 +135,7 @@ extension SurgeonChecks {
             "teachingCopyExported", "claimBundleExported", "patientSheetExported",
             "noteCopied", "modelCall", "modelDownload", "storeBackedUp",
             "storeRestored", "caseSecureWiped", "storeSecureWiped", "retentionApplied",
+            "deviceRecorded", "recallQuery",
         ]
         let actual = Set(AuditEventKind.allCases.map(\.rawValue))
         XCTAssertEqual(actual, pinned,
@@ -198,6 +199,10 @@ extension SurgeonChecks {
             "storeSecureWiped": ["testWholeStoreSecureWipeRemovesEverythingButTheLock"],
             "retentionApplied": ["testRetentionExplicitEnableUsesManifestFactsOnly"],
             "noteBuilt": ["testAuditStoreRoundTripsAcrossStoreInstances"],
+            // PS-2 — the registry's two exits: every device record
+            // event, and the show-only recall query over all cases.
+            "deviceRecorded": ["testDeviceRecordedAuditEntryIsContentFreeAndChainVerifies"],
+            "recallQuery": ["testRecallQueryByLotSubstringReturnsExactMatchAndIsAudited"],
             // Reserved vocabulary, written by no product path — pinned by
             // the source scan right below, not by a driving check.
             "deidApplied": ["testExitVocabularyIsCompleteAndStable"],

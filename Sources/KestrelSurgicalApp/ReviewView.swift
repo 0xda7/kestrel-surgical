@@ -20,6 +20,8 @@ struct ReviewView: View {
     @State private var showingDoseSheet = false
     @ObservedObject var model: ScribeModel
     @EnvironmentObject var chrome: ChromeLanguage
+    // PS-2 — the device registry + discrepancy re-reader surface state.
+    @EnvironmentObject var devices: DevicesController
 
     var body: some View {
         if let parse = model.parse {
@@ -48,6 +50,7 @@ struct ReviewView: View {
                 lateralitySection
                 clinicalEntitySection
                 safetySection
+                devicesSection
                 fieldRow(chrome.s(.fieldPreop), text: preopBinding)
                 fieldRow(chrome.s(.fieldPostop), text: postopBinding)
                 fieldRow(chrome.s(.fieldEBL), text: eblBinding)
@@ -55,6 +58,7 @@ struct ReviewView: View {
                 fieldRow(chrome.s(.fieldComplications), text: complicationsBinding)
                 fieldRow(chrome.s(.fieldDressing), text: dressingBinding)
                 fieldRow(chrome.s(.fieldDisposition), text: dispositionBinding)
+                devicesFrozenCaption
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,6 +146,115 @@ struct ReviewView: View {
             set: { side in model.apply(.setLaterality(side)) })
     }
 
+    // MARK: - PS-2 — the Devices section (add/edit rows before signing;
+    // rows ride the note's structured device fields)
+
+    private var deviceRows: [DeviceRecord] {
+        model.parse?.fragments.devices ?? []
+    }
+
+    @ViewBuilder
+    private var devicesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            rowLabel(chrome.s(.devicesHeading))
+            caption(chrome.s(.devicesIntro))
+            if deviceRows.isEmpty {
+                caption(chrome.s(.devicesEmptyNote))
+            } else {
+                ForEach(deviceRows) { device in
+                    deviceRow(device)
+                }
+            }
+            Button {
+                model.apply(.setDevices(deviceRows + [DeviceRecord()]))
+            } label: {
+                Label(chrome.s(.devicesAddButton), systemImage: "plus.circle")
+            }
+            .buttonStyle(.borderless)
+            .help(chrome.s(.devicesAddButton))
+            ForEach(devices.registryNotices, id: \.self) { notice in
+                Text(notice)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// One device row's editable fields. Every edit rides the engine's
+    /// `setDevices` (the same path every other review field takes);
+    /// committing a field (submit) syncs the row into the encrypted
+    /// per-case registry, where recording is audited content-free.
+    private func deviceRow(_ device: DeviceRecord) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            deviceField(chrome.s(.devicesManufacturerField), device: device, field: \.manufacturer)
+            deviceField(chrome.s(.devicesCatalogField), device: device, field: \.catalogNumber)
+            deviceField(chrome.s(.devicesSizeProfileField), device: device, field: \.sizeOrProfile)
+            HStack(spacing: 8) {
+                deviceField(chrome.s(.devicesLotField), device: device, field: \.lot)
+                deviceField(chrome.s(.devicesSerialField), device: device, field: \.serialNumber)
+            }
+            HStack(spacing: 8) {
+                Picker(chrome.s(.devicesSideField), selection: deviceSideBinding(device)) {
+                    Text(chrome.s(.sideLeft)).tag(DeviceSide.left)
+                    Text(chrome.s(.sideRight)).tag(DeviceSide.right)
+                    Text(chrome.s(.devicesSideNone)).tag(DeviceSide.none)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel(chrome.s(.devicesSideField))
+                deviceField(chrome.s(.devicesSiteField), device: device, field: \.siteDescription)
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
+    }
+
+    private func deviceField(_ title: String, device: DeviceRecord,
+                             field: WritableKeyPath<DeviceRecord, String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            rowLabel(title)
+            TextField(title, text: deviceTextBinding(device, field: field))
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { syncDevicesToRegistry() }
+        }
+    }
+
+    private func deviceTextBinding(_ device: DeviceRecord,
+                                   field: WritableKeyPath<DeviceRecord, String>) -> Binding<String> {
+        Binding(
+            get: {
+                deviceRows.first { $0.id == device.id }?[keyPath: field] ?? ""
+            },
+            set: { text in
+                var rows = deviceRows
+                guard let index = rows.firstIndex(where: { $0.id == device.id }) else { return }
+                rows[index][keyPath: field] = text
+                model.apply(.setDevices(rows))
+            })
+    }
+
+    private func deviceSideBinding(_ device: DeviceRecord) -> Binding<DeviceSide> {
+        Binding(
+            get: { deviceRows.first { $0.id == device.id }?.side ?? .none },
+            set: { side in
+                var rows = deviceRows
+                guard let index = rows.firstIndex(where: { $0.id == device.id }) else { return }
+                rows[index].side = side
+                model.apply(.setDevices(rows))
+                syncDevicesToRegistry()
+            })
+    }
+
+    private func syncDevicesToRegistry() {
+        devices.syncRegistry(rows: deviceRows, forCase: model.boundCaseID)
+    }
+
+    private var devicesFrozenCaption: some View {
+        caption(chrome.s(.devicesFrozenNote))
+    }
+
     private func fieldRow(_ title: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             rowLabel(title)
@@ -217,6 +330,7 @@ struct ReviewView: View {
                     augmentationSection
                     codingSection
                     interlockSection
+                    devicesRereadSection
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -477,6 +591,56 @@ struct ReviewView: View {
                 }
                 if let refusal = interlock.confirmationRefusal {
                     warningBanner(refusal)
+                }
+            }
+        }
+    }
+
+    // MARK: - PS-2 — the discrepancy re-reader (surfaces, never corrects)
+
+    /// The re-reader's surface: one button runs the real deterministic
+    /// comparison (dictation vs the note's device fields vs the
+    /// registry rows); every outcome renders as selectable text —
+    /// mismatch sentences in red, refusals and the clean sentence as
+    /// secondary. Zero alerts; nothing is ever auto-corrected.
+    @ViewBuilder
+    private var devicesRereadSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(chrome.s(.devicesRereadHeading))
+                    .font(.headline)
+                Spacer()
+                Button {
+                    devices.runReread(model: model)
+                } label: {
+                    Label(chrome.s(.devicesRereadButton), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(chrome.s(.devicesRereadHelp))
+            }
+            caption(chrome.s(.devicesRereadNote))
+            if let reread = devices.reread {
+                if let refusal = reread.refusal {
+                    Text(refusal)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if reread.clean {
+                    Text(DiscrepancyReReader.cleanSentence)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(reread.sentences, id: \.self) { sentence in
+                        Text(sentence)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }

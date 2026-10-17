@@ -47,6 +47,13 @@ public enum ScribeEdit: Equatable, Sendable, Codable {
     case setEBL(Int)
     /// Tourniquet time in minutes; a negative value is refused.
     case setTourniquetMinutes(Int)
+    /// PS-2 — the structured device rows, wholesale (the review
+    /// surface's Devices section edits one row and submits the whole
+    /// list, the same shape every other field edit takes). A row with
+    /// neither manufacturer nor catalog number is refused: an
+    /// untraceable device row is exactly what recall insurance cannot
+    /// answer for.
+    case setDevices([DeviceRecord])
 }
 
 /// Everything the review screen shows for one parse: the source dictation,
@@ -87,6 +94,7 @@ extension OpNoteFragments: Equatable {
             && lhs.postopDiagnosis == rhs.postopDiagnosis
             && lhs.laterality == rhs.laterality
             && lhs.implants == rhs.implants
+            && lhs.devices == rhs.devices
             && lhs.ebmL == rhs.ebmL
             && lhs.tourniquetMinutes == rhs.tourniquetMinutes
             && lhs.complications == rhs.complications
@@ -161,6 +169,15 @@ public enum ScribeEngine {
                     "Tourniquet time cannot be negative. Enter the minutes as a non-negative number.")
             }
             fragments.tourniquetMinutes = minutes
+        case .setDevices(let rows):
+            // The editing surface takes rows as-typed — a row is often
+            // half-entered mid-edit, and a per-keystroke refusal here
+            // would bounce the surgeon's typing. Untraceability bites
+            // where it matters: the registry store refuses to RECORD a
+            // row with neither manufacturer nor catalog number, and
+            // that named refusal surfaces on the review devices
+            // section at sync time.
+            fragments.devices = rows.isEmpty ? nil : rows
         case .setPreopDiagnosis(let text):
             fragments.preopDiagnosis = editableField(text)
         case .setPostopDiagnosis(let text):
