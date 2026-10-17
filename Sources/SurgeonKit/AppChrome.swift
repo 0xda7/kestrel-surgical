@@ -514,6 +514,26 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case workbenchExportClaimBundle
     case workbenchExportClaimBundleHelp
     case workbenchExportRefusedTitle
+    // Plastic coding (PS-4): the workbench's plastic surgery section
+    case plasticHeading
+    case plasticNote
+    case plasticShapeLabel
+    case plasticShapeATT
+    case plasticShapeMohs
+    case plasticSizePrompt
+    case plasticSitePrompt
+    case plasticLateralityUndocumented
+    case plasticSessionLabel
+    case plasticSessionInitial
+    case plasticSessionStaged
+    case plasticSessionRepeat
+    case plasticMethodLabel
+    case plasticMethodLayeredRepair
+    case plasticMethodGraft
+    case plasticMethodFlap
+    case plasticMethodGraftAndFlap
+    case plasticRunButton
+    case plasticRunHelp
     // Admin Console (mission 4.2 — Settings ▸ Admin)
     case settingsAdminTab
     case adminConsoleIntro
@@ -1007,6 +1027,26 @@ public enum AppChrome {
             .workbenchExportClaimBundle: "Export claim bundle…",
             .workbenchExportClaimBundleHelp: "Export the approved codes with their rationale as an audited claim bundle",
             .workbenchExportRefusedTitle: "Export refused",
+            // Plastic coding (PS-4)
+            .plasticHeading: "Plastic surgery coding",
+            .plasticNote: "Plastic shapes code with the rule sentence beside every code — the why, visible; ambiguity refuses by name instead of guessing.",
+            .plasticShapeLabel: "Shape",
+            .plasticShapeATT: "Adjacent tissue transfer (14000-series ladder)",
+            .plasticShapeMohs: "Mohs defect reconstruction",
+            .plasticSizePrompt: "Defect size in cm² (e.g. 8.0)",
+            .plasticSitePrompt: "Defect site as documented (e.g. nose, cheek, forearm, hand)",
+            .plasticLateralityUndocumented: "Not documented",
+            .plasticSessionLabel: "Session",
+            .plasticSessionInitial: "Initial",
+            .plasticSessionStaged: "Staged (sequential excision)",
+            .plasticSessionRepeat: "Repeat, same session",
+            .plasticMethodLabel: "Documented repair method",
+            .plasticMethodLayeredRepair: "Layered repair",
+            .plasticMethodGraft: "Graft",
+            .plasticMethodFlap: "Flap",
+            .plasticMethodGraftAndFlap: "Graft and flap (both documented)",
+            .plasticRunButton: "Suggest plastic codes",
+            .plasticRunHelp: "Run the deterministic plastic engine over the documented facts; every refusal states exactly what to resolve",
             .corpusPastCitationsNote: "These citations stay complete even if their document is later removed.",
             .corpusImportRefusedTitle: "Import refused",
             .corpusStoreRefusedTitle: "Corpus store refused",
@@ -1523,6 +1563,26 @@ public enum AppChrome {
             .workbenchExportClaimBundle: "Exportar paquete de reclamación…",
             .workbenchExportClaimBundleHelp: "Exportar los códigos aprobados con su justificación como paquete de reclamación auditado",
             .workbenchExportRefusedTitle: "Exportación rechazada",
+            // Plastic coding (PS-4)
+            .plasticHeading: "Codificación de cirugía plástica",
+            .plasticNote: "Las formas plásticas se codifican con la frase de regla junto a cada código — el porqué, visible; la ambigüedad se rechaza por nombre en lugar de adivinar.",
+            .plasticShapeLabel: "Forma",
+            .plasticShapeATT: "Transferencia de tejido adyacente (escala 14000)",
+            .plasticShapeMohs: "Reconstrucción de defecto Mohs",
+            .plasticSizePrompt: "Tamaño del defecto en cm² (p. ej. 8.0)",
+            .plasticSitePrompt: "Sitio del defecto según lo documentado (p. ej. nariz, mejilla, antebrazo, mano)",
+            .plasticLateralityUndocumented: "No documentado",
+            .plasticSessionLabel: "Sesión",
+            .plasticSessionInitial: "Inicial",
+            .plasticSessionStaged: "Por etapas (escisión secuencial)",
+            .plasticSessionRepeat: "Repetición, misma sesión",
+            .plasticMethodLabel: "Método de reparación documentado",
+            .plasticMethodLayeredRepair: "Reparación por planos",
+            .plasticMethodGraft: "Injerto",
+            .plasticMethodFlap: "Colgajo",
+            .plasticMethodGraftAndFlap: "Injerto y colgajo (ambos documentados)",
+            .plasticRunButton: "Sugerir códigos plásticos",
+            .plasticRunHelp: "Ejecutar el motor plástico determinista sobre los hechos documentados; cada rechazo indica exactamente qué resolver",
             // Admin Console (mission 4.2)
             .settingsAdminTab: "Administración",
             .adminConsoleIntro: "La cadena de auditoría de la consulta, tal como el almacén la demuestra: un visor en vivo de cada entrada, el estado de la cadena, el uso derivado de las etiquetas y los recuentos propios de la cadena, y un paquete de cumplimiento como evidencia. Esta consola muestra — nunca repara ni añade; la única escritura que realiza es la exportación de cumplimiento, que queda registrada en la propia cadena.",

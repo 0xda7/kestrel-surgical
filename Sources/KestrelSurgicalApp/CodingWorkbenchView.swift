@@ -36,6 +36,17 @@ struct CodingWorkbenchView: View {
     /// default: the side the codes imply, confirmed explicitly).
     @State private var confirmSide = "bilateral"
 
+    // MARK: - Plastic coding state (PS-4)
+
+    /// The plastic section's documented facts — the surgeon enters
+    /// what the note documents; the engine derives everything else.
+    @State private var plasticShape: PlasticShapeKind = .adjacentTissueTransfer
+    @State private var plasticSizeText = ""
+    @State private var plasticSiteText = ""
+    @State private var plasticLaterality = "none"
+    @State private var plasticSession: PlasticSessionKind = .initial
+    @State private var plasticMethod: PlasticRepairMethod = .flap
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -44,6 +55,7 @@ struct CodingWorkbenchView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     suggestionsSection
                     interlockSection
+                    plasticSection
                     searchSection
                 }
                 .padding(16)
@@ -225,6 +237,105 @@ struct CodingWorkbenchView: View {
         }
     }
 
+    // MARK: - Plastic coding (PS-4)
+
+    /// The plastic surgery section: the documented facts in (defect
+    /// size, site, laterality, session, and — for Mohs shapes — the
+    /// repair method), the engine's suggestions out, each card
+    /// carrying the core's own rule sentence beside the code (the
+    /// modifier-note pattern), and the ambiguity refusals as
+    /// selectable banners in the refusal-banner vocabulary. The sheet
+    /// renders the model's derivation; it never runs the engine.
+    private var plasticSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(chrome.s(.plasticHeading))
+                .font(.headline)
+            caption(chrome.s(.plasticNote))
+            Picker(chrome.s(.plasticShapeLabel), selection: $plasticShape) {
+                Text(chrome.s(.plasticShapeATT)).tag(PlasticShapeKind.adjacentTissueTransfer)
+                Text(chrome.s(.plasticShapeMohs)).tag(PlasticShapeKind.mohsDefectRepair)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel(chrome.s(.plasticShapeLabel))
+            TextField(chrome.s(.plasticSizePrompt), text: $plasticSizeText)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(chrome.s(.plasticSizePrompt))
+            TextField(chrome.s(.plasticSitePrompt), text: $plasticSiteText)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(chrome.s(.plasticSitePrompt))
+            Picker(chrome.s(.fieldLaterality), selection: $plasticLaterality) {
+                Text(chrome.s(.plasticLateralityUndocumented)).tag("none")
+                Text(chrome.s(.sideLeft)).tag("left")
+                Text(chrome.s(.sideRight)).tag("right")
+                Text(chrome.s(.sideBilateral)).tag("bilateral")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel(chrome.s(.fieldLaterality))
+            Picker(chrome.s(.plasticSessionLabel), selection: $plasticSession) {
+                ForEach(Array(PlasticSessionKind.allCases.enumerated()), id: \.offset) { _, session in
+                    Text(sessionLabel(session)).tag(session)
+                }
+            }
+            .accessibilityLabel(chrome.s(.plasticSessionLabel))
+            if plasticShape == .mohsDefectRepair {
+                Picker(chrome.s(.plasticMethodLabel), selection: $plasticMethod) {
+                    ForEach(Array(PlasticRepairMethod.allCases.enumerated()), id: \.offset) { _, method in
+                        Text(methodLabel(method)).tag(method)
+                    }
+                }
+                .accessibilityLabel(chrome.s(.plasticMethodLabel))
+            }
+            Button(chrome.s(.plasticRunButton)) { runPlasticCoding() }
+                .help(chrome.s(.plasticRunHelp))
+            if let outcome = model.plasticCoding {
+                // One rendering per code — duplicate-unit suggestions
+                // (each-additional graft units) keep their own cards.
+                ForEach(Array(outcome.suggestions.enumerated()), id: \.offset) { _, suggestion in
+                    suggestionCard(suggestion)
+                }
+                ForEach(outcome.refusals, id: \.self) { refusal in
+                    warningBanner(refusal)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.03)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.25)))
+    }
+
+    /// Forward the documented facts to the core — the sheet collects,
+    /// the model forwards, the engine derives.
+    private func runPlasticCoding() {
+        model.runPlasticCoding(
+            shape: plasticShape,
+            defectSizeText: plasticSizeText,
+            siteText: plasticSiteText,
+            laterality: plasticLaterality == "none" ? nil : plasticLaterality,
+            session: plasticSession,
+            repairMethod: plasticShape == .mohsDefectRepair ? plasticMethod : nil)
+    }
+
+    /// The session picker's label vocabulary — the chrome table's.
+    private func sessionLabel(_ session: PlasticSessionKind) -> String {
+        switch session {
+        case .initial: return chrome.s(.plasticSessionInitial)
+        case .staged: return chrome.s(.plasticSessionStaged)
+        case .repeatSameSession: return chrome.s(.plasticSessionRepeat)
+        }
+    }
+
+    /// The method picker's label vocabulary — the chrome table's.
+    private func methodLabel(_ method: PlasticRepairMethod) -> String {
+        switch method {
+        case .layeredRepair: return chrome.s(.plasticMethodLayeredRepair)
+        case .graft: return chrome.s(.plasticMethodGraft)
+        case .flap: return chrome.s(.plasticMethodFlap)
+        case .graftAndFlapDocumented: return chrome.s(.plasticMethodGraftAndFlap)
+        }
+    }
+
     // MARK: - Catalog search (favorites first)
 
     private var searchSection: some View {
@@ -339,9 +450,13 @@ struct CodingWorkbenchView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// The refusal banner: the engine's own sentence, verbatim, as
+    /// SELECTABLE text — the PS-1 copyability doctrine (an
+    /// uncopyable refusal is a bug; the operator copies these).
     private func warningBanner(_ sentence: String) -> some View {
         Text(sentence)
             .font(.callout)
+            .textSelection(.enabled)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
