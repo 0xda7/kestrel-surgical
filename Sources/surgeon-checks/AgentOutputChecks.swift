@@ -1010,7 +1010,7 @@ extension SurgeonChecks {
                            "the augmentation layer must not contain '\(forbidden)' — suggestions travel only through the provider seam")
         }
         let controller = try augSource("Sources/KestrelSurgicalApp/AugmentationController.swift")
-        XCTAssertTrue(controller.contains("EndpointModelAssist()"),
+        XCTAssertTrue(controller.contains("EndpointModelAssist"),
                       "the app's controller wires the ONE conformor")
         XCTAssertFalse(controller.contains("EndpointClient("),
                        "the app layer constructs no client of its own")

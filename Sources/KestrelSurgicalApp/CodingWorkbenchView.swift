@@ -146,6 +146,7 @@ struct CodingWorkbenchView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
     }
@@ -155,11 +156,13 @@ struct CodingWorkbenchView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(suggestion.rendered)
                     .font(.system(.body, design: .monospaced).bold())
+                    .textSelection(.enabled)
                 // The WHY — the core's rationale, its own sentences.
                 Text(suggestion.rationale)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
             Spacer()
             Toggle(chrome.s(.reviewApprove), isOn: approvalBinding(suggestion))

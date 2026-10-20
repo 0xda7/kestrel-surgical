@@ -160,11 +160,20 @@ public struct PassOutcome: Sendable, Equatable {
     public let pass: AugmentationPassKind
     public let suggestions: [FieldSuggestion]
     public let notice: String?
+    /// The model's raw answer, verbatim — diagnostic data for the
+    /// operator's troubleshooting, riding beside the verdict, never
+    /// substituting it. nil when no answer existed (dead engine,
+    /// refused consent, timeout).
+    public let rawAnswer: String?
 
-    init(pass: AugmentationPassKind, suggestions: [FieldSuggestion] = [], notice: String? = nil) {
+    init(pass: AugmentationPassKind,
+         suggestions: [FieldSuggestion] = [],
+         notice: String? = nil,
+         rawAnswer: String? = nil) {
         self.pass = pass
         self.suggestions = suggestions
         self.notice = notice
+        self.rawAnswer = rawAnswer
     }
 }
 
@@ -295,6 +304,43 @@ public enum AgentAugmentation {
         return lines.joined(separator: "\n")
     }
 
+    // MARK: The operator's dials (Settings ▸ Inference)
+
+    /// Validation strictness — the OPERATOR's call, not the code's.
+    /// strict is the original all-or-nothing gate and the default;
+    /// loose keeps every good line and skips only the unusable one.
+    public enum Strictness: String, Codable, Sendable, Hashable, CaseIterable {
+        case strict
+        case loose
+
+        private static let key = "com.northlatch.kestrel-surgical.augmentation-strictness"
+
+        public static func current(defaults: UserDefaults = .standard) -> Strictness {
+            Strictness(rawValue: defaults.string(forKey: key) ?? "") ?? .strict
+        }
+
+        public static func set(_ value: Strictness, defaults: UserDefaults = .standard) {
+            defaults.set(value.rawValue, forKey: key)
+        }
+    }
+
+    /// Seconds the app waits for the model's answer — default 45 (the
+    /// shipped value); the operator raises it for large models on
+    /// CPU-only hardware. Their clock, their call.
+    public enum ChatBudget {
+        private static let key = "com.northlatch.kestrel-surgical.chat-budget-seconds"
+        public static let range: ClosedRange<Double> = 5...600
+
+        public static func current(defaults: UserDefaults = .standard) -> TimeInterval {
+            let value = defaults.double(forKey: key)
+            return range.contains(value) ? value : 45
+        }
+
+        public static func set(_ seconds: TimeInterval, defaults: UserDefaults = .standard) {
+            defaults.set(min(max(seconds, range.lowerBound), range.upperBound), forKey: key)
+        }
+    }
+
     // MARK: The runner
 
     /// Run all four passes for one derivation state. The provider is
@@ -305,7 +351,8 @@ public enum AgentAugmentation {
     /// (the client's own sentence for transport failures, verbatim).
     /// The report is advisory data; no derivation is touched.
     public static func suggestions(for context: AugmentationContext,
-                                   provider: (any ModelAssistProvider)?) async -> AugmentationReport {
+                                   provider: (any ModelAssistProvider)?,
+                                   strictness: Strictness = .strict) async -> AugmentationReport {
         var outcomes: [PassOutcome] = []
         for pass in passes {
             guard let provider else {
@@ -322,7 +369,7 @@ public enum AgentAugmentation {
                 // engine's expected-posture sentence, the timeout.
                 outcomes.append(PassOutcome(pass: pass.kind, notice: error.sentence))
             case .success(let answer):
-                outcomes.append(parse(answer: answer, pass: pass, context: context))
+                outcomes.append(parse(answer: answer, pass: pass, context: context, strictness: strictness))
             }
         }
         return AugmentationReport(outcomes: outcomes)
@@ -343,88 +390,96 @@ public enum AgentAugmentation {
         let refusal: String?
     }
 
-    /// Interpret one pass's answer. Any defect refuses the WHOLE
-    /// payload — no partial salvage, ever (check-pinned): one entry
-    /// Kestrel cannot stand behind poisons the batch, because a model
-    /// that hallucinated one field may have hallucinated the rest.
+    /// Interpret one pass's answer under the operator's dial: strict
+    /// routes to the original all-or-nothing gate, loose to the
+    /// line-by-line salvage. Both keep the surgeon's Accept toggle as
+    /// the only path into the note.
     public static func parse(answer: ModelAssistAnswer,
+                      pass: (kind: AugmentationPassKind, label: String, makePrompt: (AugmentationContext) -> String),
+                      context: AugmentationContext,
+                      strictness: Strictness = .strict) -> PassOutcome {
+        switch strictness {
+        case .strict: return strictParse(answer: answer, pass: pass, context: context)
+        case .loose: return looseParse(answer: answer, pass: pass, context: context)
+        }
+    }
+
+    /// The original gate, verbatim doctrine of the builds before the
+    /// dial existed: any defect refuses the WHOLE payload — no
+    /// partial salvage, one bad entry poisons the batch.
+    private static func strictParse(answer: ModelAssistAnswer,
                       pass: (kind: AugmentationPassKind, label: String, makePrompt: (AugmentationContext) -> String),
                       context: AugmentationContext) -> PassOutcome {
         guard let data = answer.content.data(using: .utf8),
               let payload = try? JSONDecoder().decode(PayloadDTO.self, from: data) else {
             return PassOutcome(
                 pass: pass.kind,
-                notice: "The model's answer for the \(pass.label) pass was not the JSON object it was asked for — no suggestion was taken from it, and nothing was guessed.")
+                notice: "The model's answer for the \(pass.label) pass was not the JSON object it was asked for — no suggestion was taken from it, and nothing was guessed.",
+                rawAnswer: answer.content)
         }
         if let refusal = payload.refusal?.trimmingCharacters(in: .whitespacesAndNewlines),
            !refusal.isEmpty {
-            // Wave-2 review (F8): a payload carrying BOTH the refusal
-            // key and suggestions is ambiguous, and ambiguous is
-            // untrustworthy — the refusal decides, the whole answer is
-            // treated as a decline, and its entries are discarded. The
-            // model's reason is data, never rendered; the honest
-            // sentence is ours.
             return PassOutcome(
                 pass: pass.kind,
-                notice: "The model declined to suggest anything for the \(pass.label) pass. No suggestion was taken; nothing was guessed.")
+                notice: "The model declined to suggest anything for the \(pass.label) pass. No suggestion was taken; nothing was guessed.",
+                rawAnswer: answer.content)
         }
         guard let entries = payload.suggestions else {
             return PassOutcome(
                 pass: pass.kind,
-                notice: "The model's answer for the \(pass.label) pass carried neither suggestions nor a refusal — no suggestion was taken from it, and nothing was guessed.")
+                notice: "The model's answer for the \(pass.label) pass carried neither suggestions nor a refusal — no suggestion was taken from it, and nothing was guessed.",
+                rawAnswer: answer.content)
         }
         if entries.isEmpty {
             return PassOutcome(
                 pass: pass.kind,
-                notice: "The \(pass.label) pass found nothing to suggest — the note stands as the deterministic core built it.")
+                notice: "The \(pass.label) pass found nothing to suggest — the note stands as the deterministic core built it.",
+                rawAnswer: answer.content)
         }
 
         var seen = Set<NoteField>()
         var suggestions: [FieldSuggestion] = []
+        var noOpFields: [String] = []
         for entry in entries {
             guard let rawField = entry.field?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let field = NoteField(rawValue: rawField) else {
-                return refusePayload(pass, because: "an unknown field name ('\((entry.field ?? "").prefix(40))')")
+                return refusePayload(answer: answer, pass: pass, because: "an unknown field name ('\((entry.field ?? "").prefix(40))')")
             }
             guard pass.kind.allowedFields.contains(field) else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' is not one this pass may propose")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' is not one this pass may propose")
             }
             guard !seen.contains(field) else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' was proposed twice")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' was proposed twice")
             }
             guard let value = entry.value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' carried an empty value")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' carried an empty value")
             }
             guard let why = entry.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' carried no reason")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' carried no reason")
             }
-            // Wave-2 review (F5): size and character-class caps at the
-            // acceptance seam. A hostile or misbehaving endpoint's
-            // oversized value or control/format bytes (NUL, bidi
-            // overrides, zero-width) refuse the WHOLE payload like any
-            // other malformed entry — refuse, don't truncate.
             guard value.count <= Self.maxProposedValueLength else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' proposed a value longer than \(Self.maxProposedValueLength) characters")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' proposed a value longer than \(Self.maxProposedValueLength) characters")
             }
             guard why.count <= Self.maxProposedRationaleLength else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' carried a reason longer than \(Self.maxProposedRationaleLength) characters")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' carried a reason longer than \(Self.maxProposedRationaleLength) characters")
             }
             guard !Self.carriesForbiddenScalars(value) else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' carried control or invisible formatting characters in its value")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' carried control or invisible formatting characters in its value")
             }
             guard !Self.carriesForbiddenScalars(why) else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' carried control or invisible formatting characters in its reason")
+                return refusePayload(answer: answer, pass: pass, because: "field '\(field.rawValue)' carried control or invisible formatting characters in its reason")
             }
             let current = AgentPipeline.renderedFieldValue(field, of: context.note.note)
             if field == .laterality {
-                // The constrained vocabulary the override seam enforces;
-                // normalize to the note's own capitalization.
                 guard ["left", "right", "bilateral"].contains(value.lowercased()) else {
-                    return refusePayload(pass, because: "'\(value)' is not a valid laterality (Left, Right, or Bilateral)")
+                    return refusePayload(answer: answer, pass: pass, because: "'\(value)' is not a valid laterality (Left, Right, or Bilateral)")
                 }
             }
-            guard value != current else {
-                return refusePayload(pass, because: "field '\(field.rawValue)' was proposed with its own current value (a no-op)")
+            if value == current {
+                // A no-op NEVER kills the batch — the entry drops
+                // alone, in every mode. Standing operator order.
+                noOpFields.append(field.rawValue)
+                continue
             }
             seen.insert(field)
             suggestions.append(FieldSuggestion(
@@ -432,17 +487,113 @@ public enum AgentAugmentation {
                 proposedValue: field == .laterality ? value.lowercased().capitalized : value,
                 rationale: why))
         }
-        return PassOutcome(pass: pass.kind, suggestions: suggestions)
+        if suggestions.isEmpty, !noOpFields.isEmpty {
+            return PassOutcome(
+                pass: pass.kind,
+                notice: "The \(pass.label) pass restated current values for: \(noOpFields.joined(separator: ", ")) — nothing new to suggest; the note stands as built.",
+                rawAnswer: answer.content)
+        }
+        return PassOutcome(pass: pass.kind, suggestions: suggestions, rawAnswer: answer.content)
     }
 
     /// The whole-payload refusal — one honest sentence, nothing salvaged.
-    private static func refusePayload(_ pass: (kind: AugmentationPassKind,
-                                               label: String,
-                                               makePrompt: (AugmentationContext) -> String),
+    private static func refusePayload(answer: ModelAssistAnswer,
+                                      pass: (kind: AugmentationPassKind,
+                                             label: String,
+                                             makePrompt: (AugmentationContext) -> String),
                                       because why: String) -> PassOutcome {
         PassOutcome(
             pass: pass.kind,
-            notice: "The model's answer for the \(pass.label) pass contained \(why) — the entire payload was discarded. No suggestion was taken; nothing was partially applied.")
+            notice: "The model's answer for the \(pass.label) pass contained \(why) — the entire payload was discarded. No suggestion was taken; nothing was partially applied.",
+            rawAnswer: answer.content)
+    }
+
+    /// The loose read: fences stripped, prose ignored, per-line
+    /// salvage — the operator's testing mode.
+    private static func looseParse(answer: ModelAssistAnswer,
+                      pass: (kind: AugmentationPassKind, label: String, makePrompt: (AugmentationContext) -> String),
+                      context: AugmentationContext) -> PassOutcome {
+        guard let payload = Self.looseJSONPayload(in: answer.content) else {
+            return PassOutcome(
+                pass: pass.kind,
+                notice: "The model's answer for the \(pass.label) pass was not the JSON object it was asked for — no suggestion was taken from it, and nothing was guessed.",
+                rawAnswer: answer.content)
+        }
+        let entries = payload.suggestions ?? []
+        let refusal = payload.refusal?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if entries.isEmpty {
+            if !refusal.isEmpty {
+                return PassOutcome(
+                    pass: pass.kind,
+                    notice: "The model declined to suggest anything for the \(pass.label) pass. No suggestion was taken; nothing was guessed.",
+                    rawAnswer: answer.content)
+            }
+            return PassOutcome(
+                pass: pass.kind,
+                notice: "The \(pass.label) pass found nothing to suggest — the note stands as the deterministic core built it.",
+                rawAnswer: answer.content)
+        }
+        // Suggestions present: they win over any hedging refusal the
+        // model also emitted — the operator decides at the toggle.
+        var seen = Set<NoteField>()
+        var suggestions: [FieldSuggestion] = []
+        var noOpFields: [String] = []
+        for entry in entries {
+            guard let rawField = entry.field?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let field = NoteField(rawValue: rawField),
+                  pass.kind.allowedFields.contains(field),
+                  !seen.contains(field) else { continue }
+            guard let value = entry.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { continue }
+            var why = entry.why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if why.isEmpty { why = "Proposed from the dictation." }
+            if value.count > Self.maxProposedValueLength { continue }
+            if why.count > Self.maxProposedRationaleLength { continue }
+            // The one hard stop: control/format bytes (NUL, bidi
+            // overrides, zero-width) never ride a proposal.
+            guard !Self.carriesForbiddenScalars(value),
+                  !Self.carriesForbiddenScalars(why) else { continue }
+            let current = AgentPipeline.renderedFieldValue(field, of: context.note.note)
+            if value == current {
+                noOpFields.append(field.rawValue)
+                continue
+            }
+            seen.insert(field)
+            suggestions.append(FieldSuggestion(
+                pass: pass.kind, field: field, currentValue: current,
+                proposedValue: field == .laterality ? value.lowercased().capitalized : value,
+                rationale: why))
+        }
+        if suggestions.isEmpty, !noOpFields.isEmpty {
+            return PassOutcome(
+                pass: pass.kind,
+                notice: "The \(pass.label) pass restated current values for: \(noOpFields.joined(separator: ", ")) — nothing new to suggest; the note stands as built.",
+                rawAnswer: answer.content)
+        }
+        if suggestions.isEmpty {
+            return PassOutcome(
+                pass: pass.kind,
+                notice: "The \(pass.label) pass carried no usable proposals (unknown fields, empty values, or oversized lines were skipped) — the note stands as built.",
+                rawAnswer: answer.content)
+        }
+        return PassOutcome(pass: pass.kind, suggestions: suggestions, rawAnswer: answer.content)
+    }
+
+    /// Tolerant wire read: markdown fences stripped, surrounding prose
+    /// ignored — the JSON object anywhere in the content counts.
+    private static func looseJSONPayload(in content: String) -> PayloadDTO? {
+        var text = content
+        if text.contains("```") {
+            text = text
+                .components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
+                .joined(separator: "\n")
+        }
+        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end {
+            text = String(text[start...end])
+        }
+        guard let data = text.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(PayloadDTO.self, from: data)
     }
 }
 

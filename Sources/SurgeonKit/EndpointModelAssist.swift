@@ -61,6 +61,15 @@ public struct EndpointModelAssist: ModelAssistProvider, @unchecked Sendable {
         self.configuration = configuration
     }
 
+    /// Budget-aware wiring for the app layer: the client configuration
+    /// (chat budget from settings, short probe) is assembled here, below
+    /// the seam, so no layer above ever constructs a client of its own.
+    public static func budgeted(defaults: UserDefaults = .standard) -> EndpointModelAssist {
+        EndpointModelAssist(configuration: EndpointClient.Configuration(
+            chatTimeout: AgentAugmentation.ChatBudget.current(defaults: defaults),
+            probeTimeout: 8))
+    }
+
     public func assist(_ request: ModelAssistRequest) async -> Result<ModelAssistAnswer, EndpointCallError> {
         let client = EndpointClient(
             endpoint: endpoint,

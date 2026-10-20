@@ -38,10 +38,11 @@ final class AugmentationController: ObservableObject {
         guard let note else { return }
         guard phase != .running else { return }
         phase = .running
-        let provider = EndpointModelAssist()
+        let provider = EndpointModelAssist.budgeted()
         let context = AugmentationContext(dictation: dictation, note: note)
+        let strictness = AgentAugmentation.Strictness.current(defaults: .standard)
         Task { @MainActor in
-            let landed = await AgentAugmentation.suggestions(for: context, provider: provider)
+            let landed = await AgentAugmentation.suggestions(for: context, provider: provider, strictness: strictness)
             self.report = landed
             self.phase = .reported
         }

@@ -159,11 +159,9 @@ public struct EndpointClient {
         public var chatTimeout: TimeInterval
         public var probeTimeout: TimeInterval
 
-        /// Chat budget: a locally-served model on operator hardware can take
-    /// well over 10s on its FIRST call after engine start (weights warm,
-    /// KV cache empty — observed live: first assist call timed out at
-    /// 10s on a cold engine, the next three succeeded). 45s fits a cold
-    /// local engine while still refusing a hung one honestly.
+        /// Chat budget default: 45s, the shipped value. The operator
+        /// overrides it live from Settings ▸ Inference (their clock,
+        /// their models, their call — see AgentAugmentation.ChatBudget).
     public static let standard = Configuration(chatTimeout: 45, probeTimeout: 8)
 
         public init(chatTimeout: TimeInterval = 45, probeTimeout: TimeInterval = 8) {

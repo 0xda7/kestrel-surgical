@@ -18,6 +18,8 @@ struct ProviderPaneView: View {
     @StateObject private var probe = ProviderProbe()
     @State private var endpointText = InferenceProvider.endpoint(defaults: .standard)
     @State private var savedConfirmation = false
+    @State private var strictness = AgentAugmentation.Strictness.current(defaults: .standard)
+    @State private var chatBudget = AgentAugmentation.ChatBudget.current(defaults: .standard)
     @State private var consent = ModelConsentStore.state(defaults: .standard)
 
     private var validation: Result<String, String> {
@@ -56,11 +58,41 @@ struct ProviderPaneView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            aiValidationSection
             nerModelSection
         }
         .formStyle(.grouped)
         .frame(width: 520, height: 560)
         .task { await ner.ensureProbed() }
+        .onChange(of: strictness) { AgentAugmentation.Strictness.set($0) }
+        .onChange(of: chatBudget) { AgentAugmentation.ChatBudget.set($0) }
+    }
+
+    // MARK: - AI answer validation (the operator's dials)
+
+    /// Strictness and patience, the operator's own knobs: strict is
+    /// the original gate the product shipped with; loose is the
+    /// testing mode that keeps every good line. The budget is how
+    /// long the app waits for the model — 45s shipped default, up to
+    /// 600s for large CPU models.
+    private var aiValidationSection: some View {
+        Section {
+            Picker(chrome.s(.augStrictnessLabel), selection: $strictness) {
+                Text(chrome.s(.augStrictnessStrict)).tag(AgentAugmentation.Strictness.strict)
+                Text(chrome.s(.augStrictnessLoose)).tag(AgentAugmentation.Strictness.loose)
+            }
+            Stepper(value: $chatBudget, in: AgentAugmentation.ChatBudget.range, step: 5) {
+                Text("\(chrome.s(.augBudgetLabel)): \(Int(chatBudget)) s")
+            }
+        } header: {
+            Text(chrome.s(.augValidationTitle))
+                .font(.headline)
+        } footer: {
+            Text(chrome.s(.augValidationCaption))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - Neural NER model (mission 2.6: the operator-owned artifact)

@@ -402,17 +402,41 @@ struct ReviewView: View {
                 augmentationCard(suggestion)
             }
         }
-        if let report = model.augmentation.report, !report.notices.isEmpty {
+        if let report = model.augmentation.report,
+           report.outcomes.contains(where: { $0.notice != nil }) {
             Text(chrome.s(.augNoticesHeading))
                 .font(.caption.smallCaps())
                 .foregroundStyle(.secondary)
-            ForEach(report.notices, id: \.self) { notice in
+            ForEach(report.outcomes.filter { $0.notice != nil }, id: \.pass) { outcome in
                 // Honest sentences from the core — data, not chrome;
                 // rendered verbatim like the engine's refusals.
-                Text(notice)
+                Text(outcome.notice ?? "")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            // Diagnostics live behind ONE collapsed row — the screen
+            // stays as clean as the shipped original; the raw answers
+            // exist only when the operator opens them.
+            let rawAnswers = report.outcomes.filter { $0.rawAnswer != nil }
+            if !rawAnswers.isEmpty {
+                DisclosureGroup(chrome.s(.augShowRawAnswer)) {
+                    ForEach(rawAnswers, id: \.pass) { outcome in
+                        Text(outcome.pass.label)
+                            .font(.caption.smallCaps())
+                            .foregroundStyle(.secondary)
+                        Text(outcome.rawAnswer ?? "")
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 4)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         if !model.augmentationDropNotices.isEmpty {
@@ -423,6 +447,7 @@ struct ReviewView: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
     }
@@ -451,12 +476,15 @@ struct ReviewView: View {
                 Text("\(chrome.s(.augCurrentLabel)): \(suggestion.currentValue)")
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
                 Text("\(chrome.s(.augProposedLabel)): \(suggestion.proposedValue)")
                     .font(.system(.callout, design: .monospaced).bold())
+                    .textSelection(.enabled)
                 Text(suggestion.rationale)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
             Spacer()
             Toggle(chrome.s(.augAccept), isOn: acceptanceBinding(suggestion))

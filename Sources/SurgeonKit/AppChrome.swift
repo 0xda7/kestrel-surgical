@@ -451,6 +451,13 @@ public enum AppChromeKey: String, CaseIterable, Sendable {
     case augGetSuggestionsHelp
     case augRunning
     case augNoticesHeading
+    case augShowRawAnswer
+    case augValidationTitle
+    case augStrictnessLabel
+    case augStrictnessStrict
+    case augStrictnessLoose
+    case augBudgetLabel
+    case augValidationCaption
     case augPassFieldExtraction
     case augPassDiscrepancyCheck
     case augPassMissingFieldPrompt
@@ -1089,6 +1096,13 @@ public enum AppChrome {
             .augGetSuggestionsHelp: "Ask the local endpoint for quarantined field suggestions",
             .augRunning: "Asking the local endpoint…",
             .augNoticesHeading: "Model status",
+            .augShowRawAnswer: "Show the model's raw answer",
+            .augValidationTitle: "AI answer validation",
+            .augStrictnessLabel: "Validation",
+            .augStrictnessStrict: "Strict (original)",
+            .augStrictnessLoose: "Loose (keep good lines)",
+            .augBudgetLabel: "Answer budget",
+            .augValidationCaption: "Strict: one defective entry discards the whole answer — the shipped default. Loose: unusable entries are skipped, the good ones stay for your Accept/Reject. The budget is how many seconds the app waits for the model before giving up (45 s shipped; raise it for large models on CPU).",
             .augPassFieldExtraction: "Field extraction",
             .augPassDiscrepancyCheck: "Dictation check",
             .augPassMissingFieldPrompt: "Missing fields",
@@ -1714,6 +1728,13 @@ public enum AppChrome {
             .augGetSuggestionsHelp: "Pedir al servidor local sugerencias de campos en cuarentena",
             .augRunning: "Consultando el servidor local…",
             .augNoticesHeading: "Estado del modelo",
+            .augShowRawAnswer: "Mostrar la respuesta sin procesar del modelo",
+            .augValidationTitle: "Validación de respuestas de IA",
+            .augStrictnessLabel: "Validación",
+            .augStrictnessStrict: "Estricta (original)",
+            .augStrictnessLoose: "Flexible (conserva las líneas buenas)",
+            .augBudgetLabel: "Tiempo de espera",
+            .augValidationCaption: "Estricta: una entrada defectuosa descarta toda la respuesta — el valor original. Flexible: las entradas inutilizables se omiten y las buenas quedan para su aceptación o rechazo. El tiempo de espera es cuántos segundos espera la app al modelo antes de rendirse (45 s de fábrica; súbelo para modelos grandes en CPU).",
             .augPassFieldExtraction: "Extracción de campos",
             .augPassDiscrepancyCheck: "Verificación del dictado",
             .augPassMissingFieldPrompt: "Campos faltantes",

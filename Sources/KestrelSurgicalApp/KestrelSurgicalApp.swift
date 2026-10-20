@@ -173,6 +173,11 @@ struct KestrelSurgicalApp: App {
                 } message: {
                     Text(chromeLanguage.s(.dataWipeStoreConfirmMessage))
                 }
+                // Every letter the app shows is the operator's to
+                // select and copy — window-wide, no exceptions: the
+                // doctrine applies at the root so every Text inherits
+                // it, in this window and every one opened from it.
+                .textSelection(.enabled)
         }
         .defaultSize(width: 1120, height: 700)
         .commands { WorkspaceCommands(model: model, workspace: workspace, exporter: exporter,
@@ -184,12 +189,14 @@ struct KestrelSurgicalApp: App {
         WindowGroup("Knowledge Base", id: WorkspaceWindowID.knowledge) {
             KnowledgeView()
                 .environmentObject(chromeLanguage)
+                .textSelection(.enabled)
         }
         .defaultSize(width: 680, height: 560)
         // In-app help: the same fixed EN/ES topics the check gate audits.
         WindowGroup("Help", id: WorkspaceWindowID.help) {
             HelpView()
                 .environmentObject(chromeLanguage)
+                .textSelection(.enabled)
         }
         .defaultSize(width: 640, height: 620)
         // The PHI Guardian workspace (mission 5.1): the scrub surface as
@@ -200,6 +207,7 @@ struct KestrelSurgicalApp: App {
         WindowGroup("PHI Guardian", id: WorkspaceWindowID.phiguard) {
             PHIGuardianWorkspaceView(model: model, cases: cases)
                 .environmentObject(chromeLanguage)
+                .textSelection(.enabled)
         }
         .defaultSize(width: 1080, height: 760)
         // Settings (⌘,): the locally configured OpenAI-compatible
@@ -224,6 +232,7 @@ struct KestrelSurgicalApp: App {
                              license: licenseSurface)
                 .environmentObject(chromeLanguage)
                 .environmentObject(devicesRegistry)
+                .textSelection(.enabled)
         }
     }
 }
