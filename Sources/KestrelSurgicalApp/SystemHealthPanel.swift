@@ -38,10 +38,13 @@ final class SystemHealthController: ObservableObject {
         out.append(Row(id: "eula", ok: eulaOK,
                        sentence: eulaOK ? "Accepted (current template)." : "Not accepted — the acceptance gate stands until the current terms are recorded."))
 
-        // 2. Case store — can the encrypted store unlock?
+        // 2. Case store — can the encrypted store actually unlock AND load?
+        // Constructing CaseStore proves nothing (its init cannot fail), so
+        // the probe runs a real load: it decrypts the manifest and every
+        // indexable case, quarantining damage — a refusal surfaces here.
         if let key = try? CaseStoreKeychain.loadOrCreateKey(),
-           CaseStore(directory: CaseStore.defaultDirectory(), key: key) != nil {
-            out.append(Row(id: "store", ok: true, sentence: "Case store unlocked (0600 file custody)."))
+           (try? CaseStore(directory: CaseStore.defaultDirectory(), key: key).load()) != nil {
+            out.append(Row(id: "store", ok: true, sentence: "Case store unlocked and loaded (0600 file custody)."))
         } else {
             out.append(Row(id: "store", ok: false,
                            sentence: "Case store refused to unlock — key custody failed; see Help ▸ Known Issues."))
